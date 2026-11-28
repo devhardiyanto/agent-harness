@@ -630,3 +630,12 @@ test('2.2.4: galat status line menampilkan hasil terakhir sesi yang sama', async
   assert.match(statusOutput(root, 's2', boom).out, /status line galat/, 'sesi lain tidak memakai hasil sesi ini');
 });
 
+
+test('2.2.5: reset batas 7 hari menyebut hari', async () => {
+  const { render, resetText } = await import('../kernel/.claude/hooks/statusline.mjs');
+  const t = Math.floor(new Date(2026, 10, 30, 6, 0).getTime() / 1000); // Senin 30 Nov 2026, 06:00 waktu lokal
+  assert.equal(resetText('7h', t), 'Sen 06:00');
+  assert.equal(resetText('5j', t), '06:00');
+  const d = { root: 'proj', topic: null, model: null, limits: [{ label: '5j', pct: 89, reset: t }, { label: '7h', pct: 87, reset: t }], ctx: null, lines: null };
+  assert.match(render(d, { theme: 'mono' }), /5j 89% !! \(reset 06:00\) · 7h 87% !! \(reset Sen 06:00\)/);
+});
