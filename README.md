@@ -314,7 +314,7 @@ Saat topik ditutup, perubahan yang belum merged dicatat di `summary.md` service:
 | model · effort | Claude Code |
 | `ponytail:<mode>` | `~/.claude/.ponytail-active`, bila plugin terpasang |
 | konteks | token respons API terakhir dibagi jendela auto-compact (`/autocompact`, `autoCompactWindow`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW`) bila diatur, selain itu jendela model |
-| 5j, 7h | batas pemakaian dari respons API terakhir; jam reset muncul saat ≥ 85% |
+| 5j, 7h | batas pemakaian dari respons API terakhir; jam reset muncul saat ≥ 85% (7h dengan nama hari: `reset Sen 06:00`) |
 | `+N −M` | baris berubah; hanya bila sesi punya topik |
 
 | tanda | arti |

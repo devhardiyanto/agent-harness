@@ -13,6 +13,9 @@ const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
 // Satu desimal untuk ribuan (469.2k) dan dua untuk juta (1.25M), nol di belakang dibuang: sama dengan angka Claude Code.
 export const kfmt = (n) => (n >= 1e6 ? `${+(n / 1e6).toFixed(2)}M` : n >= 1000 ? `${+(n / 1000).toFixed(1)}k` : String(n));
 const hhmm = (sec) => { const d = new Date(sec * 1000); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+// Batas 7 hari bisa reset beberapa hari lagi, jadi jamnya diberi nama hari.
+const HARI = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+export const resetText = (label, sec) => (label === '7h' ? `${HARI[new Date(sec * 1000).getDay()]} ${hhmm(sec)}` : hhmm(sec));
 export const level = (p) => (p >= 85 ? 'bad' : p >= 60 ? 'warn' : 'ok');
 
 // Berkas penanda mode yang ditulis plugin ponytail; tidak ada atau "off" = tanpa badge.
@@ -114,7 +117,7 @@ function segments(d) {
   } else l2.push({ t: 'konteks ?', k: 'dim', pill: true, p: 1 }); // sebelum respons API pertama: tinggi status line tetap 2 baris
   for (const x of d.limits) {
     const lv = level(x.pct);
-    l2.push({ t: `${x.label} ${x.pct}%${mark(lv)}${lv === 'bad' && x.reset ? ` (reset ${hhmm(x.reset)})` : ''}`, k: lv === 'ok' ? 'dim' : `lim-${lv}`, p: lv === 'ok' ? 4 : 2 });
+    l2.push({ t: `${x.label} ${x.pct}%${mark(lv)}${lv === 'bad' && x.reset ? ` (reset ${resetText(x.label, x.reset)})` : ''}`, k: lv === 'ok' ? 'dim' : `lim-${lv}`, p: lv === 'ok' ? 4 : 2 });
   }
   if (d.lines) l2.push({ t: `+${d.lines.add} −${d.lines.del}`, k: 'dim', p: 5 });
   return [l1, l2];

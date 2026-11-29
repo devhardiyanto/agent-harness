@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.2.5
+- **Status line**: jam reset batas 7 hari menyebut hari (`7h 87% !! (reset Sen 06:00)`), karena reset mingguan bisa beberapa hari lagi. Batas 5 jam tetap jam saja.
+
 ## 2.2.4
 Status line tidak lagi hilang.
 - **Tetap tampil setelah `cd`**: perintah status line mencari `.claude/hooks/statusline.mjs` dari folder kerja ke atas, sehingga tetap jalan saat sesi berada di `source-code/<svc>` (sebelumnya path relatif → skrip tidak ditemukan → baris kosong). Diuji dari subfolder lewat bash.
