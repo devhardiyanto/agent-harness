@@ -28,7 +28,8 @@
       "Read(./**/credentials)",
       "Read(./**/credentials.json)",
       "Read(./**/.npmrc)",
-      "Read(./**/.netrc)"
+      "Read(./**/.netrc)",
+      "Read(~/.secrets/**)"
     ],
     "allow": [
       "Bash(node .claude/hooks/harness.mjs *)"

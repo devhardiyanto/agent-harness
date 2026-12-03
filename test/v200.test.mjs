@@ -659,3 +659,22 @@ test('2.2.6: memori penuh — hitungan sama, kandidat, doctor', async () => {
   assert.match(hx(root, 'doctor').stdout, /kapasitas memori \| PERINGATAN \| docs\/memory\/MEMORY\.md/);
   assert.match(hx(root, 'memori').stdout, /Pindahkan\/gabungkan dulu: baris 4/);
 });
+
+test('2.2.7: token curl lewat ~/.secrets (S-07)', async () => {
+  const { checkSecrets } = await import('../kernel/.claude/hooks/guard.mjs');
+  const ok = [
+    `curl -X POST "https://api.example.com/v1/x" -H "Authorization: Bearer $(cat ~/.secrets/svc_stg_bearer)" -H "Content-Type: application/json" -d '{"id":1}'`,
+    'curl -s https://api.example.com -H @~/.secrets/svc.header | jq .',
+    'ls ~/.secrets', 'test -f ~/.secrets/x && echo ADA', 'git status',
+  ];
+  const no = [
+    'cat ~/.secrets/x', 'echo "$(cat ~/.secrets/x)"', 'T=$(cat ~/.secrets/x); curl -H "A: $T" https://a',
+    'curl -v -H "Authorization: Bearer $(cat ~/.secrets/x)" https://a', 'curl -sv https://a -H "A: $(cat ~/.secrets/x)"',
+    "printf '%s' t > ~/.secrets/x", 'cp ~/.secrets/x /tmp/y',
+  ];
+  for (const c of ok) assert.equal(checkSecrets(c), null, c);
+  for (const c of no) assert.ok(checkSecrets(c), c);
+  const root = project({ v1: true });
+  assert.equal(evaluateEdit(root, { tool_name: 'Write', tool_input: { file_path: '/home/u/.secrets/x', content: 't' } }).ok, false);
+  assert.ok(jr(root, '.claude/settings.json').permissions.deny.includes('Read(~/.secrets/**)'));
+});

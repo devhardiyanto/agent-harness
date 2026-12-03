@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.7
+Token untuk curl lewat `~/.secrets/`.
+- **Aturan S-07**: token API dibaca dari berkas user di `~/.secrets/<nama>` (nama bebas) hanya sebagai nilai di curl/wget: `-H "Authorization: Bearer $(cat ~/.secrets/<nama>)"` atau `-H @~/.secrets/<nama>`. Agent bisa menjalankan request tanpa melihat tokennya.
+- **Guard**: menolak membaca, mencetak, menyalin, atau menulis `~/.secrets` (Bash, Edit/Write), substitusi `$(cat ~/.secrets/…)` di luar curl/wget, dan curl `-v`/`--verbose`/`--trace` yang akan mencetak header. `ls` dan `test -f` tetap boleh. `Read(~/.secrets/**)` masuk `permissions.deny`.
+- **README** bagian 11: cara membuat berkas token (`printf '%s' 'TOKEN' > ~/.secrets/<nama>`, `chmod 600`) dan contoh curl.
+
 ## 2.2.6
 Memori penuh: dipindah, bukan dipotong.
 - **Pesan guard** saat `MEMORY.md`/`USER.md` lewat batas menyebut kelebihannya (`lebih 21`) dan baris kandidat: baris bertanggal dulu, lalu yang terpanjang. Agent diminta memindahkan fakta bertanggal atau khusus satu service ke `docs/knowledge/<svc>/` atau topiknya, bukan memotong kalimat sampai muat.
