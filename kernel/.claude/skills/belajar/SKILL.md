@@ -19,7 +19,11 @@ Tinjau percakapan sesi ini. Simpan hanya yang **ada buktinya** di percakapan (pe
 - Berkas masih format 1.x (entri dipisah `§`) → `node .claude/hooks/harness.mjs memori --rapikan` dulu (aturan B-07).
 - Satu baris per fakta, diawali `- `. Tanpa tanggal, tanpa cerita.
 - Fakta lama yang salah: **ubah di tempat**, jangan tambah baris "UPDATE".
-- Batas `MEMORY.md` 3.000 dan `USER.md` 1.500 karakter (guard menolak bila lewat). Penuh: gabungkan atau hapus baris usang dulu.
+- Batas `MEMORY.md` 3.000 dan `USER.md` 1.500 karakter (guard menolak bila lewat; pesan guard menyebut kelebihan dan baris kandidat). Penuh: **jangan memotong kalimat sampai muat**. Urutan:
+  1. Fakta bertanggal atau riwayat ("2026-11-18 staging dimigrasi …") → topiknya, atau `docs/knowledge/<svc>/` bila masih berlaku.
+  2. Fakta khusus satu service → `docs/knowledge/<svc>/`.
+  3. Fakta yang mirip → gabungkan jadi satu baris. Yang sudah tidak berlaku → hapus.
+  Cek: `node .claude/hooks/harness.mjs memori` (karakter dan kandidat).
 - Jangan simpan: hal sekali pakai, narasi tugas, isi berkas yang mudah dibaca ulang, secret.
 
 ## 3. Skill dari pengalaman

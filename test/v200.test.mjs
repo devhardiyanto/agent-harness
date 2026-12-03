@@ -639,3 +639,23 @@ test('2.2.5: reset batas 7 hari menyebut hari', async () => {
   const d = { root: 'proj', topic: null, model: null, limits: [{ label: '5j', pct: 89, reset: t }, { label: '7h', pct: 87, reset: t }], ctx: null, lines: null };
   assert.match(render(d, { theme: 'mono' }), /5j 89% !! \(reset 06:00\) · 7h 87% !! \(reset Sen 06:00\)/);
 });
+
+test('2.2.6: memori penuh — hitungan sama, kandidat, doctor', async () => {
+  const { charCount, trimCandidates } = await import('../kernel/.claude/hooks/memory.mjs');
+  assert.equal(charCount('a\r\nb\n'), 4, '\\r\\n dihitung satu karakter');
+  const text = `# m\n\n- pendek\n- 2026-11-18 · staging dimigrasi lewat SQL\n- ${'x'.repeat(80)}\n`;
+  const c = trimCandidates(text);
+  assert.deepEqual(c.map((r) => [r.line, r.dated]), [[4, true], [5, false], [3, false]], 'bertanggal dulu, lalu terpanjang');
+  const root = project({ v1: true });
+  wr(root, 'docs/memory/MEMORY.md', text.replace(/\n/g, '\r\n'));
+  const cfg = { learn: { memory_chars: charCount(text) + 5, user_chars: 1500 } };
+  const e = evaluateEdit(root, { tool_name: 'Edit', tool_input: { file_path: path.join(root, 'docs/memory/MEMORY.md'), old_string: '- pendek', new_string: '- pendek sekali ya' } }, cfg);
+  assert.equal(e.ok, false);
+  assert.match(e.reason, /\(lebih 5\)/, 'CRLF tidak ikut dihitung dua kali');
+  assert.match(e.reason, /Jangan memotong kalimat/);
+  assert.match(e.reason, /baris 4 \(\d+ kar, bertanggal\)/);
+  const cfgFile = path.join(root, 'harness.config.json');
+  fs.writeFileSync(cfgFile, JSON.stringify({ ...JSON.parse(fs.readFileSync(cfgFile, 'utf8')), learn: { memory_chars: charCount(text) + 2 } }));
+  assert.match(hx(root, 'doctor').stdout, /kapasitas memori \| PERINGATAN \| docs\/memory\/MEMORY\.md/);
+  assert.match(hx(root, 'memori').stdout, /Pindahkan\/gabungkan dulu: baris 4/);
+});

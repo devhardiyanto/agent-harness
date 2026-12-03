@@ -499,7 +499,7 @@ Topik lama dari 2.0 tetap bisa dilanjutkan dengan kalimat biasa (bagian 5.7). To
 | `git-auth which <svc>`, `git-auth repo <svc>` | akun dan `owner/repo` service |
 | `knowledge [svc]` | status knowledge dan catatan menunggu merge |
 | `growth [--arsip <skill>]` | laporan memori, skill, knowledge, topik (terbuka · impor · ditutup); arsip skill |
-| `memori [--rapikan [--apply]]` | status memori; rapikan format 1.x (`§`) ke baris `- ` |
+| `memori [--rapikan [--apply]]` | status memori (karakter, kandidat dipindah saat ≥ 90%); rapikan format 1.x (`§`) ke baris `- ` |
 | `update [--all] [--rollback] [--dry-run] [--push]` | jalankan updater |
 
 ### 14.2 Skill
