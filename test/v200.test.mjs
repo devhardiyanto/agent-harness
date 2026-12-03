@@ -286,7 +286,7 @@ test('status line 2.0.3: topik per sesi dari transcript, bertahap, abaikan teks 
 test('2.0.4: agent bernama orang; berkas agent lama dibuang saat update', () => {
   const root = project({ v1: true });
   const names = fs.readdirSync(path.join(root, '.claude/agents')).sort();
-  assert.deepEqual(names, ['freya-dba.md', 'hana-fe.md', 'kofi-ops.md', 'lucia-rv.md', 'nikola-be.md', 'runner.md', 'scout.md']);
+  assert.deepEqual(names, ['freya-dba.md', 'hana-fe.md', 'iris-au.md', 'kofi-ops.md', 'lucia-rv.md', 'nikola-be.md', 'runner.md', 'scout.md']);
   for (const f of names) assert.match(rd(root, `.claude/agents/${f}`), new RegExp(`^---\\nname: ${f.replace('.md', '')}\\n`));
   // simulasi root lama yang masih punya backend.md di manifest
   wr(root, '.claude/agents/backend.md', '---\nname: backend\n---\n');

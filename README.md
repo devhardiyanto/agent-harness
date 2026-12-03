@@ -30,7 +30,7 @@ Harness untuk Claude Code di root project multi-repo (`source-code/<repo git>`).
 | konsep | arti |
 |---|---|
 | orkestrator | sesi chat utama: memahami tujuan, diskusi, merencanakan, mendelegasikan. Tidak mengedit kode di `source-code/` |
-| tim agent | spesialis yang mengedit kode (`nikola-be`, `hana-fe`, `freya-dba`, `kofi-ops`), membaca (`scout`), menjalankan test (`runner`), menilai diff (`lucia-rv`) |
+| tim agent | spesialis yang mengedit kode (`nikola-be`, `hana-fe`, `freya-dba`, `kofi-ops`), membaca (`scout`), menjalankan test (`runner`), menilai diff (`lucia-rv`), mengaudit problem (`iris-au`) |
 | topik | satu pekerjaan = satu folder `docs/topics/YYYY-MM-DD/<slug>/` |
 | memori | fakta awet project dan profil user, dimuat otomatis tiap sesi |
 | knowledge | ringkasan tiap service di `docs/knowledge/<svc>/`, dicek kesegarannya |
@@ -206,17 +206,18 @@ docs/
 
 ## 6. Tim agent
 
-| agent | peran | model | sebut dengan |
+| agent | peran | model · effort | sebut dengan |
 |---|---|---|---|
-| `nikola-be` | backend: API, service, logika bisnis | sonnet | "be", "backend", "Nikola" |
-| `hana-fe` | frontend: halaman, komponen, aksesibilitas | sonnet | "fe", "frontend", "Hana" |
-| `freya-dba` | skema, migrasi, query berat (satu-satunya yang menyentuh migrasi) | sonnet | "dba", "database", "Freya" |
-| `kofi-ops` | CI/CD, deploy, konfigurasi, container | sonnet | "ops", "devops", "Kofi" |
-| `lucia-rv` | review diff read-only | opus | "review", "Lucia" |
+| `nikola-be` | backend: API, service, logika bisnis | sonnet · high | "be", "backend", "Nikola" |
+| `hana-fe` | frontend: halaman, komponen, aksesibilitas | sonnet · high | "fe", "frontend", "Hana" |
+| `freya-dba` | skema, migrasi, query berat (satu-satunya yang menyentuh migrasi) | sonnet · high | "dba", "database", "Freya" |
+| `kofi-ops` | CI/CD, deploy, konfigurasi, container | sonnet · high | "ops", "devops", "Kofi" |
+| `lucia-rv` | review diff read-only | opus · medium | "review", "Lucia" |
+| `iris-au` | audit problem/issue sampai akar masalah, read-only; tanya-jawab dengan spesialis lewat orkestrator | opus · medium | "audit", "investigasi", "Iris" |
 | `scout` | cari/baca kode cepat | haiku | otomatis |
 | `runner` | jalankan test/lint/build | haiku | otomatis |
 
-Contoh: *"suruh be perbaiki validasi kupon"* → `nikola-be`.
+Contoh: *"suruh be perbaiki validasi kupon"* → `nikola-be`. *"Iris, kenapa checkout 500 sejak kemarin?"* → `iris-au` menelusuri, pertanyaannya ke spesialis diteruskan orkestrator, hasil akhirnya akar masalah plus tugas perbaikan untuk spesialis.
 
 ---
 
