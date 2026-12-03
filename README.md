@@ -378,12 +378,32 @@ Satu hook `PreToolUse` (`.claude/hooks/guard.mjs`) memblokir:
 
 | kelompok | contoh |
 |---|---|
-| secret | baca/tulis `.env`, kunci privat, `credentials`; cetak env/token (kecuali di dalam `$(...)` atau ke `/dev/null`) |
+| secret | baca/tulis `.env`, kunci privat, `credentials`; cetak env/token (kecuali di dalam `$(...)` atau ke `/dev/null`); `~/.secrets` di luar `$(cat …)` dalam curl/wget, atau curl `-v` saat memakainya |
 | git destruktif | `reset --hard`, `clean -f`, `branch -D`, force push, `--no-verify` |
 | branch dilindungi | push ke branch dilindungi; commit di branch dilindungi pada repo service (root boleh commit `docs/` di `main`) |
 | shell berbahaya | `rm -rf` luas, `curl … \| sh` |
 | `deny_commands` | `gh pr merge`, `npm publish`, `terraform apply`, `DROP TABLE`, dst. |
 | memori dan skill | melebihi batas karakter, pola injeksi/secret di `MEMORY.md`, `USER.md`, `.claude/skills/**`; mengubah skill milik harness |
+
+### Token untuk curl (S-07)
+
+Token API disimpan user di `~/.secrets/`, satu berkas per token, nama bebas:
+
+```bash
+mkdir -p ~/.secrets && chmod 700 ~/.secrets
+```
+
+```bash
+printf '%s' 'TOKEN' > ~/.secrets/<nama> && chmod 600 ~/.secrets/<nama>
+```
+
+Agent menulis dan menjalankan curl dengan token dibaca saat itu juga, tanpa pernah melihat nilainya:
+
+```bash
+curl -X POST "https://api.example.com/v1/orders" -H "Authorization: Bearer $(cat ~/.secrets/<nama>)" -H "Content-Type: application/json" -d '{"id":1}'
+```
+
+Berkas berisi baris header utuh (`Authorization: Bearer …`) juga bisa: `-H @~/.secrets/<nama>`. Guard menolak `cat`/`echo`/`cp` ke `~/.secrets`, `$(cat ~/.secrets/…)` di luar curl/wget, curl `-v`/`--trace` saat memakai secret, serta Edit/Write ke `~/.secrets`; `Read(~/.secrets/**)` ditolak lewat `permissions.deny`. `ls` dan `test -f` boleh.
 
 Tidak ada hook Stop, UserPromptSubmit, atau SessionStart.
 
@@ -523,7 +543,7 @@ Topik lama dari 2.0 tetap bisa dilanjutkan dengan kalimat biasa (bagian 5.7). To
 | `output.md` | O-01..O-07 | jawaban langsung, ringkas, objektif, sebatas yang ditanya |
 | `orkestrator.md` | T-01..T-09 | delegasi ke agent, bukti, review |
 | `git.md` | G-01..G-07 | akun per service, branch kerja, tanpa penanda AI |
-| `security.md` | S-01..S-06 | data, secret, dependency, tindakan berisiko |
+| `security.md` | S-01..S-07 | data, secret, token curl, dependency, tindakan berisiko |
 | `minimalis.md` | M-01..M-07 | ambil solusi terkecil |
 | `knowledge.md` | K-01..K-04 | format knowledge service |
 | `belajar.md` | B-01..B-05 | memori, belajar, cek knowledge |
