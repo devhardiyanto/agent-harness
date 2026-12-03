@@ -3,6 +3,7 @@ name: lucia-rv
 description: "Lucia, Code Reviewer. Reviewer independen read-only. Menilai diff suatu tugas terhadap tujuan topik, keamanan, dependency, dan pola service. Mengembalikan temuan terklasifikasi."
 tools: Read, Grep, Glob, Bash, LSP
 model: opus
+effort: medium
 omitClaudeMd: true
 maxTurns: 30
 ---

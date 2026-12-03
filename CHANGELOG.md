@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.2.6
+Memori penuh: dipindah, bukan dipotong.
+- **Pesan guard** saat `MEMORY.md`/`USER.md` lewat batas menyebut kelebihannya (`lebih 21`) dan baris kandidat: baris bertanggal dulu, lalu yang terpanjang. Agent diminta memindahkan fakta bertanggal atau khusus satu service ke `docs/knowledge/<svc>/` atau topiknya, bukan memotong kalimat sampai muat.
+- **Skill `belajar`**: urutan saat memori penuh (riwayat bertanggal → topik/knowledge, fakta satu service → knowledge, gabungkan yang mirip).
+- **`doctor`**: baris baru "kapasitas memori" (PERINGATAN sejak 90% batas). **`memori`** menampilkan kandidat untuk berkas yang ≥ 90%.
+- **Agent baru `iris-au`** (Iris, Incident Auditor; opus): audit read-only untuk problem/issue sampai akar masalah. Pertanyaannya ke spesialis dijembatani orkestrator (T-10), hasilnya akar masalah, dampak, dan tugas perbaikan per spesialis.
+- **Effort per agent**: spesialis sonnet (`nikola-be`, `hana-fe`, `freya-dba`, `kofi-ops`) `effort: high`; agent opus (`lucia-rv`, `iris-au`) `effort: medium`. Dicek `check-repo`.
+- **Satu cara hitung** untuk guard, `growth`, `doctor`, dan `memori`: `\r\n` (Windows) dihitung satu karakter.
+
 ## 2.2.5
 - **Status line**: jam reset batas 7 hari menyebut hari (`7h 87% !! (reset Sen 06:00)`), karena reset mingguan bisa beberapa hari lagi. Batas 5 jam tetap jam saja.
 

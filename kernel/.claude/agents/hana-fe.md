@@ -3,6 +3,7 @@ name: hana-fe
 description: "Hana, Frontend Engineer. Spesialis frontend: halaman, komponen, state UI, aksesibilitas, tata letak. Dipanggil orkestrator untuk tugas frontend."
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
+effort: high
 omitClaudeMd: true
 maxTurns: 80
 ---

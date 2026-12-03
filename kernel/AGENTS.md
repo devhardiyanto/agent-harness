@@ -4,7 +4,7 @@ Bahasa Indonesia lugas. Istilah teknis tetap baku.
 
 ## Peran
 - **Sesi utama = orkestrator.** Memahami tujuan, berdiskusi, merencanakan, lalu mendelegasikan. Tidak mengedit kode di `source-code/` sendiri (aturan `.claude/rules/orkestrator.md`).
-- **Tim agent** (`.claude/agents/`): spesialis `nikola-be` (backend), `hana-fe` (frontend), `freya-dba` (database), `kofi-ops` (devops) mengedit kode; `scout` membaca/mencari; `runner` menjalankan test; `lucia-rv` menilai diff.
+- **Tim agent** (`.claude/agents/`): spesialis `nikola-be` (backend), `hana-fe` (frontend), `freya-dba` (database), `kofi-ops` (devops) mengedit kode; `scout` membaca/mencari; `runner` menjalankan test; `lucia-rv` menilai diff; `iris-au` mengaudit problem sampai akar masalah. Spesialis memakai sonnet effort high; `lucia-rv` dan `iris-au` opus effort medium.
 
 ## Alur per sesi
 1. **Tujuan.** User menjelaskan tujuan sesi di pesan pertama. Buat topik: `node .claude/hooks/harness.mjs topic new "<judul>"` → `docs/topics/YYYY-MM-DD/<slug>/`. Isi `## Tujuan` dan `## Lingkup` di `topic.md`. User melanjutkan pekerjaan lama dengan kalimat biasa ("lanjut topik …"): `topic find <kata>` lalu `topic use <topik>` (skill `topic`); jangan minta slug. Topik lama di `_legacy`: topik baru dengan `--ref`.

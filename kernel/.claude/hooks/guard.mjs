@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { userMdPath } from './memory.mjs';
+import { userMdPath, charCount, trimCandidates, describeCandidates } from './memory.mjs';
 import { readStdinJson, projectRoot, loadConfig, globToRegex, posix, deny, SECRET_FILE, isMain } from './lib.mjs';
 
 // Path dari perintah shell ke path OS: Git Bash `/c/x` → `C:/x`, `~` → home.
@@ -188,8 +188,12 @@ export function evaluateEdit(root, payload, cfg = loadConfig(root), env = proces
   for (const [re, why] of THREATS) if (re.test(text)) return { ok: false, reason: `isi ditolak (${why}): memori dan skill dimuat ke sesi berikutnya. Tulis ulang tanpa itu.` };
   if (isMemory) {
     const limit = same(abs, userMd) ? Number(cfg.learn?.user_chars) || 1500 : Number(cfg.learn?.memory_chars) || 3000;
-    const len = resultText(abs, payload).length;
-    if (len > limit) return { ok: false, reason: `${path.basename(abs)} akan jadi ${len}/${limit} karakter. Gabungkan atau hapus baris usang dulu, lalu ulangi.` };
+    const next = resultText(abs, payload);
+    const len = charCount(next);
+    if (len > limit) {
+      const where = same(abs, userMd) ? 'gabungkan yang mirip' : 'pindahkan fakta bertanggal atau khusus satu service ke docs/knowledge/<svc>/ atau topiknya, gabungkan yang mirip';
+      return { ok: false, reason: `${path.basename(abs)} akan jadi ${len}/${limit} karakter (lebih ${len - limit}). Jangan memotong kalimat sampai muat: ${where}. Kandidat: ${describeCandidates(trimCandidates(next))}.` };
+    }
   }
   return { ok: true };
 }

@@ -13,6 +13,19 @@ export const HEADER = {
 export const userMdPath = (env = process.env) => path.join(env.HARNESS_HOME || path.join(os.homedir(), '.harness'), 'USER.md');
 export const projectMdPath = (root) => path.join(root, 'docs', 'memory', 'MEMORY.md');
 
+// Satu cara hitung untuk guard, growth, doctor, dan memori: baris baru Windows (\r\n) dihitung satu karakter.
+export const charCount = (text) => String(text || '').replace(/\r\n/g, '\n').length;
+
+// Kandidat dipindah/dipangkas saat memori penuh: baris bertanggal dulu (riwayat, bukan fakta awet), lalu yang terpanjang.
+export function trimCandidates(text, n = 3) {
+  return String(text || '').replace(/\r\n/g, '\n').split('\n')
+    .map((l, i) => ({ line: i + 1, len: l.length, dated: /\b20\d\d-\d\d-\d\d\b/.test(l), text: l }))
+    .filter((r) => /^-\s/.test(r.text))
+    .sort((a, b) => (b.dated - a.dated) || (b.len - a.len))
+    .slice(0, n);
+}
+export const describeCandidates = (list) => list.map((c) => `baris ${c.line} (${c.len} kar${c.dated ? ', bertanggal' : ''})`).join(', ');
+
 export const isLegacy = (text) => /^\s*§\s*$/m.test(text || '');
 
 // Entri: baris "- " (2.x) atau blok di antara baris "§" (1.x). Judul, komentar, dan paragraf pengantar bukan fakta.
@@ -38,7 +51,7 @@ export function plan(root, cfg, env = process.env) {
     let cur; try { cur = fs.readFileSync(file, 'utf8'); } catch { rows.push({ kind, file, state: 'tidak ada' }); continue; }
     const legacy = isLegacy(cur);
     const next = tidy(cur, kind);
-    rows.push({ kind, file, state: legacy ? 'format 1.x (§)' : 'format 2.x', entries: next.list.length, before: cur.length, after: next.text.length, limit, legacy, next: next.text });
+    rows.push({ kind, file, state: legacy ? 'format 1.x (§)' : 'format 2.x', entries: next.list.length, before: cur.length, after: next.text.length, count: charCount(cur), limit, legacy, next: next.text, text: cur });
   }
   return rows;
 }

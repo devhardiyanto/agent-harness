@@ -93,7 +93,7 @@ switch (cmd) {
   case 'growth': {
     const L = cfg.learn;
     const userMd = memory.userMdPath();
-    const mem = (f, limit) => { let t = ''; try { t = fs.readFileSync(f, 'utf8'); } catch { return '-'; } return `${memory.entries(t).length} fakta · ${t.length}/${limit} karakter${memory.isLegacy(t) ? ' · format 1.x → harness.mjs memori --rapikan' : ''}`; };
+    const mem = (f, limit) => { let t = ''; try { t = fs.readFileSync(f, 'utf8'); } catch { return '-'; } return `${memory.entries(t).length} fakta · ${memory.charCount(t)}/${limit} karakter${memory.isLegacy(t) ? ' · format 1.x → harness.mjs memori --rapikan' : ''}`; };
     const usage = readJson(skillUsagePath(root), {}) || {};
     const skillsDir = path.join(root, '.claude', 'skills');
     const learned = [];
@@ -136,6 +136,7 @@ switch (cmd) {
     const rows = memory.plan(root, cfg);
     console.log(table(['berkas', 'status', 'fakta', 'karakter sekarang → setelah rapikan'], rows.map((r) => [r.file, r.state, r.entries ?? '-', r.before === undefined ? '-' : `${r.before} → ${r.after} / ${r.limit}`])));
     const legacy = rows.filter((r) => r.legacy);
+    for (const r of rows.filter((x) => x.count !== undefined && !x.legacy && x.count >= 0.9 * x.limit)) console.log(`\n${r.file} ${r.count}/${r.limit} karakter. Pindahkan/gabungkan dulu: ${memory.describeCandidates(memory.trimCandidates(r.text))}`);
     if (!flag('rapikan')) { if (legacy.length) console.log('\nFormat 1.x: node .claude/hooks/harness.mjs memori --rapikan'); break; }
     if (!legacy.length) { console.log('\nTidak ada yang perlu dirapikan.'); break; }
     if (!flag('apply')) {
@@ -202,6 +203,8 @@ switch (cmd) {
     if (badRe.length) add('deny_commands valid', 'PERINGATAN', `pola rusak (dilewati guard): ${badRe.join(', ')}`);
     const legacyMem = memory.plan(root, cfg).filter((r) => r.legacy).map((r) => (r.kind === 'user' ? '~/.harness/USER.md' : 'docs/memory/MEMORY.md'));
     if (legacyMem.length) add('format memori', 'PERINGATAN', `${legacyMem.join(', ')} masih format 1.x (§) → node .claude/hooks/harness.mjs memori --rapikan`);
+    const full = memory.plan(root, cfg).filter((r) => r.before !== undefined && !r.legacy && r.count >= 0.9 * r.limit);
+    add('kapasitas memori', full.length ? 'PERINGATAN' : 'OK', full.length ? full.map((r) => `${r.kind === 'user' ? '~/.harness/USER.md' : 'docs/memory/MEMORY.md'} ${r.count}/${r.limit} → node .claude/hooks/harness.mjs memori`).join(' · ') : '< 90% batas');
     const junk = junkTopics(root);
     if (junk.length) add('topik kosong', 'INFO', `${junk.map((t) => t.rel).join(', ')} → tanpa berkas berisi, boleh dihapus`.slice(0, 400));
     const misnamed = misnamedTopics(root);
