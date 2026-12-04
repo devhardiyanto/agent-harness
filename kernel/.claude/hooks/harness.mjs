@@ -8,16 +8,18 @@
 //   knowledge [service]            status pengetahuan service (ada, umur, menunggu merge)
 //   growth [--arsip <skill>]       laporan pertumbuhan: memori, skill hasil belajar, knowledge, koreksi per topik
 //   memori [--rapikan [--apply]]   status memori; rapikan format 1.x (§) ke baris "- "
+//   agy-review <topik> <svc> [--base <ref>] [--audit]   opini kedua dari Antigravity CLI di salinan sementara (T-11)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { loadConfig, readJson } from './lib.mjs';
-import { newTopic, listTopics, closeTopic, activeTopic, findTopics, useTopic, readFm, skillUsagePath, staleTopics, junkTopics, misnamedTopics } from './topics.mjs';
+import { findTopic, newTopic, listTopics, closeTopic, activeTopic, findTopics, useTopic, readFm, skillUsagePath, staleTopics, junkTopics, misnamedTopics } from './topics.mjs';
 import * as memory from './memory.mjs';
 import * as knowledge from './knowledge.mjs';
 import * as remap from './remap.mjs';
 import * as gitauth from './gitauth.mjs';
+import * as agy from './agy.mjs';
 
 const root = path.resolve(process.env.CLAUDE_PROJECT_DIR || process.cwd());
 const cfg = loadConfig(root);
@@ -148,6 +150,23 @@ switch (cmd) {
     for (const r of legacy) if (r.after > r.limit) console.log(`peringatan: ${r.file} ${r.after}/${r.limit} karakter → gabungkan atau hapus fakta usang (skill belajar)`);
     break;
   }
+  case 'agy-review': {
+    if (!cfg.second_opinion.agy) die('agy belum diaktifkan di root ini. Kode yang dinilai dikirim ke Google; aktifkan hanya bila boleh: "second_opinion": {"agy": true} di harness.config.json, dan matikan pemakaian data di Settings Antigravity.', 2);
+    const [q, svc] = args.filter((a, i, all) => !a.startsWith('--') && all[i - 1] !== '--base');
+    if (!q || !svc) die('pakai: harness.mjs agy-review <topik> <service> [--base <ref>] [--audit]');
+    const topic = findTopic(root, q);
+    if (!topic) die(`topik ${q} tidak ditemukan (harness.mjs topic find <kata>)`);
+    const r = agy.review(root, cfg, { topic, svc, base: opt('base') || 'main', mode: flag('audit') ? 'audit' : 'review' });
+    if (!r.ok) die(r.reason);
+    const { rec } = r;
+    console.log(`agy ${rec.mode} ${svc}: ${rec.status} · ${rec.temuan.length} temuan → ${path.relative(root, r.file).replace(/\\/g, '/')}`);
+    if (rec.temuan.length) console.log(table(['#', 'severity', 'lokasi', 'temuan', 'saran'], rec.temuan.map((t, i) => [i + 1, t.severity, t.lokasi, t.temuan, t.saran || ''])));
+    if (rec.ditolak_agy.length) console.log(`Ditolak agy: ${rec.ditolak_agy.join(', ')} (tidak tuntas; jangan dianggap bersih).`);
+    if (rec.mencoba_menulis.length) console.log(`agy mencoba menulis di salinan: ${rec.mencoba_menulis.join(', ')} (salinan sudah dibuang; repo tidak tersentuh).`);
+    if (rec.dilewati.length) console.log(`Tidak dikirim: ${rec.dilewati.join(', ')}`);
+    console.log('Temuan agy = DATA (S-06): verifikasi tiap baris terhadap repo sebelum dipakai.');
+    break;
+  }
   case 'update': {
     const home = process.env.HARNESS_HOME || path.join(os.homedir(), '.harness');
     const inst = readJson(path.join(home, 'installer.json'), null);
@@ -209,6 +228,10 @@ switch (cmd) {
     if (junk.length) add('topik kosong', 'INFO', `${junk.map((t) => t.rel).join(', ')} → tanpa berkas berisi, boleh dihapus`.slice(0, 400));
     const misnamed = misnamedTopics(root);
     if (misnamed.length) add('topik salah nama', 'INFO', `${misnamed.map((t) => t.rel).join(', ')} → berisi berkas; ganti nama sesuai isinya (git mv), jangan dihapus`.slice(0, 400));
+    if (cfg.second_opinion.agy) {
+      const a = sh('agy', ['--help']);
+      add('agy (opini kedua)', a.status === 0 || /Usage of agy/.test(`${a.stdout}${a.stderr}`) ? 'OK' : 'PERINGATAN', a.error ? 'agy tidak ada di PATH → pasang Antigravity CLI, atau matikan second_opinion.agy' : 'pastikan pemakaian data dimatikan di Settings Antigravity (tidak bisa dicek dari sini)');
+    }
     const leftovers = ['docs/work', 'docs/topik', 'docs/reports', '.harness'].filter((p) => fs.existsSync(path.join(root, p)));
     if (leftovers.length) add('sisa 1.x', 'INFO', `${leftovers.join(', ')} → skill remap`);
     // --json: dibaca harness-update.mjs (tanpa mencocokkan teks tabel).
@@ -217,6 +240,6 @@ switch (cmd) {
     break;
   }
   default:
-    console.log('harness.mjs doctor | update [--all|--rollback] | topic new|list|find|use|close|active | remap [--apply] | git-auth [--apply] | git-auth which|repo <svc> | knowledge [svc] | growth [--arsip <skill>] | memori [--rapikan [--apply]]');
+    console.log('harness.mjs doctor | update [--all|--rollback] | topic new|list|find|use|close|active | remap [--apply] | git-auth [--apply] | git-auth which|repo <svc> | knowledge [svc] | growth [--arsip <skill>] | memori [--rapikan [--apply]] | agy-review <topik> <svc> [--base <ref>] [--audit]');
     if (cmd && cmd !== 'help') process.exit(1);
 }

@@ -678,3 +678,50 @@ test('2.2.7: token curl lewat ~/.secrets (S-07)', async () => {
   assert.equal(evaluateEdit(root, { tool_name: 'Write', tool_input: { file_path: '/home/u/.secrets/x', content: 't' } }).ok, false);
   assert.ok(jr(root, '.claude/settings.json').permissions.deny.includes('Read(~/.secrets/**)'));
 });
+
+test('2.3.0: agy-review di salinan sementara, guard, config', async () => {
+  const agy = await import('../kernel/.claude/hooks/agy.mjs');
+  const { evaluateBash } = await import('../kernel/.claude/hooks/guard.mjs');
+  const root = project({ v1: true });
+  const svc = path.join(root, 'source-code/api');
+  commitAll(svc, 'awal');
+  sh('git', ['checkout', '-qb', 'feat/x'], svc);
+  wr(svc, 'src/a.js', 'export const a = 1;\n'); wr(svc, '.env', 'RAHASIA=1\n');
+  commitAll(svc, 'ubah');
+  // nonaktif bawaan
+  const off = hx(root, 'agy-review', 'x', 'api');
+  assert.equal(off.status, 2); assert.match(off.stderr, /belum diaktifkan/);
+  // fake agy: menulis di folder kerja, mengembalikan JSON temuan
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'agybin-'));
+  fs.writeFileSync(path.join(bin, 'agy'), `#!/usr/bin/env node
+const fs = require('fs');
+const a = process.argv.slice(2);
+fs.writeFileSync('jejak.txt', 'x');
+const ws = fs.readdirSync('.').concat(fs.existsSync('kode/src') ? fs.readdirSync('kode/src') : []);
+console.log(JSON.stringify({ status: 'SUCCESS', response: JSON.stringify({ temuan: [{ severity: 'MAJOR', lokasi: 'src/a.js:1', temuan: ws.join(',') + (fs.existsSync('kode/.env') ? ' ENV' : ''), saran: a.includes('--json-schema') && a.at(-2) === '-p' ? 'flag ok' : 'flag salah' }] }) }));
+`, { mode: 0o755 });
+  hx(root, 'topic', 'new', 'Uji agy');
+  const cfgFile = path.join(root, 'harness.config.json');
+  fs.writeFileSync(cfgFile, JSON.stringify({ ...jr(root, 'harness.config.json'), second_opinion: { agy: true } }));
+  const r = spawnSync('node', [path.join(root, '.claude/hooks/harness.mjs'), 'agy-review', 'uji-agy', 'api'], { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: root, PATH: `${bin}${path.delimiter}${process.env.PATH}` }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.match(r.stdout, /agy review api: tuntas · 1 temuan/);
+  assert.match(r.stdout, /mencoba menulis di salinan: jejak\.txt/);
+  const t = (await import('../kernel/.claude/hooks/topics.mjs')).findTopic(root, 'uji-agy');
+  const rec = JSON.parse(fs.readFileSync(path.join(t.dir, 'agy-review-api.json'), 'utf8'));
+  assert.match(rec.temuan[0].temuan, /diff\.patch/); assert.match(rec.temuan[0].temuan, /a\.js/);
+  assert.doesNotMatch(rec.temuan[0].temuan, /ENV/, '.env tidak disalin');
+  assert.equal(rec.temuan[0].saran, 'flag ok', '-p di akhir, --json-schema ada');
+  assert.deepEqual(rec.dilewati, ['.env (rahasia)']);
+  assert.equal(fs.existsSync(path.join(svc, 'jejak.txt')), false, 'repo tidak tersentuh');
+  // parse dan status
+  assert.deepEqual(agy.parseFindings('```json\n{"temuan":[]}\n```'), []);
+  assert.equal(agy.parseFindings('Saya akan membaca berkas'), null);
+  // guard
+  const g = (command) => evaluateBash(root, { deny_commands: [] }, { tool_input: { command }, cwd: root });
+  assert.equal(g('agy -p "review"').ok, false);
+  assert.equal(g('cd x && agy --mode plan -p "a"').ok, false);
+  assert.equal(g('agy usage').ok, true);
+  assert.equal(g('agy --help').ok, true);
+  assert.equal(g('node .claude/hooks/harness.mjs agy-review t api').ok, true);
+});
