@@ -83,11 +83,27 @@ export function prompt(svc, files, mode) {
   ].join('\n');
 }
 
-export function args(cfg, schemaFile, text) {
+// Model per mode: audit memakai model_audit bila diisi, selain itu model. Kosong = bawaan agy.
+export const modelFor = (cfg, mode = 'review') => { const so = cfg.second_opinion || {}; return String((mode === 'audit' && so.model_audit) || so.model || ''); };
+
+// Cocokkan model di config dengan keluaran `agy models`. Claude lewat agy = opini kedua tidak beragam.
+export function checkModels(cfg, listText) {
+  const known = new Set(String(listText || '').split('\n').map((l) => l.trim().split(/\s+/)[0]).filter(Boolean));
+  const so = cfg.second_opinion || {}; const out = [];
+  for (const k of ['model', 'model_audit']) {
+    const m = String(so[k] || ''); if (!m) continue;
+    if (known.size && !known.has(m)) out.push(`${k} "${m}" tidak ada di agy models`);
+    if (/^claude-/i.test(m)) out.push(`${k} "${m}" adalah Claude: opini kedua jadi tidak beragam (lucia-rv/iris-au sudah Claude); pilih model Gemini`);
+  }
+  return out;
+}
+
+export function args(cfg, schemaFile, text, mode = 'review') {
   const so = cfg.second_opinion || {};
+  const model = modelFor(cfg, mode);
   return [
     '--print-timeout', `${Number(so.timeout_s) || 600}s`, '--output-format', 'json', '--json-schema', schemaFile, '--disable-slash-commands',
-    ...(so.model ? ['--model', String(so.model)] : []), '-p', text,
+    ...(model ? ['--model', model] : []), '-p', text,
   ];
 }
 
@@ -113,7 +129,7 @@ export function review(root, cfg, { topic, svc, base = 'main', mode = 'review', 
     const schemaFile = path.join(tmp, 'schema.json');
     fs.writeFileSync(schemaFile, JSON.stringify(SCHEMA));
     const before = snapshot(ws);
-    const argv = args(cfg, schemaFile, prompt(svc, c.files, mode));
+    const argv = args(cfg, schemaFile, prompt(svc, c.files, mode), mode);
     const [exe, argv2] = /\.[cm]?js$/.test(bin) ? [process.execPath, [bin, ...argv]] : [bin, argv];
     const r = spawn(exe, argv2, { cwd: ws, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: ((Number(cfg.second_opinion?.timeout_s) || 600) + 60) * 1000 });
     if (r.error) return { ok: false, reason: r.error.code === 'ENOENT' ? `${bin} tidak ditemukan di PATH` : `${bin} gagal: ${r.error.message}` };
@@ -124,7 +140,7 @@ export function review(root, cfg, { topic, svc, base = 'main', mode = 'review', 
     const temuan = out ? parseFindings(out.response) : null;
     const status = !out ? 'gagal' : temuan === null || denied.length ? 'tidak tuntas' : 'tuntas';
     const rec = {
-      tanggal: today(), service: svc, base, mode, status, temuan: temuan || [],
+      tanggal: today(), service: svc, base, mode, model: modelFor(cfg, mode) || 'bawaan agy', status, temuan: temuan || [],
       ditolak_agy: denied.map((d) => d.action), mencoba_menulis: changed, dilewati: c.skipped,
       ...(status !== 'tuntas' ? { keluaran: String((out && out.response) || r.stdout || r.stderr || '').slice(0, 2000) } : {}),
     };

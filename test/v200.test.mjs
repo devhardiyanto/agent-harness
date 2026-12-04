@@ -704,7 +704,7 @@ console.log(JSON.stringify({ status: 'SUCCESS', response: JSON.stringify({ temua
   fs.writeFileSync(cfgFile, JSON.stringify({ ...jr(root, 'harness.config.json'), second_opinion: { agy: true } }));
   const r = spawnSync('node', [path.join(root, '.claude/hooks/harness.mjs'), 'agy-review', 'uji-agy', 'api'], { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: root, HARNESS_AGY_BIN: path.join(bin, 'agy.cjs') }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr + r.stdout);
-  assert.match(r.stdout, /agy review api: tuntas · 1 temuan/);
+  assert.match(r.stdout, /agy review api \(bawaan agy\): tuntas · 1 temuan/);
   assert.match(r.stdout, /mencoba menulis di salinan: jejak\.txt/);
   const t = (await import('../kernel/.claude/hooks/topics.mjs')).findTopic(root, 'uji-agy');
   const rec = JSON.parse(fs.readFileSync(path.join(t.dir, 'agy-review-api.json'), 'utf8'));
@@ -713,6 +713,17 @@ console.log(JSON.stringify({ status: 'SUCCESS', response: JSON.stringify({ temua
   assert.equal(rec.temuan[0].saran, 'flag ok', '-p di akhir, --json-schema ada');
   assert.deepEqual(rec.dilewati, ['.env (rahasia)']);
   assert.equal(fs.existsSync(path.join(svc, 'jejak.txt')), false, 'repo tidak tersentuh');
+  // model per mode dan cek daftar model
+  const c2 = { second_opinion: { model: 'gemini-4-neon-high', model_audit: 'gemini-4-neon-xhigh' } };
+  assert.equal(agy.modelFor(c2, 'review'), 'gemini-4-neon-high');
+  assert.equal(agy.modelFor(c2, 'audit'), 'gemini-4-neon-xhigh');
+  assert.equal(agy.modelFor({ second_opinion: { model: 'm' } }, 'audit'), 'm', 'audit tanpa model_audit = model');
+  assert.deepEqual(agy.args(c2, 's.json', 'p', 'audit').slice(-4), ['--model', 'gemini-4-neon-xhigh', '-p', 'p']);
+  const list = 'gemini-4-neon-high             Gemini 4 Neon (High)\ngemini-4-neon-xhigh            Gemini 4 Neon (XHigh)\nclaude-opus-5-5-high           Claude Opus 5.5 (High)\n';
+  assert.deepEqual(agy.checkModels(c2, list), []);
+  const bad = agy.checkModels({ second_opinion: { model: 'gemini-4-neon-hgih', model_audit: 'claude-opus-5-5-high' } }, list);
+  assert.equal(bad.length, 2); assert.match(bad[0], /tidak ada di agy models/); assert.match(bad[1], /tidak beragam/);
+  assert.equal(rec.model, 'bawaan agy');
   // parse dan status
   assert.deepEqual(agy.parseFindings('```json\n{"temuan":[]}\n```'), []);
   assert.equal(agy.parseFindings('Saya akan membaca berkas'), null);

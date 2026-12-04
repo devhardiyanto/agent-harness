@@ -24,7 +24,7 @@ export const DEFAULT_CONFIG = {
   update: { autoPush: false },
   antislop: { mode: 'during' },
   // Opini kedua dari Antigravity CLI (T-11). Mati bawaan: kode yang dinilai dikirim ke Google.
-  second_opinion: { agy: false, timeout_s: 600, model: '', max_kb: 400 },
+  second_opinion: { agy: false, timeout_s: 600, model: '', model_audit: '', max_kb: 400 }, // model: nama dari `agy models` (effort ikut nama, mis. gemini-4-neon-high)
 };
 
 const NESTED = ['git', 'remap', 'tui', 'update', 'knowledge_check', 'learn', 'antislop', 'second_opinion'];

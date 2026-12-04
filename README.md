@@ -224,11 +224,12 @@ Contoh: *"suruh be perbaiki validasi kupon"* → `nikola-be`. *"Iris, kenapa che
 `agy -p` (headless) dipanggil sebagai reviewer kedua dari model lain, sesuai FAQ dan Terms Antigravity (memanggil CLI resmi sebagai tool atau subagent diizinkan; mengambil token, menjadikannya proxy model, atau berbagi akses tidak). Mati bawaan, aktif per root:
 
 ```json
-"second_opinion": { "agy": true, "timeout_s": 600, "model": "", "max_kb": 400 }
+"second_opinion": { "agy": true, "timeout_s": 600, "model": "gemini-4-neon-high", "model_audit": "gemini-4-neon-xhigh", "max_kb": 400 }
 ```
 
 | hal | perilaku |
 |---|---|
+| model | nama dari `agy models`; level effort ikut nama (`-low`/`-medium`/`-high`/`-xhigh`). `model` untuk review, `model_audit` untuk `--audit` (kosong = pakai `model`; keduanya kosong = bawaan agy). Pakai keluarga Gemini: `lucia-rv`/`iris-au` sudah Claude, jadi model `claude-*` lewat agy tidak menambah sudut pandang (`doctor` memperingatkan, juga untuk nama yang tidak ada). Kuota Gemini dipakai bersama semua model Gemini (`agy usage`); `xhigh` paling boros |
 | kapan (T-11) | diff lintas service, perubahan keamanan atau migrasi, atau `iris-au` melapor `AKAR: belum pasti` |
 | cara | `node .claude/hooks/harness.mjs agy-review <topik> <svc> [--base <ref>] [--audit]` |
 | isolasi | diff dan berkas yang berubah disalin ke folder sementara di luar root; agy bekerja di salinan itu lalu salinannya dibuang. Di headless agy menyetujui sendiri edit di folder kerjanya, tapi menolak perintah shell dan tulis di luar folder kerja (diuji di Windows, agy 1.5.13) |

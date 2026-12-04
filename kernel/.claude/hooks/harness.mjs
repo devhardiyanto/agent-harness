@@ -159,7 +159,7 @@ switch (cmd) {
     const r = agy.review(root, cfg, { topic, svc, base: opt('base') || 'main', mode: flag('audit') ? 'audit' : 'review' });
     if (!r.ok) die(r.reason);
     const { rec } = r;
-    console.log(`agy ${rec.mode} ${svc}: ${rec.status} · ${rec.temuan.length} temuan → ${path.relative(root, r.file).replace(/\\/g, '/')}`);
+    console.log(`agy ${rec.mode} ${svc} (${rec.model}): ${rec.status} · ${rec.temuan.length} temuan → ${path.relative(root, r.file).replace(/\\/g, '/')}`);
     if (rec.temuan.length) console.log(table(['#', 'severity', 'lokasi', 'temuan', 'saran'], rec.temuan.map((t, i) => [i + 1, t.severity, t.lokasi, t.temuan, t.saran || ''])));
     if (rec.ditolak_agy.length) console.log(`Ditolak agy: ${rec.ditolak_agy.join(', ')} (tidak tuntas; jangan dianggap bersih).`);
     if (rec.mencoba_menulis.length) console.log(`agy mencoba menulis di salinan: ${rec.mencoba_menulis.join(', ')} (salinan sudah dibuang; repo tidak tersentuh).`);
@@ -231,6 +231,10 @@ switch (cmd) {
     if (cfg.second_opinion.agy) {
       const a = sh('agy', ['--help']);
       add('agy (opini kedua)', a.status === 0 || /Usage of agy/.test(`${a.stdout}${a.stderr}`) ? 'OK' : 'PERINGATAN', a.error ? 'agy tidak ada di PATH → pasang Antigravity CLI, atau matikan second_opinion.agy' : 'pastikan pemakaian data dimatikan di Settings Antigravity (tidak bisa dicek dari sini)');
+      if (!a.error && (cfg.second_opinion.model || cfg.second_opinion.model_audit)) {
+        const probs = agy.checkModels(cfg, sh('agy', ['models']).stdout);
+        add('model agy', probs.length ? 'PERINGATAN' : 'OK', probs.length ? probs.join(' · ') : `review ${agy.modelFor(cfg, 'review') || 'bawaan'} · audit ${agy.modelFor(cfg, 'audit') || 'bawaan'}`);
+      }
     }
     const leftovers = ['docs/work', 'docs/topik', 'docs/reports', '.harness'].filter((p) => fs.existsSync(path.join(root, p)));
     if (leftovers.length) add('sisa 1.x', 'INFO', `${leftovers.join(', ')} → skill remap`);
