@@ -219,6 +219,25 @@ docs/
 
 Contoh: *"suruh be perbaiki validasi kupon"* → `nikola-be`. *"Iris, kenapa checkout 500 sejak kemarin?"* → `iris-au` menelusuri, pertanyaannya ke spesialis diteruskan orkestrator, hasil akhirnya akar masalah plus tugas perbaikan untuk spesialis.
 
+### Opini kedua dari Antigravity CLI (opsional)
+
+`agy -p` (headless) dipanggil sebagai reviewer kedua dari model lain, sesuai FAQ dan Terms Antigravity (memanggil CLI resmi sebagai tool atau subagent diizinkan; mengambil token, menjadikannya proxy model, atau berbagi akses tidak). Mati bawaan, aktif per root:
+
+```json
+"second_opinion": { "agy": true, "timeout_s": 600, "model": "gemini-4-neon-high", "model_audit": "gemini-4-neon-xhigh", "max_kb": 400 }
+```
+
+| hal | perilaku |
+|---|---|
+| model | nama dari `agy models`; level effort ikut nama (`-low`/`-medium`/`-high`/`-xhigh`). `model` untuk review, `model_audit` untuk `--audit` (kosong = pakai `model`; keduanya kosong = bawaan agy). Pakai keluarga Gemini: `lucia-rv`/`iris-au` sudah Claude, jadi model `claude-*` lewat agy tidak menambah sudut pandang (`doctor` memperingatkan, juga untuk nama yang tidak ada). Kuota Gemini dipakai bersama semua model Gemini (`agy usage`); `xhigh` paling boros |
+| kapan (T-11) | diff lintas service, perubahan keamanan atau migrasi, atau `iris-au` melapor `AKAR: belum pasti` |
+| cara | `node .claude/hooks/harness.mjs agy-review <topik> <svc> [--base <ref>] [--audit]` |
+| isolasi | diff dan berkas yang berubah disalin ke folder sementara di luar root; agy bekerja di salinan itu lalu salinannya dibuang. Di headless agy menyetujui sendiri edit di folder kerjanya, tapi menolak perintah shell dan tulis di luar folder kerja (diuji di Windows, agy 1.5.13) |
+| tidak dikirim | `.env`, kunci privat, `credentials`, `~/.secrets`, `.git` |
+| hasil | `docs/topics/<topik>/agy-<review/audit>-<svc>.json` (status `tuntas`/`tidak tuntas`/`gagal`, temuan, aksi yang ditolak agy, berkas yang coba ditulis). `lucia-rv`/`iris-au` memverifikasi tiap temuan; yang tidak terbukti dibuang |
+| guard | `agy` langsung lewat Bash ditolak, kecuali `agy usage`, `agy models`, `agy --help` |
+| data | menurut Terms, interaksi bisa dipakai Google untuk melatih model dan dibaca reviewer manusia. Matikan di **Settings** Antigravity, dan aktifkan hanya di root yang kodenya boleh dikirim |
+
 ---
 
 ## 7. Memori dan belajar
@@ -521,6 +540,7 @@ Topik lama dari 2.0 tetap bisa dilanjutkan dengan kalimat biasa (bagian 5.7). To
 | `knowledge [svc]` | status knowledge dan catatan menunggu merge |
 | `growth [--arsip <skill>]` | laporan memori, skill, knowledge, topik (terbuka · impor · ditutup); arsip skill |
 | `memori [--rapikan [--apply]]` | status memori (karakter, kandidat dipindah saat ≥ 90%); rapikan format 1.x (`§`) ke baris `- ` |
+| `agy-review <topik> <svc> [--base <ref>] [--audit]` | opini kedua dari Antigravity CLI di salinan sementara (bila `second_opinion.agy` aktif) |
 | `update [--all] [--rollback] [--dry-run] [--push]` | jalankan updater |
 
 ### 14.2 Skill
@@ -541,7 +561,7 @@ Topik lama dari 2.0 tetap bisa dilanjutkan dengan kalimat biasa (bagian 5.7). To
 | berkas | ID | isi |
 |---|---|---|
 | `output.md` | O-01..O-07 | jawaban langsung, ringkas, objektif, sebatas yang ditanya |
-| `orkestrator.md` | T-01..T-09 | delegasi ke agent, bukti, review |
+| `orkestrator.md` | T-01..T-11 | delegasi ke agent, bukti, review |
 | `git.md` | G-01..G-07 | akun per service, branch kerja, tanpa penanda AI |
 | `security.md` | S-01..S-07 | data, secret, token curl, dependency, tindakan berisiko |
 | `minimalis.md` | M-01..M-07 | ambil solusi terkecil |

@@ -162,6 +162,13 @@ export function evaluateBash(root, cfg, payload, { platform = process.platform }
     if (g) { const why = checkGit(g, cfg, root, w); if (why) return fail(why); }
   }
 
+  // T-11: agy hanya lewat harness.mjs agy-review (salinan sementara); langsung = menulis di repo tanpa guard.
+  for (const seg of segments(cmd)) {
+    const w = words(seg);
+    if (/^agy(\.exe)?$/i.test(posix(w[0] || '').split('/').pop()) && !(w.length === 1 ? false : w.slice(1).every((a) => ['usage', 'models', 'changelog', 'help', '--help', '-h'].includes(a)))) {
+      return fail('agy di headless menyetujui sendiri edit di folder kerjanya. Panggil lewat: node .claude/hooks/harness.mjs agy-review <topik> <service> (salinan sementara, aturan T-11).');
+    }
+  }
   const sec = checkSecrets(cmd);
   if (sec) return fail(sec);
 

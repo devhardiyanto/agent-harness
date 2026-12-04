@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3.0
+Opini kedua dari Antigravity CLI (opsional).
+- **`harness.mjs agy-review <topik> <svc> [--base <ref>] [--audit]`**: diff dan berkas yang berubah disalin ke folder sementara di luar root, `agy -p` (headless, JSON terstruktur) menilai salinan itu, hasilnya ke `docs/topics/<topik>/agy-<mode>-<svc>.json`, salinannya dibuang. Berkas rahasia tidak dikirim. Status `tidak tuntas` bila agy menolak aksi atau jawabannya bukan JSON temuan; perubahan di salinan dicatat.
+- **Aturan T-11**: kapan dipakai (lintas service, keamanan/migrasi, `iris-au` belum pasti). `lucia-rv` dan `iris-au` memverifikasi temuan agy sebelum dipakai.
+- **Guard**: `agy` langsung lewat Bash ditolak (di headless agy menyetujui sendiri edit di folder kerjanya); `agy usage`/`models`/`--help` boleh.
+- **Config** `second_opinion` (`agy: false` bawaan, `timeout_s`, `model`, `model_audit`, `max_kb`). `model` untuk review, `model_audit` untuk audit (kosong = `model`); nama dari `agy models`, effort ikut nama (mis. `gemini-4-neon-high`). **`doctor`** mengecek `agy`, mencocokkan model dengan `agy models`, dan memperingatkan model `claude-*` (opini kedua tidak beragam).
+- Dasar keputusan: uji di Windows (agy 1.5.13): `--mode plan` tidak menulis tapi berhenti menunggu persetujuan; tanpa mode plan, edit di folder kerja disetujui sendiri, shell dan tulis di luar folder kerja ditolak (`denied_actions`); output tetap keluar saat di-redirect.
+
 ## 2.2.7
 Token untuk curl lewat `~/.secrets/`.
 - **Aturan S-07**: token API dibaca dari berkas user di `~/.secrets/<nama>` (nama bebas) hanya sebagai nilai di curl/wget: `-H "Authorization: Bearer $(cat ~/.secrets/<nama>)"` atau `-H @~/.secrets/<nama>`. Agent bisa menjalankan request tanpa melihat tokennya.
