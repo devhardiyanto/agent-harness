@@ -98,7 +98,8 @@ export function parseFindings(response) {
   return null;
 }
 
-export function review(root, cfg, { topic, svc, base = 'main', mode = 'review', bin = 'agy', spawn = spawnSync } = {}) {
+// bin .js/.mjs dijalankan lewat node (agy tiruan di test; di Windows skrip ber-shebang tidak bisa dieksekusi langsung).
+export function review(root, cfg, { topic, svc, base = 'main', mode = 'review', bin = process.env.HARNESS_AGY_BIN || 'agy', spawn = spawnSync } = {}) {
   const c = collect(root, cfg, svc, base, { maxKb: Number(cfg.second_opinion?.max_kb) || 400 });
   if (!c.ok) return c;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'harness-agy-'));
@@ -112,7 +113,9 @@ export function review(root, cfg, { topic, svc, base = 'main', mode = 'review', 
     const schemaFile = path.join(tmp, 'schema.json');
     fs.writeFileSync(schemaFile, JSON.stringify(SCHEMA));
     const before = snapshot(ws);
-    const r = spawn(bin, args(cfg, schemaFile, prompt(svc, c.files, mode)), { cwd: ws, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: ((Number(cfg.second_opinion?.timeout_s) || 600) + 60) * 1000 });
+    const argv = args(cfg, schemaFile, prompt(svc, c.files, mode));
+    const [exe, argv2] = /\.[cm]?js$/.test(bin) ? [process.execPath, [bin, ...argv]] : [bin, argv];
+    const r = spawn(exe, argv2, { cwd: ws, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: ((Number(cfg.second_opinion?.timeout_s) || 600) + 60) * 1000 });
     if (r.error) return { ok: false, reason: r.error.code === 'ENOENT' ? `${bin} tidak ditemukan di PATH` : `${bin} gagal: ${r.error.message}` };
     let out = null; try { out = JSON.parse(String(r.stdout || '').trim().split('\n').filter((l) => l.startsWith('{')).pop()); } catch { /* bukan JSON */ }
     const after = snapshot(ws);

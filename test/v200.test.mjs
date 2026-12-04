@@ -693,17 +693,16 @@ test('2.3.0: agy-review di salinan sementara, guard, config', async () => {
   assert.equal(off.status, 2); assert.match(off.stderr, /belum diaktifkan/);
   // fake agy: menulis di folder kerja, mengembalikan JSON temuan
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'agybin-'));
-  fs.writeFileSync(path.join(bin, 'agy'), `#!/usr/bin/env node
-const fs = require('fs');
+  fs.writeFileSync(path.join(bin, 'agy.cjs'), `const fs = require('fs');
 const a = process.argv.slice(2);
 fs.writeFileSync('jejak.txt', 'x');
 const ws = fs.readdirSync('.').concat(fs.existsSync('kode/src') ? fs.readdirSync('kode/src') : []);
 console.log(JSON.stringify({ status: 'SUCCESS', response: JSON.stringify({ temuan: [{ severity: 'MAJOR', lokasi: 'src/a.js:1', temuan: ws.join(',') + (fs.existsSync('kode/.env') ? ' ENV' : ''), saran: a.includes('--json-schema') && a.at(-2) === '-p' ? 'flag ok' : 'flag salah' }] }) }));
-`, { mode: 0o755 });
+`);
   hx(root, 'topic', 'new', 'Uji agy');
   const cfgFile = path.join(root, 'harness.config.json');
   fs.writeFileSync(cfgFile, JSON.stringify({ ...jr(root, 'harness.config.json'), second_opinion: { agy: true } }));
-  const r = spawnSync('node', [path.join(root, '.claude/hooks/harness.mjs'), 'agy-review', 'uji-agy', 'api'], { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: root, PATH: `${bin}${path.delimiter}${process.env.PATH}` }, encoding: 'utf8' });
+  const r = spawnSync('node', [path.join(root, '.claude/hooks/harness.mjs'), 'agy-review', 'uji-agy', 'api'], { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: root, HARNESS_AGY_BIN: path.join(bin, 'agy.cjs') }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr + r.stdout);
   assert.match(r.stdout, /agy review api: tuntas · 1 temuan/);
   assert.match(r.stdout, /mencoba menulis di salinan: jejak\.txt/);
