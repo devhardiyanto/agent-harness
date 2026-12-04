@@ -6,8 +6,9 @@ Sisa pekerjaan harness 2.x. Yang sudah rilis tercatat di `CHANGELOG.md`; rencana
 
 | # | hal | rilis |
 |---|---|---|
-| 1 | Pecah `install.mjs` per modul (rencana, settings, migrasi, laporan) | 2.4.0 |
-| 2 | Temuan logika prioritas rendah: `services_dir` hardcoded di `topics.mjs`; `$&` di `setFm`; `slugify` untuk judul non-Latin; remap tidak transaksional; guard lolos bila stdin bukan JSON | 2.4.0 |
+| 0 | `agy-task`: agy ikut mengerjakan atas permintaan spesialis (rincian di bawah). Syarat mulai: U3 lulus (review dengan agy dicoba 1–2 kali di root nyata) | 2.4.0 |
+| 1 | Pecah `install.mjs` per modul (rencana, settings, migrasi, laporan) | 2.5.0 |
+| 2 | Temuan logika prioritas rendah: `services_dir` hardcoded di `topics.mjs`; `$&` di `setFm`; `slugify` untuk judul non-Latin; remap tidak transaksional; guard lolos bila stdin bukan JSON | 2.5.0 |
 | 3 | Ukuran orkestrator di `growth`: porsi edit kode oleh spesialis yang benar (target ≥ 90%) dan ketikan user per topik (target ≤ 3), dari audit | belum dijadwalkan |
 
 ## Perlu uji di mesin nyata
@@ -24,3 +25,21 @@ Sisa pekerjaan harness 2.x. Yang sudah rilis tercatat di `CHANGELOG.md`; rencana
 |---|---|
 | D1 | format dan cakupan bootstrap knowledge (`docs/knowledge/<svc>/`) |
 | D2 | dukungan GitLab untuk `git-auth` |
+
+## Rancangan 2.4.0: `agy-task`
+
+Disepakati 2026-12-04. agy membantu mengerjakan tanpa pernah menyentuh repo: ia menulis di salinan, harness mengembalikan patch, spesialis Claude yang menerapkan.
+
+| hal | keputusan |
+|---|---|
+| pemanggil | spesialis langsung (`nikola-be`, `hana-fe`, `kofi-ops`) lewat `node .claude/hooks/harness.mjs agy-task <topik> <svc> "<instruksi>"`; wajib disebut di laporannya |
+| isolasi | salin berkas yang dilacak git (`git ls-files`, keadaan branch kerja) ke folder sementara di luar root, tanpa `.env`/berkas rahasia/`.git`/`node_modules`; agy menulis di salinan (headless menyetujui edit di folder kerja, menolak shell dan tulis di luar folder) |
+| hasil | selisih salinan vs asli → `docs/topics/<topik>/agy-task-<svc>-<n>.patch` + ringkasan agy; salinan dibuang |
+| penerapan | spesialis meninjau patch, `git apply` di branch kerjanya, menjalankan test (agy tidak bisa menjalankan test). Perubahan ke repo tetap lewat Claude dan guard |
+| catatan | `plan.md`: "dibantu agy" + patch dipakai utuh / diubah / dibuang (bahan ukur) |
+| boleh | pekerjaan mekanis yang jelas (boilerplate, CRUD meniru pola, test untuk fungsi yang ada, refactor berulang), draf alternatif setelah spesialis dua kali gagal, tugas besar mekanis untuk menghemat kuota Claude |
+| tidak boleh | migrasi/skema (`freya-dba`), kode keamanan (auth, otorisasi, kripto, secret), kontrak lintas service, konfigurasi deploy/CI |
+| instruksi | menyebut berkas yang diubah dan pola yang ditiru (`path:baris`), seperti prompt ke spesialis |
+| model | `second_opinion.model_task` (kosong = `model`), mis. `gemini-4-neon-high` |
+| aktif | ikut `second_opinion.agy` per root |
+
