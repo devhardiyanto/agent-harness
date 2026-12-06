@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const DEFAULT_CONFIG = {
-  harness_version: '2.3.0',
+  harness_version: '2.4.0',
   project: '',
   root_branch: 'main',
   layout: 'multi-repo', // 'multi-repo' (services_dir berisi repo git) | 'single'
@@ -20,7 +20,7 @@ export const DEFAULT_CONFIG = {
   remap: { legacy_months: 2 },
   tui: { statusline: true, theme: 'kapsul', max_width: 120, background: 'dark' }, // theme: kapsul | tenang | kontras | mono; background: dark | light
   knowledge_check: { stale_commits: 30 },
-  learn: { memory_chars: 3000, user_chars: 1500, skill_unused_days: 60 },
+  learn: { memory_chars: 3000, user_chars: 1500, skill_unused_days: 60, fact_unused_days: 120 },
   update: { autoPush: false },
   antislop: { mode: 'during' },
   // Opini kedua dari Antigravity CLI (T-11). Mati bawaan: kode yang dinilai dikirim ke Google.

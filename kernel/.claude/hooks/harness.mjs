@@ -8,6 +8,8 @@
 //   knowledge [service]            status pengetahuan service (ada, umur, menunggu merge)
 //   growth [--arsip <skill>]       laporan pertumbuhan: memori, skill hasil belajar, knowledge, koreksi per topik
 //   memori [--rapikan [--apply]]   status memori; rapikan format 1.x (§) ke baris "- "
+//   memori --pecah [--apply] | --bangun | --pakai <simpul> | --arsip <simpul> | --hapus <simpul>   memori berjaringan (B-08)
+//   ingat <kata>                   panggil simpul memori yang cocok + tetangganya
 //   agy-review <topik> <svc> [--base <ref>] [--audit]   opini kedua dari Antigravity CLI di salinan sementara (T-11)
 import fs from 'node:fs';
 import os from 'node:os';
@@ -20,6 +22,7 @@ import * as knowledge from './knowledge.mjs';
 import * as remap from './remap.mjs';
 import * as gitauth from './gitauth.mjs';
 import * as agy from './agy.mjs';
+import * as simpul from './simpul.mjs';
 
 const root = path.resolve(process.env.CLAUDE_PROJECT_DIR || process.cwd());
 const cfg = loadConfig(root);
@@ -124,7 +127,7 @@ switch (cmd) {
     const kn = cfg.services.map((s) => knowledge.serviceStatus(root, cfg, s));
     knowledge.writeCache(root, kn);
     console.log(table(['bagian', 'nilai'], [
-      ['memori project', mem(path.join(root, 'docs', 'memory', 'MEMORY.md'), L.memory_chars)],
+      ['memori project', simpul.isSplit(root) ? (() => { const ws = simpul.workingSet(root, cfg); const st = simpul.staleNodes(root, cfg).length; return `${ws.total} simpul · working set ${ws.slugs.length} · ${ws.chars}/${ws.limit} karakter${st ? ` · ${st} lama tak dipakai → harness.mjs memori` : ''}`; })() : mem(path.join(root, 'docs', 'memory', 'MEMORY.md'), L.memory_chars)],
       ['profil user', mem(userMd, L.user_chars)],
       ['skill hasil belajar', learned.length ? learned.map((s) => `${s.name} (dipakai ${s.used || 'belum'})`).join(', ') : '0'],
       ['knowledge service', `${kn.filter((r) => r.state === 'segar').length} segar · ${kn.filter((r) => r.state.startsWith('usang')).length} usang · ${kn.filter((r) => r.state === 'belum ada').length} belum ada · ${kn.reduce((n, r) => n + r.pending.length, 0)} menunggu merge`],
@@ -135,11 +138,43 @@ switch (cmd) {
     break;
   }
   case 'memori': {
+    const target = opt('pakai') || opt('arsip') || opt('hapus');
+    if (flag('pakai') || flag('arsip') || flag('hapus')) {
+      if (!target || target.startsWith('--')) die('pakai: harness.mjs memori --pakai|--arsip|--hapus <simpul>');
+      if (!simpul.isSplit(root)) die('memori belum dipecah: node .claude/hooks/harness.mjs memori --pecah');
+      const r = flag('pakai') ? simpul.use(root, cfg, target) : flag('arsip') ? simpul.archive(root, cfg, target) : simpul.remove(root, cfg, target);
+      if (!r.ok) die(r.reason);
+      console.log(`${flag('pakai') ? `dipakai: ${target} (kuat ${r.kuat})` : flag('arsip') ? `diarsip: ${simpul.FACT_DIR}/${target}.md → ${r.to}` : `dihapus: ${simpul.FACT_DIR}/${target}.md (riwayat di git)`} · working set ${r.ws.slugs.length}/${r.ws.total} simpul, ${r.ws.chars}/${r.ws.limit} karakter`);
+      break;
+    }
+    if (flag('bangun')) {
+      if (!simpul.isSplit(root)) die('memori belum dipecah: node .claude/hooks/harness.mjs memori --pecah');
+      const ws = simpul.build(root, cfg);
+      console.log(`MEMORY.md disusun ulang: working set ${ws.slugs.length}/${ws.total} simpul, ${ws.chars}/${ws.limit} karakter`);
+      break;
+    }
+    if (flag('pecah')) {
+      const p = simpul.splitPlan(root, cfg);
+      if (!p.ok) die(p.reason);
+      console.log(table(['#', 'simpul', 'tag', 'asal', 'isi'], p.rows.map((r, i) => [i + 1, `${simpul.FACT_DIR}/${r.slug}.md`, r.tag.join(', ') || '-', r.asal, r.isi.length > 70 ? `${r.isi.slice(0, 70)}…` : r.isi])));
+      if (!flag('apply')) { console.log(`\n${p.rows.length} simpul (kuat 1). Tautan tidak ditebak: diisi skill belajar, atau minta "tautkan memori".\nTerapkan: node .claude/hooks/harness.mjs memori --pecah --apply (cadangan: .claude/state/MEMORY.md.bak)`); break; }
+      const ws = simpul.splitApply(root, cfg, p);
+      console.log(`\nDITERAPKAN: ${p.rows.length} simpul di ${simpul.FACT_DIR}/ · working set ${ws.slugs.length}/${ws.total} simpul, ${ws.chars}/${ws.limit} karakter. Tinjau dengan git status/diff, lalu commit docs/ sendiri. Batal: hapus folder docs/memory/f/, lalu git checkout -- docs/memory/MEMORY.md`);
+      break;
+    }
+    if (simpul.isSplit(root)) {
+      const ws = simpul.workingSet(root, cfg);
+      const arsip = simpul.listNodes(root, simpul.ARCHIVE_DIR).length;
+      console.log(table(['bagian', 'nilai'], [['simpul', ws.total], ['working set (MEMORY.md)', `${ws.slugs.length} simpul · ${ws.chars}/${ws.limit} karakter${simpul.inSync(root, cfg) ? '' : ' · tidak sesuai simpul → memori --bangun'}`], ['arsip', arsip]]));
+      const st = simpul.staleNodes(root, cfg);
+      if (st.length) console.log(`\nTidak dipakai > ${Number(cfg.learn.fact_unused_days) || 120} hari, di luar working set: ${st.map((n) => `${n.slug} (${n.dipakai})`).join(', ')}\nArsip (tidak dihapus, setelah user setuju): node .claude/hooks/harness.mjs memori --arsip <simpul>`);
+      break;
+    }
     const rows = memory.plan(root, cfg);
     console.log(table(['berkas', 'status', 'fakta', 'karakter sekarang → setelah rapikan'], rows.map((r) => [r.file, r.state, r.entries ?? '-', r.before === undefined ? '-' : `${r.before} → ${r.after} / ${r.limit}`])));
     const legacy = rows.filter((r) => r.legacy);
     for (const r of rows.filter((x) => x.count !== undefined && !x.legacy && x.count >= 0.9 * x.limit)) console.log(`\n${r.file} ${r.count}/${r.limit} karakter. Pindahkan/gabungkan dulu: ${memory.describeCandidates(memory.trimCandidates(r.text))}`);
-    if (!flag('rapikan')) { if (legacy.length) console.log('\nFormat 1.x: node .claude/hooks/harness.mjs memori --rapikan'); break; }
+    if (!flag('rapikan')) { if (legacy.length) console.log('\nFormat 1.x: node .claude/hooks/harness.mjs memori --rapikan'); else if (rows.some((r) => r.kind === 'project' && r.entries)) console.log('\nMemori masih satu berkas: node .claude/hooks/harness.mjs memori --pecah (rencana dulu, aturan B-08)'); break; }
     if (!legacy.length) { console.log('\nTidak ada yang perlu dirapikan.'); break; }
     if (!flag('apply')) {
       for (const r of legacy) console.log(`\n### ${r.file} (setelah rapikan)\n${r.next.split('\n').slice(0, 12).join('\n')}${r.next.split('\n').length > 12 ? '\n…' : ''}`);
@@ -148,6 +183,18 @@ switch (cmd) {
     }
     for (const f of memory.apply(rows)) console.log(`dirapikan: ${f}`);
     for (const r of legacy) if (r.after > r.limit) console.log(`peringatan: ${r.file} ${r.after}/${r.limit} karakter → gabungkan atau hapus fakta usang (skill belajar)`);
+    break;
+  }
+  case 'ingat': {
+    const q = args.join(' ');
+    if (!q) die('pakai: harness.mjs ingat <kata>');
+    if (!simpul.isSplit(root)) { console.log('memori belum dipecah: semua fakta project sudah dimuat dari MEMORY.md. Lanjut urutan B-04 (skill, knowledge, topic find).'); break; }
+    const r = simpul.recall(root, q);
+    if (!r.hits.length) { console.log('tidak ada simpul yang cocok → lanjut urutan B-04 (skill, knowledge, topic find)'); break; }
+    console.log(table(['skor', 'simpul', 'kuat', 'isi'], r.hits.map((n) => [n.score, n.slug, n.kuat, n.isi.replace(/\s*\n\s*/g, ' ')])));
+    if (r.neighbours.length) console.log(`\nTetangga:\n${table(['simpul', 'lewat', 'isi'], r.neighbours.map((n) => [n.slug, n.via, n.isi.replace(/\s*\n\s*/g, ' ')]))}`);
+    if (r.pointers.length) console.log(`\nRujukan: ${r.pointers.map(simpul.pointerPath).join(', ')}`);
+    console.log('\nSimpul yang terbukti menjawab: node .claude/hooks/harness.mjs memori --pakai <simpul>');
     break;
   }
   case 'agy-review': {
@@ -222,7 +269,10 @@ switch (cmd) {
     if (badRe.length) add('deny_commands valid', 'PERINGATAN', `pola rusak (dilewati guard): ${badRe.join(', ')}`);
     const legacyMem = memory.plan(root, cfg).filter((r) => r.legacy).map((r) => (r.kind === 'user' ? '~/.harness/USER.md' : 'docs/memory/MEMORY.md'));
     if (legacyMem.length) add('format memori', 'PERINGATAN', `${legacyMem.join(', ')} masih format 1.x (§) → node .claude/hooks/harness.mjs memori --rapikan`);
-    const full = memory.plan(root, cfg).filter((r) => r.before !== undefined && !r.legacy && r.count >= 0.9 * r.limit);
+    const split = simpul.isSplit(root);
+    if (split) { const ws = simpul.workingSet(root, cfg); add('memori berjaringan', simpul.inSync(root, cfg) ? 'OK' : 'PERINGATAN', simpul.inSync(root, cfg) ? `${ws.total} simpul · working set ${ws.slugs.length}` : 'MEMORY.md tidak sesuai simpul → node .claude/hooks/harness.mjs memori --bangun'); }
+    else if (!legacyMem.length && memory.plan(root, cfg).some((r) => r.kind === 'project' && r.entries)) add('memori berjaringan', 'INFO', 'memori masih satu berkas → node .claude/hooks/harness.mjs memori --pecah (rencana dulu, B-08)');
+    const full = memory.plan(root, cfg).filter((r) => r.before !== undefined && !r.legacy && r.count >= 0.9 * r.limit && !(split && r.kind === 'project'));
     add('kapasitas memori', full.length ? 'PERINGATAN' : 'OK', full.length ? full.map((r) => `${r.kind === 'user' ? '~/.harness/USER.md' : 'docs/memory/MEMORY.md'} ${r.count}/${r.limit} → node .claude/hooks/harness.mjs memori`).join(' · ') : '< 90% batas');
     const junk = junkTopics(root);
     if (junk.length) add('topik kosong', 'INFO', `${junk.map((t) => t.rel).join(', ')} → tanpa berkas berisi, boleh dihapus`.slice(0, 400));
@@ -244,6 +294,6 @@ switch (cmd) {
     break;
   }
   default:
-    console.log('harness.mjs doctor | update [--all|--rollback] | topic new|list|find|use|close|active | remap [--apply] | git-auth [--apply] | git-auth which|repo <svc> | knowledge [svc] | growth [--arsip <skill>] | memori [--rapikan [--apply]] | agy-review <topik> <svc> [--base <ref>] [--audit]');
+    console.log('harness.mjs doctor | update [--all|--rollback] | topic new|list|find|use|close|active | remap [--apply] | git-auth [--apply] | git-auth which|repo <svc> | knowledge [svc] | growth [--arsip <skill>] | memori [--rapikan|--pecah [--apply]] | memori --bangun|--pakai|--arsip|--hapus <simpul> | ingat <kata> | agy-review <topik> <svc> [--base <ref>] [--audit]');
     if (cmd && cmd !== 'help') process.exit(1);
 }
