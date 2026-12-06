@@ -5,7 +5,7 @@
 //                          [--in-place] [--commit-message TEKS]  (update di branch aktif tanpa branch baru; dipakai `harness update`)
 //                          [--ignore backup,tmp]  folder/file di root yang diabaikan harness: masuk .gitignore dan TIDAK di-commit
 //                                                 (folder bernama backup/ atau backups/ otomatis diabaikan; matikan: --no-auto-ignore)
-// Tanpa dependency; Node >= 18.
+// Tanpa dependency; Node >= 22.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,6 +13,8 @@ import readline from 'node:readline/promises';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { addProject, setInstaller } from './scripts/projects.mjs';
+import { detectServices } from './scripts/installer/detect.mjs';
+import { renderStage } from './scripts/installer/staging.mjs';
 import { cmpVer } from './scripts/util.mjs';
 import { userMdPath, HEADER } from './kernel/.claude/hooks/memory.mjs';
 
@@ -20,8 +22,6 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const KERNEL = path.join(HERE, 'kernel');
 const VERSION = fs.readFileSync(path.join(HERE, 'VERSION'), 'utf8').trim();
 const LEGACY_BLOCKS = ['executor'];
-const DROP_1X = ['allow_paths', 'protected_paths', 'schema_paths', 'gate', 'checks', 'quick', 'amend', 'ship', 'context', 'knowledge', 'baseline', 'store',
-  'align', 'stop_gate', 'session_item', 'orchestrator', 'handoff', 'intent', 'recap', 'memory', 'playbooks', 'pilot', 'tidy', 'item', 'bidang', 'growth', 'plane', 'executor'];
 
 // ---------- argumen ----------
 const argv = process.argv.slice(2);
@@ -72,7 +72,7 @@ const die = (m) => { console.error(`\nGAGAL: ${m}`); process.exit(1); };
 function prereq() {
   const rows = [];
   const add = (n, ok, note, fatal = false) => rows.push({ n, ok, note, fatal });
-  add('node >= 18', Number(process.versions.node.split('.')[0]) >= 18, process.versions.node, true);
+  add('node >= 22', Number(process.versions.node.split('.')[0]) >= 22, process.versions.node, true);
   const git = sh('git', ['--version'], HERE);
   add('git', git.status === 0, out(git) || 'tidak ditemukan', true);
   const gh = sh('gh', ['--version'], HERE);
@@ -96,140 +96,22 @@ const OLD_PATHS = [
 ];
 const KEEP_PATHS = ['.claude/settings.local.json', '.mcp.json', 'CLAUDE.local.md', 'source-code', 'docs (file lain)', '.gitignore (ditambah)'];
 
-function detectStack(dir) {
-  const has = (f) => fs.existsSync(path.join(dir, f));
-  const parts = [];
-  if (has('package.json')) {
-    let d = {}; try { const p = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')); d = { ...p.dependencies, ...p.devDependencies }; } catch { /* abaikan */ }
-    const fw = ['nuxt', 'next', 'vue', 'react', '@nestjs/core', 'hono', 'express', 'fastify', 'svelte'].filter((k) => d[k]);
-    parts.push(`node${fw.length ? `(${fw.join('+')})` : ''}`);
+function checkTargetPath(rel) {
+  let current = target;
+  for (const part of rel.split('/')) {
+    current = path.join(current, part);
+    const stat = fs.lstatSync(current, { throwIfNoEntry: false });
+    if (stat?.isSymbolicLink()) die(`path installer berupa symlink: ${rel}`);
+    if (!stat || !stat.isDirectory()) break;
   }
-  if (has('composer.json')) {
-    let laravel = false; try { laravel = !!JSON.parse(fs.readFileSync(path.join(dir, 'composer.json'), 'utf8')).require?.['laravel/framework']; } catch { /* abaikan */ }
-    parts.push(laravel ? 'php(laravel)' : 'php');
-  }
-  if (has('go.mod')) parts.push('go');
-  if (has('pom.xml') || has('build.gradle') || has('build.gradle.kts')) parts.push('java/kotlin');
-  if (has('requirements.txt') || has('pyproject.toml')) parts.push('python');
-  if (has('Gemfile')) parts.push('ruby');
-  if (has('Cargo.toml')) parts.push('rust');
-  if (has('Dockerfile')) parts.push('docker');
-  return parts.join(', ') || 'UNKNOWN';
 }
-function detectCommands(dir) {
-  const cmds = [];
-  try {
-    const p = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
-    for (const k of ['dev', 'build', 'test', 'lint']) if (p.scripts?.[k]) cmds.push(`npm run ${k}`);
-  } catch { /* abaikan */ }
-  if (fs.existsSync(path.join(dir, 'artisan'))) cmds.push('php artisan test');
-  if (fs.existsSync(path.join(dir, 'go.mod'))) cmds.push('go test ./...');
-  if (fs.existsSync(path.join(dir, 'Makefile'))) cmds.push('make (lihat Makefile)');
-  return cmds;
-}
-function detectServices() {
-  const dir = path.join(target, 'source-code');
-  if (!fs.existsSync(dir)) return { layout: 'single', services: [], skipped: [] };
-  const services = []; const skipped = [];
-  for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (!d.isDirectory() || d.name.startsWith('.')) continue;
-    const p = path.join(dir, d.name);
-    if (!fs.existsSync(path.join(p, '.git'))) { skipped.push(d.name); continue; }
-    const br = out(sh('git', ['symbolic-ref', '--short', '-q', 'HEAD'], p)) || 'UNKNOWN';
-    const remote = out(sh('git', ['remote', 'get-url', 'origin'], p)).replace(/\/\/[^@/]+@/, '//') || '-';
-    services.push({ name: d.name, stack: detectStack(p), branch: br, remote, commands: detectCommands(p) });
-  }
-  return { layout: services.length ? 'multi-repo' : 'single', services, skipped };
-}
+
 function installerRepoSlug() {
   const r = opt('repo');
   if (r) return r;
   const u = out(sh('git', ['remote', 'get-url', 'origin'], HERE));
   const m = /github\.com[:/]([^/]+\/[^/.]+)(\.git)?$/.exec(u);
   return m ? m[1] : null;
-}
-
-// ---------- 3. bangun staging ----------
-function render(det, mode) {
-  const stage = path.join(target, '.harness-staging', stamp);
-  fs.rmSync(stage, { recursive: true, force: true });
-  fs.cpSync(KERNEL, stage, { recursive: true });
-  // config
-  const cfgP = path.join(stage, 'harness.config.json');
-  const cfg = JSON.parse(fs.readFileSync(cfgP, 'utf8'));
-  // Pasang ulang/update di atas v1: nilai config milik user menang atas bawaan kernel (root_branch, protected_branches, gate, checks, baseline, blok modul lama, dst.).
-  // Kunci baru dari kernel tetap masuk lewat penggabungan mendalam; array diganti utuh oleh nilai user.
-  const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
-  const merge = (a, b) => { const o = { ...a }; for (const k of Object.keys(b || {})) o[k] = isObj(a[k]) && isObj(b[k]) ? merge(a[k], b[k]) : b[k]; return o; };
-  const base = hadV1 ? merge(cfg, oldCfg) : cfg;
-  Object.assign(cfg, base);
-  // 2.0: kunci config 1.x (alur work item, gate, memori lama, Plane) tidak dipakai lagi; dibuang agar config bersih.
-  for (const k of DROP_1X) delete cfg[k];
-  if (cfg.tui) { delete cfg.tui.ask; delete cfg.tui.menu; }
-  // 2.0.2: 'tenang' adalah bawaan lama, bukan pilihan user → ikut bawaan baru 'kapsul' sekali saat naik dari < 2.0.2.
-  if (cfg.tui && cfg.tui.theme === 'tenang' && hadV1 && installedVer && cmpVer(installedVer, '2.0.2') < 0) cfg.tui.theme = 'kapsul';
-  cfg.harness_version = VERSION;
-  cfg.project = opt('project-name') || (hadV1 && oldCfg.project) || path.basename(target);
-  cfg.root_branch = opt('root-branch') || (hadV1 && oldCfg.root_branch) || 'main';
-  cfg.services = [...(hadV1 && Array.isArray(oldCfg.services) ? oldCfg.services : []), ...det.services.map((s) => s.name).filter((n) => !(oldCfg.services || []).includes(n))];
-  cfg.layout = cfg.services.length ? 'multi-repo' : 'single';
-  fs.writeFileSync(cfgP, JSON.stringify(cfg, null, 2) + '\n');
-  // peta draft
-  const mapP = path.join(stage, 'docs', '_map.md');
-  let map = fs.readFileSync(mapP, 'utf8');
-  const rows = det.services.map((s) => `| ${s.name} | ${s.stack} | UNKNOWN | UNKNOWN | UNKNOWN | ${s.branch} |`).join('\n');
-  map = map.replace('|---|---|---|---|---|---|\n', `|---|---|---|---|---|---|\n${rows}${rows ? '\n' : ''}`).replace('updated: null', `updated: ${new Date().toISOString().slice(0, 10)}`);
-  if (exists('docs/_map.md')) map = fs.readFileSync(path.join(target, 'docs', '_map.md'), 'utf8'); // peta hasil onboard milik user
-  fs.writeFileSync(mapP, map);
-  // rule per service
-  for (const s of det.services) {
-    const body = `---\npaths:\n  - "source-code/${s.name}/**"\n---\n# Service: ${s.name}\n\n- Stack (terdeteksi installer, belum diverifikasi): ${s.stack}\n- Branch default: ${s.branch}\n` +
-      `- Sebelum mengedit: baca \`docs/knowledge/${s.name}/summary.md\` dan \`patterns.md\` bila ada; bila belum ada, minta user menjalankan \`/bootstrap ${s.name}\`.\n` +
-      `- Perintah terdeteksi: ${s.commands.length ? s.commands.map((c) => `\`${c}\``).join(', ') : 'UNKNOWN'}\n- Edit kode hanya oleh agent spesialis, dengan akun git service ini (\`.claude/rules/git.md\`).\n`;
-    // svc-*.md hasil verifikasi/penyuntingan user (stack sebenarnya, baseline, perintah terbukti, aturan migrasi) tidak boleh kembali ke templat deteksi.
-    const mine = path.join(target, '.claude', 'rules', `svc-${s.name}.md`);
-    fs.writeFileSync(path.join(stage, '.claude', 'rules', `svc-${s.name}.md`), hadV1 && fs.existsSync(mine) ? fs.readFileSync(mine) : body);
-  }
-  // pendaftaran plugin
-  const slug = installerRepoSlug();
-  const setP = path.join(stage, '.claude', 'settings.json');
-  const st = JSON.parse(fs.readFileSync(setP, 'utf8'));
-  // Plugin dipasang global (scope user) sekali per mesin, bukan per project: tidak ada pendaftaran plugin di settings.json project.
-  if (hadV1) {
-    // Pengaturan user di settings.json dibawa: kunci lain di luar kernel, dan izin (allow/ask/deny) digabung. Hook kustom tidak dibawa (dilaporkan).
-    let oldSt = {}; try { oldSt = JSON.parse(fs.readFileSync(path.join(target, '.claude', 'settings.json'), 'utf8')); } catch { /* abaikan */ }
-    for (const k of Object.keys(oldSt)) if (!(k in st)) st[k] = oldSt[k];
-    // Preferensi pribadi milik user menang atas bawaan kernel. statusLine kustom (bukan statusline harness) juga dipertahankan.
-    for (const k of ['model', 'effortLevel', 'outputStyle', 'includeCoAuthoredBy', 'attribution']) if (k in oldSt) st[k] = oldSt[k];
-    if (oldSt.statusLine && !JSON.stringify(oldSt.statusLine).includes('.claude/hooks/statusline')) st.statusLine = oldSt.statusLine;
-    // Pendaftaran plugin tingkat project dari versi lama dibuang agar tidak ada salinan project yang tertinggal versinya.
-    for (const [k, id] of [['enabledPlugins', 'harness@harness-marketplace'], ['extraKnownMarketplaces', 'harness-marketplace']]) {
-      if (st[k] && id in st[k]) { delete st[k][id]; if (!Object.keys(st[k]).length) delete st[k]; }
-    }
-    if (oldSt.permissions) st.permissions = { ...oldSt.permissions, ...(st.permissions || {}) };
-    for (const k of ['allow', 'ask', 'deny']) {
-      const u = [...(st.permissions?.[k] || []), ...(oldSt.permissions?.[k] || [])];
-      if (u.length) { st.permissions = st.permissions || {}; st.permissions[k] = [...new Set(u)]; }
-    }
-    // Hook milik harness = entri yang merujuk .claude/hooks/; selain itu (termasuk bentuk command + args) dilaporkan.
-    const entries = Object.values(oldSt.hooks || {}).flat().flatMap((m) => (m && Array.isArray(m.hooks) ? m.hooks : [m]));
-    if (entries.some((h) => h && !JSON.stringify(h).includes('.claude/hooks/'))) warnings.push('settings.json lama memuat hook kustom; tidak dibawa. Lihat tag/branch cadangan bila perlu.');
-  }
-  // Layout multi-repo: root selalu di main. Sesi background Claude Code (`claude --bg`, agent view) secara bawaan pindah ke worktree di .claude/worktrees/ sebelum mengedit;
-  // matikan isolasi itu di root. Nilai yang sudah dipilih user tidak ditimpa.
-  if (cfg.layout === 'multi-repo') {
-    const wt = st.worktree && typeof st.worktree === 'object' && !Array.isArray(st.worktree) ? st.worktree : {};
-    if (!('bgIsolation' in wt)) st.worktree = { ...wt, bgIsolation: 'none' };
-  }
-  fs.writeFileSync(setP, JSON.stringify(st, null, 2) + '\n');
-  fs.writeFileSync(path.join(stage, '.claude', 'harness.manifest.json'), JSON.stringify({ version: VERSION, files: [...ownedNow()].filter((f) => !/harness\.(version|manifest)/.test(f)).sort() }, null, 2) + '\n');
-  fs.writeFileSync(path.join(stage, '.claude', 'harness.version'), JSON.stringify({ version: VERSION, installed_at: new Date().toISOString(), installer_repo: slug, mode: UPDATE ? 'update' : mode, ...(UPDATE && installedVer ? { previous: installedVer } : {}) }, null, 2) + '\n');
-  // verifikasi staging
-  for (const f of ['AGENTS.md', 'CLAUDE.md', 'harness.config.json', '.claude/settings.json', '.claude/hooks/guard.mjs', '.claude/hooks/lib.mjs', 'docs/_map.md']) {
-    if (!fs.existsSync(path.join(stage, f))) die(`staging tidak lengkap: ${f}`);
-  }
-  JSON.parse(fs.readFileSync(setP, 'utf8')); JSON.parse(fs.readFileSync(cfgP, 'utf8'));
-  return { stage, slug };
 }
 
 // ---------- 4. terapkan ----------
@@ -280,7 +162,7 @@ const oldCfg = hadV1 ? (() => {
   if (!fs.existsSync(f)) return {};
   try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { die(`harness.config.json tidak bisa dibaca (${e.message}). Perbaiki dulu; installer tidak menimpa config yang rusak.`); }
 })() : {};
-const det = detectServices();
+const det = detectServices(target, sh);
 // Update tidak boleh menghapus diam-diam service yang tercatat di config hanya karena foldernya tidak ada di mesin ini (klon sebagian, repo belum di-clone, salah branch).
 // Service yang hilang dari disk tetap di config dan rule svc-*.md-nya tetap; doctor melaporkannya, user yang memutuskan membuangnya.
 const keptSvc = hadV1 && Array.isArray(oldCfg.services) ? oldCfg.services.filter((n) => !det.services.some((s) => s.name === n)) : [];
@@ -298,10 +180,20 @@ const ownedNow = () => {
 const obsoleteOwned = () => {
   const now = ownedNow();
   let old = [];
-  try { old = JSON.parse(fs.readFileSync(path.join(target, '.claude', 'harness.manifest.json'), 'utf8')).files || []; } catch { /* instalasi 1.2.0 belum punya manifest */ }
-  // Tanpa manifest (1.2.0): hanya svc-<service>.md untuk service di config lama; rule svc-* buatan user lain tidak disentuh.
-  if (!old.length) for (const n of (oldCfg.services || [])) old.push(`.claude/rules/svc-${typeof n === 'string' ? n : n && n.name}.md`);
-  return [...new Set(old)].filter((f) => !now.has(f) && exists(f));
+  try {
+    const manifest = JSON.parse(fs.readFileSync(path.join(target, '.claude', 'harness.manifest.json'), 'utf8'));
+    if (Array.isArray(manifest?.files)) old = manifest.files;
+  } catch { /* instalasi 1.2.0 belum punya manifest */ }
+  if (!old.length && Array.isArray(oldCfg.services)) {
+    old = oldCfg.services.map((n) => `.claude/rules/svc-${typeof n === 'string' ? n : n?.name}.md`);
+  }
+  return [...new Set(old)].filter((f) => {
+    if (typeof f !== 'string' || !/^\.claude\/(?:agents|hooks|rules|skills|output-styles)\//.test(f)
+        || f.split('/').some((part) => !part || part === '.' || part === '..' || /[\\:\0]/.test(part))) return false;
+    if (now.has(f)) return false;
+    checkTargetPath(f);
+    return fs.lstatSync(path.join(target, f), { throwIfNoEntry: false })?.isFile();
+  });
 };
 const removable = hadV1 ? obsoleteOwned() : existing.filter((p) => !PRESERVE.includes(p));
 // sisa modul yang sudah dibuang: dideteksi, dilaporkan, TIDAK disentuh
@@ -338,7 +230,25 @@ if (isGit && !flag('allow-dirty')) {
 }
 if (!(await confirm(UPDATE ? `\nPerbarui berkas harness ${installedVer || '?'} → ${VERSION}? Data (docs/topics, docs/work, docs/knowledge, docs/sessions, docs/memory, _map.md, config) dipertahankan. (y/N): ` : mode === 'existing' ? `\nHarness lama ${removable.length ? `akan diganti; ${removable.length} berkas lama DIBUANG (lihat Rencana)` : 'akan diganti di tempat; tidak ada berkas yang dibuang'}. Data user dipertahankan. Ketik "ganti" untuk lanjut: ` : '\nPasang harness v1? (y/N): '))) die('dibatalkan oleh user.');
 
-const { stage, slug } = render(det, mode);
+for (const rel of [...removable, '.harness-staging', '.gitignore', '.claude/settings.json', 'harness.config.json', 'docs/_map.md', ...det.services.map((s) => `.claude/rules/svc-${s.name}.md`)]) checkTargetPath(rel);
+const slug = installerRepoSlug();
+let stage;
+try {
+  stage = renderStage({ target, kernel: KERNEL, version: VERSION, stamp, services: det.services, mode,
+    update: UPDATE, slug, previous: { hadV1, config: oldCfg, version: installedVer },
+    projectName: opt('project-name'), rootBranch: opt('root-branch'), owned: ownedNow(), warnings });
+} catch (error) {
+  die(error.message);
+}
+function checkStage(dir) {
+  for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+    const file = path.join(dir, item.name);
+    checkTargetPath(path.relative(stage, file).split(path.sep).join('/'));
+    if (item.isDirectory()) checkStage(file);
+  }
+}
+checkStage(stage);
+const installedPaths = [];
 let branch = null; let tag = null;
 try {
   if (isGit) {
@@ -366,14 +276,17 @@ try {
   // Berkas bawaan harness di dalam folder data (templat dan README) diperbarui; berkas lain di PRESERVE yang sudah ada (mis. docs/knowledge/_init.md, log milik user) tidak pernah ditimpa.
   const harnessDoc = (rel) => rel === 'docs/knowledge/README.md';
   fs.cpSync(stage, target, { recursive: true, force: true, filter: (src, dest) => {
-    if (!fs.existsSync(dest) || !fs.statSync(dest).isFile()) return true;
     const rel = path.relative(target, dest).split(path.sep).join('/');
-    if (hadV1 && harnessDoc(rel)) return true;
-    return !isUserData(rel);
+    if (!fs.existsSync(dest) || !fs.statSync(dest).isFile() || (hadV1 && harnessDoc(rel)) || !isUserData(rel)) {
+      if (fs.lstatSync(src).isFile()) installedPaths.push(rel);
+      return true;
+    }
+    return false;
   } });
   for (const d of ['docs/knowledge', 'docs/topics']) fs.mkdirSync(path.join(target, d), { recursive: true });
   applyGitignore(isGit);
-  fs.rmSync(path.join(target, '.harness-staging'), { recursive: true, force: true });
+  fs.rmSync(stage, { recursive: true, force: true });
+  try { fs.rmdirSync(path.dirname(stage)); } catch { /* staging lain masih ada */ }
 } catch (e) {
   const undo = tag ? (IN_PLACE ? `git reset --hard ${tag}` : `git switch - && git branch -D ${branch}`) : isGit ? 'git checkout -- . (repo tanpa commit)' : 'salinan .harness-backup-*';
   die(`penerapan gagal: ${e.message}. Staging ada di ${stage}; pulihkan dengan: ${undo}`);
@@ -382,10 +295,20 @@ try {
 let committed = false;
 if (isGit && !flag('no-commit')) {
   // Hanya path milik harness yang di-stage. JANGAN `git add -A`: itu ikut meng-commit file/folder lain yang belum di-track (backup/, catatan, dump).
-  const stagePaths = [...new Set([...removable, 'AGENTS.md', 'CLAUDE.md', 'harness.config.json', '.claude', 'docs/_map.md', 'docs/knowledge', 'docs/topics', 'docs/memory', '.gitignore'])];
-  for (const sp of stagePaths) if (exists(sp) || removable.includes(sp)) sh('git', ['add', '-A', '--', sp]);
+  const tracked = new Set(sh('git', ['ls-files', '-z']).stdout.split('\0').filter(Boolean));
+  const deletions = [...tracked].filter((f) => removable.some((p) => f === p || f.startsWith(p + '/')));
+  const candidates = [...new Set([...deletions, ...installedPaths, '.gitignore'])].filter((f) => exists(f) || tracked.has(f));
+  const excluded = sh('git', ['--literal-pathspecs', 'ls-files', '--others', '--ignored', '--exclude-standard', '-z', '--', ...candidates]);
+  const ignored = new Set((excluded.stdout || '').split('\0'));
+  const stagePaths = candidates.filter((f) => !ignored.has(f));
+  const added = excluded.status === 0 && stagePaths.length
+    ? sh('git', ['--literal-pathspecs', 'add', '-A', '--', ...stagePaths])
+    : { status: 1, stderr: excluded.stderr || 'tidak ada path yang dapat di-commit' };
   const nm = out(sh('git', ['config', 'user.name'])) ? [] : ['-c', 'user.name=harness-installer', '-c', 'user.email=harness@localhost'];
-  const c = sh('git', [...nm, 'commit', '-q', '-m', opt('commit-message') || (UPDATE ? `chore(harness): perbarui ke ${VERSION}` : `chore(harness): ganti ke harness v1 (${VERSION})`)]);
+  const message = opt('commit-message') || (UPDATE ? `chore(harness): perbarui ke ${VERSION}` : `chore(harness): ganti ke harness v1 (${VERSION})`);
+  const c = added.status === 0
+    ? sh('git', [...nm, '--literal-pathspecs', 'commit', '--only', '-q', '-m', message, '--', ...stagePaths])
+    : added;
   committed = c.status === 0;
   if (!committed) log(`\nPeringatan: commit gagal (${(c.stderr || c.stdout).trim().slice(0, 200)}). Perubahan tetap ada di working tree branch ${branch}.`);
 }

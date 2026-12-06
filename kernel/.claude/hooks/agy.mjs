@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { SECRET_FILE, posix, today } from './lib.mjs';
+import { SECRET_FILE, globToRegex, posix, today } from './lib.mjs';
 
 export const SCHEMA = {
   type: 'object',
@@ -30,40 +30,98 @@ export const SCHEMA = {
 };
 
 const git = (dir, args) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-const skip = (rel) => SECRET_FILE.test(posix(rel).replace(/^.*\//, '')) || /(^|\/)\.secrets\//.test(posix(rel)) || /(^|\/)\.git\//.test(posix(rel));
+const skip = (rel) => SECRET_FILE.test(rel) || /(^|\/)(\.secrets|\.git)(\/|$)/i.test(rel);
+const secretContent = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:gh[pousr]_|github_pat_|sk-(?:proj-)?)[\w-]{20,}|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\bAIza[\w-]{35}\b|\b(?:password|passwd|[\w-]*(?:api[_-]?key|token|secret))[ \t]*[:=][ \t]*["'][^"'\r\n]{8,}["']/i;
+const inside = (dir, file) => {
+  const rel = path.relative(dir, file);
+  return rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
+};
 
-// Diff (commit sejak base + perubahan belum di-commit) dan isi berkas yang berubah, tanpa berkas rahasia.
-export function collect(root, cfg, svc, base = 'main', { maxKb = 400 } = {}) {
-  const dir = cfg.layout === 'single' && !svc ? root : path.join(root, cfg.services_dir, svc);
-  if (!fs.existsSync(dir)) return { ok: false, reason: `service ${svc} tidak ada di ${posix(path.relative(root, dir))}` };
-  const committed = git(dir, ['diff', `${base}...HEAD`]);
-  if (committed.status !== 0) return { ok: false, reason: `git diff ${base}...HEAD gagal di ${svc}: ${(committed.stderr || '').trim().split('\n')[0]}` };
-  const work = git(dir, ['diff', 'HEAD']);
-  const names = [...new Set([
-    ...git(dir, ['diff', '--name-only', `${base}...HEAD`]).stdout.split('\n'),
-    ...git(dir, ['diff', '--name-only', 'HEAD']).stdout.split('\n'),
-  ].map((s) => s.trim()).filter(Boolean))];
-  const files = []; const skipped = []; let size = 0;
-  for (const rel of names) {
-    if (skip(rel)) { skipped.push(`${rel} (rahasia)`); continue; }
-    const abs = path.join(dir, rel);
-    let text; try { text = fs.readFileSync(abs, 'utf8'); } catch { continue; } // berkas yang dihapus
-    if (size + text.length > maxKb * 1024) { skipped.push(`${rel} (batas ${maxKb} KB)`); continue; }
-    size += text.length; files.push({ rel, text });
+function regularFile(dir, rel) {
+  const file = path.resolve(dir, rel);
+  if (!inside(dir, file)) throw new Error('path di luar repo');
+  let cursor = dir;
+  for (const part of rel.split('/')) {
+    cursor = path.join(cursor, part);
+    const stat = fs.lstatSync(cursor, { throwIfNoEntry: false });
+    if (!stat) return null; // file yang dihapus
+    if (stat.isSymbolicLink()) throw new Error('symlink');
+    if (cursor === file && !stat.isFile()) throw new Error('bukan file biasa');
   }
-  const diff = [committed.stdout, work.stdout].filter(Boolean).join('\n');
-  if (!diff.trim()) return { ok: false, reason: `tidak ada perubahan di ${svc} terhadap ${base}` };
-  return { ok: true, dir, diff: redactDiff(diff), files, skipped };
+  return file;
 }
 
-// Hunk berkas rahasia dibuang dari diff.
-function redactDiff(diff) {
-  return diff.split(/(?=^diff --git )/m).filter((part) => { const m = /^diff --git a\/(\S+)/.exec(part); return !m || !skip(m[1]); }).join('');
+// NUL dan pathspec literal menjaga nama file Git tetap utuh, termasuk spasi.
+export function collect(root, cfg, svc, base = 'main', { maxKb = 400 } = {}) {
+  const single = cfg.layout === 'single';
+  if ((!svc && !single) || (svc && !/^[\w.-]+$/.test(svc)) || svc === '.' || svc === '..') {
+    return { ok: false, reason: 'nama service tidak valid' };
+  }
+  const policy = cfg.second_opinion?.allow_paths;
+  const rules = policy?.[svc || ''];
+  if (policy !== undefined && (!Object.hasOwn(policy || {}, svc || '') || !Array.isArray(rules) || !rules.every((rule) => typeof rule === 'string' && rule))) {
+    return { ok: false, reason: 'service tidak diizinkan oleh second_opinion.allow_paths' };
+  }
+  const allowed = rules?.map(globToRegex);
+  let dir;
+  try {
+    const rootDir = fs.realpathSync(root);
+    dir = single ? rootDir : fs.realpathSync(path.join(rootDir, cfg.services_dir, svc));
+    if (!inside(rootDir, dir)) throw new Error();
+  } catch {
+    return { ok: false, reason: 'repo service tidak ditemukan di dalam root' };
+  }
+  const ref = git(dir, ['rev-parse', '--verify', '--end-of-options', `${base}^{commit}`]);
+  if (ref.status !== 0) return { ok: false, reason: 'base bukan referensi commit yang valid' };
+  const ranges = [`${ref.stdout.trim()}...HEAD`, 'HEAD'];
+  const diffArgs = ['--literal-pathspecs', 'diff', '--no-ext-diff', '--no-textconv', '--no-renames'];
+  const names = new Set();
+  for (const range of ranges) {
+    const listed = git(dir, [...diffArgs, '--name-only', '-z', range, '--']);
+    if (listed.status !== 0) return { ok: false, reason: 'gagal membaca daftar perubahan Git' };
+    for (const name of listed.stdout.split('\0').filter(Boolean)) names.add(name);
+  }
+  const limit = Number.isFinite(maxKb) && maxKb > 0 ? maxKb * 1024 : 400 * 1024;
+  const files = []; const skipped = []; const patches = [];
+  let size = 0;
+  for (const rel of names) {
+    if (skip(rel) || (allowed && !allowed.some((rule) => rule.test(rel)))) { skipped.push(`${rel} (rahasia atau kebijakan)`); continue; }
+    let file; let text = '';
+    try {
+      file = regularFile(dir, rel);
+      if (file && fs.statSync(file).size > limit - size) { skipped.push(`${rel} (batas data)`); continue; }
+      if (file) text = fs.readFileSync(file, 'utf8');
+    } catch {
+      skipped.push(`${rel} (file tidak dapat disalin dengan aman)`);
+      continue;
+    }
+    const parts = ranges.map((range) => git(dir, [...diffArgs, range, '--', rel]));
+    if (parts.some((part) => part.status !== 0)) return { ok: false, reason: 'gagal membaca diff Git' };
+    const diff = parts.map((part) => part.stdout).filter(Boolean).join('\n');
+    if (text.includes('\0') || /^(?:Binary files |GIT binary patch|(?:old mode|new mode|new file mode|deleted file mode) (?:120000|160000)$|index .* (?:120000|160000)$)/m.test(diff)
+        || secretContent.test(text) || secretContent.test(diff)) {
+      skipped.push(`${rel} (nonteks atau data sensitif)`);
+      continue;
+    }
+    const bytes = Buffer.byteLength(text) + Buffer.byteLength(diff);
+    if (size + bytes > limit) { skipped.push(`${rel} (batas data)`); continue; }
+    size += bytes;
+    if (file) files.push({ rel, text });
+    if (diff) patches.push(diff);
+  }
+  if (!patches.length) return { ok: false, reason: 'tidak ada perubahan yang bisa dikirim sesuai kebijakan review' };
+  return { ok: true, dir, diff: patches.join('\n'), files, skipped, remaining: limit - size };
 }
 
 export function snapshot(dir) {
   const out = {};
-  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else out[posix(path.relative(dir, p))] = crypto.createHash('sha1').update(fs.readFileSync(p)).digest('hex'); } };
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else out[posix(path.relative(dir, p))] = e.isFile() ? crypto.createHash('sha1').update(fs.readFileSync(p)).digest('hex') : e.isSymbolicLink() ? `symlink:${fs.readlinkSync(p)}` : 'nonregular';
+    }
+  };
   walk(dir);
   return out;
 }
@@ -118,12 +176,20 @@ export function parseFindings(response) {
 export function review(root, cfg, { topic, svc, base = 'main', mode = 'review', bin = process.env.HARNESS_AGY_BIN || 'agy', spawn = spawnSync } = {}) {
   const c = collect(root, cfg, svc, base, { maxKb: Number(cfg.second_opinion?.max_kb) || 400 });
   if (!c.ok) return c;
+  let topicMd = '';
+  try {
+    const file = regularFile(fs.realpathSync(root), posix(path.relative(root, path.join(topic.dir, 'topic.md'))));
+    if (file && fs.statSync(file).size > c.remaining) return { ok: false, reason: 'topic.md melebihi batas data review' };
+    if (file) topicMd = fs.readFileSync(file, 'utf8');
+  } catch {
+    return { ok: false, reason: 'topic.md tidak dapat disalin dengan aman' };
+  }
+  if (secretContent.test(topicMd) || topicMd.includes('\0')) return { ok: false, reason: 'topic.md mengandung data sensitif atau nonteks' };
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'harness-agy-'));
   const ws = path.join(tmp, 'ws');
   try {
     fs.mkdirSync(ws);
     fs.writeFileSync(path.join(ws, 'diff.patch'), c.diff);
-    let topicMd = ''; try { topicMd = fs.readFileSync(path.join(topic.dir, 'topic.md'), 'utf8'); } catch { /* topik tanpa topic.md */ }
     fs.writeFileSync(path.join(ws, 'topic.md'), topicMd);
     for (const f of c.files) { const p = path.join(ws, 'kode', f.rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, f.text); }
     const schemaFile = path.join(tmp, 'schema.json');
@@ -136,12 +202,12 @@ export function review(root, cfg, { topic, svc, base = 'main', mode = 'review', 
     let out = null; try { out = JSON.parse(String(r.stdout || '').trim().split('\n').filter((l) => l.startsWith('{')).pop()); } catch { /* bukan JSON */ }
     const after = snapshot(ws);
     const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((k) => before[k] !== after[k]);
-    const denied = (out && out.denied_actions) || [];
-    const temuan = out ? parseFindings(out.response) : null;
-    const status = !out ? 'gagal' : temuan === null || denied.length ? 'tidak tuntas' : 'tuntas';
+    const denied = Array.isArray(out?.denied_actions) ? out.denied_actions : [];
+    const temuan = out && r.status === 0 ? parseFindings(out.response) : null;
+    const status = !out || r.status !== 0 ? 'gagal' : temuan === null || denied.length || changed.length ? 'tidak tuntas' : 'tuntas';
     const rec = {
       tanggal: today(), service: svc, base, mode, model: modelFor(cfg, mode) || 'bawaan agy', status, temuan: temuan || [],
-      ditolak_agy: denied.map((d) => d.action), mencoba_menulis: changed, dilewati: c.skipped,
+      ditolak_agy: denied.map((d) => d?.action).filter(Boolean), mencoba_menulis: changed, dilewati: c.skipped,
       ...(status !== 'tuntas' ? { keluaran: String((out && out.response) || r.stdout || r.stderr || '').slice(0, 2000) } : {}),
     };
     const file = path.join(topic.dir, `agy-${mode}-${svc}.json`);

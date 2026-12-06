@@ -1,10 +1,10 @@
-// Harness 2.x: pustaka bersama hook dan CLI. Tanpa dependency; Node >= 18.
+// Harness 2.x: pustaka bersama hook dan CLI. Tanpa dependency; Node >= 22.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const DEFAULT_CONFIG = {
-  harness_version: '2.4.0',
+  harness_version: '2.4.1',
   project: '',
   root_branch: 'main',
   layout: 'multi-repo', // 'multi-repo' (services_dir berisi repo git) | 'single'
@@ -58,8 +58,7 @@ export async function readStdinJson() {
   const chunks = [];
   for await (const c of process.stdin) chunks.push(c);
   const raw = Buffer.concat(chunks).toString('utf8').trim();
-  if (!raw) return {};
-  try { return JSON.parse(raw); } catch { return {}; }
+  try { return JSON.parse(raw); } catch { return null; }
 }
 
 export const posix = (p) => String(p).replace(/\\/g, '/');
