@@ -1,6 +1,6 @@
 # agent-harness
 
-Harness untuk Claude Code di root project multi-repo (`source-code/<repo git>`). Versi **2.2.0**.
+Harness untuk Claude Code di root project multi-repo (`source-code/<repo git>`). Versi saat ini tercatat di [`VERSION`](VERSION).
 
 > Sudah memakai versi sebelumnya? Update (bagian 13), lalu ikuti [13.4 langkah setelah update](#134-sudah-pakai-versi-sebelumnya-langkah-setelah-update).
 
@@ -42,7 +42,7 @@ Harness untuk Claude Code di root project multi-repo (`source-code/<repo git>`).
 
 | alat | catatan |
 |---|---|
-| Node ≥ 18 | hook dan CLI tanpa dependency |
+| Node ≥ 22 | hook dan CLI tanpa dependency |
 | git | root project dan tiap service |
 | Claude Code ≥ 2.1.295 | |
 | `gh` | PR dan token akun per service (repo ini publik: clone cukup dengan `git`) |
@@ -233,10 +233,12 @@ Contoh: *"suruh be perbaiki validasi kupon"* → `nikola-be`. *"Iris, kenapa che
 | kapan (T-11) | diff lintas service, perubahan keamanan atau migrasi, atau `iris-au` melapor `AKAR: belum pasti` |
 | cara | `node .claude/hooks/harness.mjs agy-review <topik> <svc> [--base <ref>] [--audit]` |
 | isolasi | diff dan berkas yang berubah disalin ke folder sementara di luar root; agy bekerja di salinan itu lalu salinannya dibuang. Di headless agy menyetujui sendiri edit di folder kerjanya, tapi menolak perintah shell dan tulis di luar folder kerja (diuji di Windows, agy 1.5.13) |
-| tidak dikirim | `.env`, kunci privat, `credentials`, `~/.secrets`, `.git` |
+| tidak dikirim | berkas rahasia, symlink, file biner, dan perubahan yang memuat pola rahasia. Jika `topic.md` terdeteksi memuat rahasia, review dibatalkan |
+| pembatasan service | isi `second_opinion.allow_paths` dengan peta nama service ke glob relatif, mis. `{"api":["src/**","test/**"]}`. Service tanpa entri ditolak saat peta dipasang. Peta membatasi diff dan file, sedangkan `topic.md` tetap bagian dari review |
+| ukuran | `max_kb` membatasi total byte diff, isi file, dan `topic.md` |
 | hasil | `docs/topics/<topik>/agy-<review/audit>-<svc>.json` (status `tuntas`/`tidak tuntas`/`gagal`, temuan, aksi yang ditolak agy, berkas yang coba ditulis). `lucia-rv`/`iris-au` memverifikasi tiap temuan; yang tidak terbukti dibuang |
 | guard | `agy` langsung lewat Bash ditolak, kecuali `agy usage`, `agy models`, `agy --help` |
-| data | menurut Terms, interaksi bisa dipakai Google untuk melatih model dan dibaca reviewer manusia. Matikan di **Settings** Antigravity, dan aktifkan hanya di root yang kodenya boleh dikirim |
+| data | menurut Terms, interaksi bisa dipakai Google untuk melatih model dan dibaca reviewer manusia. Matikan di **Settings** Antigravity, dan aktifkan hanya di root yang kodenya boleh dikirim. Periksa sensitivitas sebelum mengaktifkan karena pemindaian pola hanya mendeteksi format yang dikenal |
 
 ---
 
@@ -419,7 +421,7 @@ Commit, PR, dan komentar di repo service tanpa penanda AI (aturan G-07). Body PR
 
 ## 11. Guard keamanan
 
-Satu hook `PreToolUse` (`.claude/hooks/guard.mjs`) memblokir:
+Hook `PreToolUse` (`.claude/hooks/guard.mjs`) menolak payload yang tidak valid dan memeriksa path tujuan aktual sebelum edit. Aturan shell menggunakan parsing dan pencocokan pola. Gunakan izin tool dan sandbox Claude Code untuk membatasi akses filesystem dan jaringan.
 
 | kelompok | contoh |
 |---|---|

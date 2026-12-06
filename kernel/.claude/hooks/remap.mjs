@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { today } from './lib.mjs';
+import { posix, today } from './lib.mjs';
 
 const DATED = /^(\d{4}-\d{2}-\d{2})(?:_\d{6}_SESSION_|[_-])?(.*)$/i;
 const DATE_DIR = /^\d{4}-\d{2}-\d{2}$/;
@@ -136,46 +136,100 @@ export function plan(root, cfg, { now = new Date() } = {}) {
   return { cutoff, months, moves, untouched, deletes };
 }
 
+const stat = (file) => fs.lstatSync(file, { throwIfNoEntry: false });
+
 function uniq(abs) {
-  if (!fs.existsSync(abs)) return abs;
+  if (!stat(abs)) return abs;
   const ext = path.extname(abs); const base = abs.slice(0, abs.length - ext.length);
-  for (let i = 2; ; i++) { const c = `${base}-${i}${ext}`; if (!fs.existsSync(c)) return c; }
+  for (let i = 2; ; i++) { const c = `${base}-${i}${ext}`; if (!stat(c)) return c; }
 }
-function moveInto(src, dest) {
-  if (fs.statSync(src).isDirectory() && fs.existsSync(dest) && fs.statSync(dest).isDirectory()) {
-    for (const e of fs.readdirSync(src)) moveInto(path.join(src, e), path.join(dest, e));
+
+function ensureDir(dir, undo) {
+  const existing = stat(dir);
+  if (existing?.isDirectory()) return;
+  if (existing) throw new Error(`bukan direktori biasa: ${dir}`);
+  ensureDir(path.dirname(dir), undo);
+  fs.mkdirSync(dir);
+  undo.push(() => fs.rmdirSync(dir));
+}
+
+function moveInto(src, dest, undo) {
+  if (stat(src).isDirectory() && stat(dest)?.isDirectory()) {
+    for (const e of fs.readdirSync(src)) moveInto(path.join(src, e), path.join(dest, e), undo);
     fs.rmdirSync(src);
-    return;
+    undo.push(() => fs.mkdirSync(src));
+    return dest;
   }
   const to = uniq(dest);
-  fs.mkdirSync(path.dirname(to), { recursive: true });
+  ensureDir(path.dirname(to), undo);
   fs.renameSync(src, to);
+  undo.push(() => fs.renameSync(to, src));
+  return to;
 }
+
 function pruneEmpty(dir, stop) {
   let d = dir;
-  while (d.startsWith(stop) && d !== stop) {
+  while (d !== stop) {
     try { if (fs.readdirSync(d).length) break; fs.rmdirSync(d); } catch { break; }
     d = path.dirname(d);
   }
 }
 
+function docPath(root, rel) {
+  const parts = rel.split('/');
+  if (parts[0] !== 'docs' || parts.length < 2 || parts.some((p) => !p || p === '.' || p === '..' || /[\\:]/.test(p))) {
+    throw new Error(`path remap tidak valid: ${rel}`);
+  }
+  let cursor = root;
+  for (const part of parts.slice(0, -1)) {
+    cursor = path.join(cursor, part);
+    const existing = stat(cursor);
+    if (existing && !existing.isDirectory()) throw new Error(`bukan direktori biasa: ${cursor}`);
+  }
+  return path.join(root, ...parts);
+}
+
 export function apply(root, p) {
-  const done = [];
-  for (const m of p.moves) {
-    const src = path.join(root, m.src);
-    if (!fs.existsSync(src)) continue;
-    if (m.remove) fs.rmSync(src, { recursive: true, force: true }); else moveInto(src, path.join(root, m.to));
-    pruneEmpty(path.dirname(src), path.join(root, 'docs'));
-    done.push(m);
+  if (!p.moves.length) return [];
+  root = fs.realpathSync(root);
+  const lock = docPath(root, 'docs/.remap-in-progress');
+  fs.mkdirSync(lock);
+  const done = []; const undo = [];
+  let recoverable = true;
+  try {
+    for (const m of p.moves) {
+      const src = docPath(root, m.src);
+      if (!stat(src)) continue;
+      const dest = m.remove ? path.join(lock, String(done.length)) : docPath(root, m.to);
+      const moved = moveInto(src, dest, undo);
+      done.push({ ...m, to: m.remove ? null : posix(path.relative(root, moved)) });
+    }
+    const leg = done.filter((m) => m.legacy);
+    if (leg.length) {
+      const file = docPath(root, 'docs/_legacy/INDEX.md');
+      const existing = stat(file);
+      if (existing && !existing.isFile()) throw new Error('INDEX.md bukan file biasa');
+      const cur = existing ? fs.readFileSync(file, 'utf8') : '# Legacy\n\nPekerjaan lama (dipindah skill remap). Dibaca saat dirujuk; tidak dimuat otomatis.\n\n| tanggal | lokasi | asal |\n|---|---|---|\n';
+      const rows = leg.map((m) => `| ${m.date} | ${m.to} | ${m.src} |`).filter((r) => !cur.includes(r));
+      ensureDir(path.dirname(file), undo);
+      const index = path.join(lock, 'index');
+      fs.writeFileSync(index, `${cur.replace(/\n*$/, '\n')}${rows.join('\n')}${rows.length ? '\n' : ''}`);
+      fs.renameSync(index, file);
+    }
+  } catch (error) {
+    const failures = [];
+    for (const revert of undo.reverse()) {
+      try { revert(); } catch (failure) { failures.push(failure); }
+    }
+    if (failures.length) {
+      recoverable = false;
+      throw new AggregateError([error, ...failures], `remap gagal dan rollback tidak tuntas; periksa ${lock}`);
+    }
+    throw error;
+  } finally {
+    if (recoverable) fs.rmSync(lock, { recursive: true, force: true });
   }
-  const leg = done.filter((m) => m.legacy);
-  if (leg.length) {
-    const f = path.join(root, 'docs', '_legacy', 'INDEX.md');
-    let cur = ''; try { cur = fs.readFileSync(f, 'utf8'); } catch { cur = '# Legacy\n\nPekerjaan lama (dipindah skill remap). Dibaca saat dirujuk; tidak dimuat otomatis.\n\n| tanggal | lokasi | asal |\n|---|---|---|\n'; }
-    const rows = leg.map((m) => `| ${m.date} | ${m.to} | ${m.src} |`).filter((r) => !cur.includes(r));
-    fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f, `${cur.replace(/\n*$/, '\n')}${rows.join('\n')}${rows.length ? '\n' : ''}`);
-  }
+  for (const m of done) pruneEmpty(path.dirname(path.join(root, m.src)), path.join(root, 'docs'));
   return done;
 }
 

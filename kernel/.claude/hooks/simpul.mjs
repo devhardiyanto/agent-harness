@@ -35,9 +35,15 @@ export function nodeText({ tag = [], asal = '', kuat = 1, dipakai = today(), isi
 }
 
 export function listNodes(root, dir = FACT_DIR) {
-  const base = path.join(root, dir);
-  let names = []; try { names = fs.readdirSync(base).filter((n) => n.endsWith('.md')); } catch { return []; }
-  return names.map((n) => ({ ...parseNode(fs.readFileSync(path.join(base, n), 'utf8'), n.slice(0, -3)), file: path.join(base, n) }));
+  const base = memoryDir(root, dir);
+  let entries; try { entries = fs.readdirSync(base, { withFileTypes: true }); } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+  return entries.filter((entry) => entry.isFile() && entry.name.endsWith('.md')).map(({ name }) => {
+    const file = path.join(base, name);
+    return { ...parseNode(fs.readFileSync(file, 'utf8'), name.slice(0, -3)), file };
+  });
 }
 
 // Kuat dulu, lalu yang paling baru dipakai; seri diurut nama supaya hasilnya stabil.
@@ -93,12 +99,29 @@ export function splitPlan(root, cfg) {
 }
 
 export function splitApply(root, cfg, p) {
+  const dir = memoryDir(root, FACT_DIR);
+  const memory = path.dirname(dir);
+  const original = projectMdPath(root);
   const bak = path.join(root, '.claude', 'state', 'MEMORY.md.bak');
-  fs.mkdirSync(path.dirname(bak), { recursive: true });
-  fs.writeFileSync(bak, p.text);
-  const d = today();
-  for (const r of p.rows) writeAtomic(path.join(factDir(root), `${r.slug}.md`), nodeText({ ...r, kuat: 1, dipakai: d }));
-  return build(root, cfg);
+  const lock = path.join(memory, '.split-in-progress');
+  fs.mkdirSync(lock);
+  let published = false;
+  try {
+    if (isSplit(root) || fs.readFileSync(original, 'utf8') !== p.text) throw new Error('memori berubah; buat rencana baru');
+    const d = today();
+    const stage = path.join(lock, 'facts');
+    fs.mkdirSync(stage);
+    for (const r of p.rows) fs.writeFileSync(path.join(stage, `${r.slug}.md`), nodeText({ ...r, kuat: 1, dipakai: d }));
+    writeAtomic(bak, p.text);
+    fs.renameSync(stage, dir);
+    published = true;
+    return build(root, cfg);
+  } catch (error) {
+    if (published) fs.renameSync(dir, path.join(lock, 'facts'));
+    throw error;
+  } finally {
+    fs.rmSync(lock, { recursive: true, force: true });
+  }
 }
 
 const STOP = new Set(['yang', 'dan', 'di', 'ke', 'dari', 'untuk', 'pada', 'itu', 'ini', 'atau', 'dengan', 'the', 'of', 'a', 'to']);
@@ -130,9 +153,21 @@ export function recall(root, query, { limit = 5 } = {}) {
 
 export const pointerPath = (p) => (p.startsWith('knowledge:') ? `docs/knowledge/${p.slice(10)}/` : `docs/topics/${p.slice(6)}/`);
 
+function memoryDir(root, dir) {
+  let current = fs.realpathSync(root);
+  for (const part of dir.split('/')) {
+    current = path.join(current, part);
+    const stat = fs.lstatSync(current, { throwIfNoEntry: false });
+    if (stat && !stat.isDirectory()) throw new Error(`direktori memori tidak valid: ${dir}`);
+  }
+  return current;
+}
+
 function nodeFile(root, slug) {
-  const f = path.join(factDir(root), `${String(slug).replace(/\.md$/, '')}.md`);
-  return fs.existsSync(f) ? f : null;
+  const name = String(slug).replace(/\.md$/, '');
+  if (!name || name === '.' || name === '..' || /[\\/:\0]/.test(name)) return null;
+  const file = path.join(memoryDir(root, FACT_DIR), `${name}.md`);
+  return fs.lstatSync(file, { throwIfNoEntry: false })?.isFile() ? file : null;
 }
 
 // Simpul terbukti menjawab: kuat +1, dipakai hari ini, working set disusun ulang.
@@ -155,9 +190,17 @@ export function staleNodes(root, cfg, now = Date.now()) {
 export function archive(root, cfg, slug) {
   const f = nodeFile(root, slug);
   if (!f) return { ok: false, reason: `simpul ${slug} tidak ada di ${FACT_DIR}/` };
-  const to = path.join(root, ARCHIVE_DIR, path.basename(f));
-  fs.mkdirSync(path.dirname(to), { recursive: true });
-  fs.renameSync(f, to);
+  const dir = memoryDir(root, ARCHIVE_DIR);
+  const to = path.join(dir, path.basename(f));
+  fs.mkdirSync(dir, { recursive: true });
+  try { fs.linkSync(f, to); } catch (error) {
+    if (error.code === 'EEXIST') return { ok: false, reason: `arsip ${path.basename(f)} sudah ada` };
+    throw error;
+  }
+  try { fs.unlinkSync(f); } catch (error) {
+    fs.unlinkSync(to);
+    throw error;
+  }
   return { ok: true, to: `${ARCHIVE_DIR}/${path.basename(f)}`, ws: build(root, cfg) };
 }
 

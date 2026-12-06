@@ -135,7 +135,7 @@ test('remap CLI: tanpa --apply hanya rencana', () => {
 
 test('guard: keamanan tetap, alur kerja bebas', () => {
   const root = project({ v1: true });
-  const bash = (command, cwd = root) => hook(root, 'guard.mjs', { tool_name: 'Bash', cwd, tool_input: { command } }).status;
+  const bash = (command, cwd = root) => hook(root, 'guard.mjs', { hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd, tool_input: { command } }).status;
   assert.equal(bash('git status'), 0);
   assert.equal(bash('cat .env'), 2);
   assert.equal(bash('cat .env.example'), 0);
@@ -153,8 +153,8 @@ test('guard: keamanan tetap, alur kerja bebas', () => {
   assert.equal(bash('git commit -m "catatan"'), 0, 'root boleh commit docs di main');
   const svc = path.join(root, 'source-code/api');
   assert.equal(bash('git commit -m x', svc), 2, 'repo service di main: dilarang');
-  assert.equal(hook(root, 'guard.mjs', { tool_name: 'Edit', tool_input: { file_path: path.join(svc, 'src/a.ts') } }).status, 0);
-  assert.equal(hook(root, 'guard.mjs', { tool_name: 'Write', tool_input: { file_path: path.join(root, 'id_rsa') } }).status, 2);
+  assert.equal(hook(root, 'guard.mjs', { hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: path.join(svc, 'src/a.ts') } }).status, 0);
+  assert.equal(hook(root, 'guard.mjs', { hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: path.join(root, 'id_rsa') } }).status, 2);
 });
 
 test('git-auth: helper per service memakai token akunnya sendiri tanpa switch', () => {
@@ -403,7 +403,7 @@ test('2.0.6: CLI, guard, status line sempit', () => {
   const root = project({ v1: true });
   const c = hx(root, 'topic', 'close');
   assert.notEqual(c.status, 0); assert.match(c.stderr, /topic close <tanggal\/slug>/);
-  const bash = (command, cwd = root) => hook(root, 'guard.mjs', { tool_name: 'Bash', cwd, tool_input: { command } }).status;
+  const bash = (command, cwd = root) => hook(root, 'guard.mjs', { hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd, tool_input: { command } }).status;
   assert.equal(bash('cd source-code/api; git commit -m x'), 2, 'cd ...; juga dikenali');
   assert.equal(bash('gh pr merge 12 --merge'), 2, 'merge PR = keputusan user');
   const s = spawnSync('node', [path.join(root, '.claude/hooks/statusline.mjs')], { input: '{}', env: { ...process.env, CLAUDE_PROJECT_DIR: root, NO_COLOR: '1', COLUMNS: '10' }, encoding: 'utf8' });
@@ -704,14 +704,14 @@ console.log(JSON.stringify({ status: 'SUCCESS', response: JSON.stringify({ temua
   fs.writeFileSync(cfgFile, JSON.stringify({ ...jr(root, 'harness.config.json'), second_opinion: { agy: true } }));
   const r = spawnSync('node', [path.join(root, '.claude/hooks/harness.mjs'), 'agy-review', 'uji-agy', 'api'], { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: root, HARNESS_AGY_BIN: path.join(bin, 'agy.cjs') }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr + r.stdout);
-  assert.match(r.stdout, /agy review api \(bawaan agy\): tuntas · 1 temuan/);
+  assert.match(r.stdout, /agy review api \(bawaan agy\): tidak tuntas · 1 temuan/);
   assert.match(r.stdout, /mencoba menulis di salinan: jejak\.txt/);
   const t = (await import('../kernel/.claude/hooks/topics.mjs')).findTopic(root, 'uji-agy');
   const rec = JSON.parse(fs.readFileSync(path.join(t.dir, 'agy-review-api.json'), 'utf8'));
   assert.match(rec.temuan[0].temuan, /diff\.patch/); assert.match(rec.temuan[0].temuan, /a\.js/);
   assert.doesNotMatch(rec.temuan[0].temuan, /ENV/, '.env tidak disalin');
   assert.equal(rec.temuan[0].saran, 'flag ok', '-p di akhir, --json-schema ada');
-  assert.deepEqual(rec.dilewati, ['.env (rahasia)']);
+  assert.deepEqual(rec.dilewati, ['.env (rahasia atau kebijakan)']);
   assert.equal(fs.existsSync(path.join(svc, 'jejak.txt')), false, 'repo tidak tersentuh');
   // model per mode dan cek daftar model
   const c2 = { second_opinion: { model: 'gemini-4-neon-high', model_audit: 'gemini-4-neon-xhigh' } };

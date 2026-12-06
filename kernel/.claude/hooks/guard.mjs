@@ -213,16 +213,33 @@ function resultText(file, payload) {
 }
 const same = (a, b) => (process.platform === 'win32' ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b));
 
+// Selesaikan juga induk dari file baru. Symlink buntu atau error izin harus ditolak.
+function canonicalPath(file) {
+  try { return fs.realpathSync(file); } catch (err) {
+    if (err.code !== 'ENOENT' || fs.lstatSync(file, { throwIfNoEntry: false })) throw err;
+    const parent = path.dirname(file);
+    if (parent === file) throw err;
+    return path.join(canonicalPath(parent), path.basename(file));
+  }
+}
+
 export function evaluateEdit(root, payload, cfg = loadConfig(root), env = process.env) {
-  const raw = payload.tool_input?.file_path || payload.tool_input?.notebook_path || '';
-  const f = posix(raw);
-  if (f && SECRET_FILE.test(f.replace(/^.*\//, '/').replace(/^\//, ''))) return { ok: false, reason: `menulis ${f} (berkas rahasia) dilarang.` };
-  if (/(^|\/)\.secrets\//.test(f)) return { ok: false, reason: `menulis ${f} dilarang: isi ~/.secrets dibuat user sendiri (S-07).` };
+  const raw = payload.tool_input?.file_path ?? payload.tool_input?.notebook_path;
   if (!raw) return { ok: true };
-  const abs = path.resolve(root, raw);
-  const rel = posix(path.relative(root, abs));
+  let abs; let canonicalRoot;
+  try {
+    canonicalRoot = canonicalPath(root);
+    abs = canonicalPath(path.resolve(root, raw));
+  } catch {
+    return { ok: false, reason: 'path tujuan tidak dapat diperiksa.' };
+  }
+  for (const file of [raw, abs]) {
+    const f = posix(file);
+    if (SECRET_FILE.test(f) || /(^|\/)\.secrets(\/|$)/.test(f)) return { ok: false, reason: 'menulis berkas rahasia dilarang.' };
+  }
+  const rel = posix(path.relative(canonicalRoot, abs));
   const userMd = userMdPath(env);
-  const isMemory = same(abs, path.join(root, 'docs', 'memory', 'MEMORY.md')) || same(abs, userMd);
+  const isMemory = same(abs, path.join(canonicalRoot, 'docs', 'memory', 'MEMORY.md')) || same(abs, userMd);
   const isSkill = /^\.claude\/skills\/[^/]+\//.test(rel);
   const isNode = /^docs\/memory\/f\/[^/]+\.md$/.test(rel);
   if (isMemory && !same(abs, userMd) && isSplit(root)) return { ok: false, reason: 'MEMORY.md disusun dari simpul (memori berjaringan, B-08): tulis atau ubah docs/memory/f/<slug>.md, lalu node .claude/hooks/harness.mjs memori --bangun.' };
@@ -250,9 +267,16 @@ export function evaluateEdit(root, payload, cfg = loadConfig(root), env = proces
 
 if (isMain(import.meta.url)) {
   const payload = await readStdinJson();
+  if (!payload || payload.hook_event_name !== 'PreToolUse' || typeof payload.tool_name !== 'string'
+      || !payload.tool_input || typeof payload.tool_input !== 'object' || Array.isArray(payload.tool_input)
+      || (payload.cwd !== undefined && typeof payload.cwd !== 'string')) deny('payload PreToolUse tidak valid.');
+  const shell = /^(Bash|PowerShell)$/.test(payload.tool_name);
+  const edit = /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(payload.tool_name);
+  const value = shell ? payload.tool_input.command : payload.tool_input.file_path ?? payload.tool_input.notebook_path;
+  if ((!shell && !edit) || typeof value !== 'string' || !value.trim() || value.includes('\0')) deny('input tool tidak valid.');
   const root = projectRoot(payload);
-  const tool = String(payload.tool_name || '');
-  const r = /^(Bash|PowerShell)$/.test(tool) ? evaluateBash(root, loadConfig(root), payload) : evaluateEdit(root, payload, loadConfig(root));
+  const cfg = loadConfig(root);
+  const r = shell ? evaluateBash(root, cfg, payload) : evaluateEdit(root, payload, cfg);
   if (!r.ok) deny(r.reason);
   process.exit(0);
 }

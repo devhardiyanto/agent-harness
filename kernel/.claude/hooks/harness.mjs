@@ -227,7 +227,7 @@ switch (cmd) {
     const add = (name, res, note = '') => rows.push([name, res, note]);
     const ok = (name, pass, hint = '') => add(name, pass ? 'OK' : 'GAGAL', pass ? '' : hint);
     const sh = (c, a) => spawnSync(c, a, { encoding: 'utf8', shell: process.platform === 'win32' && c === 'claude' });
-    ok('node >= 18', Number(process.versions.node.split('.')[0]) >= 18, process.versions.node);
+    ok('node >= 22', Number(process.versions.node.split('.')[0]) >= 22, process.versions.node);
     ok('git', sh('git', ['--version']).status === 0, 'pasang git');
     const gh = sh('gh', ['--version']);
     ok('gh', gh.status === 0, 'pasang GitHub CLI + gh auth login');

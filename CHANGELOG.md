@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.4.1
+- Guard memblokir payload hook tidak valid dan memeriksa tujuan aktual penulisan. Guard berbasis aturan tetap perlu izin dan sandbox Claude Code.
+- Review Antigravity menyaring diff, file berubah, dan topik sebelum dikirim, mendukung daftar path per service, dan memeriksa kegagalan CLI.
+- Remap membatalkan operasi file saat penerapan gagal dan mencatat lokasi aktual di indeks. Instalasi membatasi path manifest dan commit ke perubahan harness.
+- Migrasi memori menyiapkan seluruh simpul sebelum dipublikasikan. Operasi arsip mencegah penimpaan arsip lama.
+- Runtime minimum Node.js 22. CI menguji patch Node 22 dan 24 terbaru pada Linux dan Windows.
+
 ## 2.4.0
 Memori berjaringan: fakta project tidak lagi terpaku di satu berkas.
 - **Simpul** `docs/memory/f/<slug>.md`: satu fakta per berkas dengan `tag`, `asal`, `kuat`, `dipakai`, dan tautan `[[simpul]]`/`[[knowledge:<svc>]]`/`[[topik:…]]`. `MEMORY.md` tetap dimuat tiap sesi tapi jadi working set: simpul terkuat yang muat di batas 3.000 karakter, disusun `harness.mjs memori --bangun`.
