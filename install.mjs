@@ -297,8 +297,13 @@ if (isGit && !flag('no-commit')) {
   // Hanya path milik harness yang di-stage. JANGAN `git add -A`: itu ikut meng-commit file/folder lain yang belum di-track (backup/, catatan, dump).
   const tracked = new Set(sh('git', ['ls-files', '-z']).stdout.split('\0').filter(Boolean));
   const deletions = [...tracked].filter((f) => removable.some((p) => f === p || f.startsWith(p + '/')));
-  const stagePaths = [...new Set([...deletions, ...installedPaths, '.gitignore'])].filter((f) => exists(f) || tracked.has(f));
-  const added = sh('git', ['--literal-pathspecs', 'add', '-A', '--', ...stagePaths]);
+  const candidates = [...new Set([...deletions, ...installedPaths, '.gitignore'])].filter((f) => exists(f) || tracked.has(f));
+  const excluded = sh('git', ['--literal-pathspecs', 'ls-files', '--others', '--ignored', '--exclude-standard', '-z', '--', ...candidates]);
+  const ignored = new Set((excluded.stdout || '').split('\0'));
+  const stagePaths = candidates.filter((f) => !ignored.has(f));
+  const added = excluded.status === 0 && stagePaths.length
+    ? sh('git', ['--literal-pathspecs', 'add', '-A', '--', ...stagePaths])
+    : { status: 1, stderr: excluded.stderr || 'tidak ada path yang dapat di-commit' };
   const nm = out(sh('git', ['config', 'user.name'])) ? [] : ['-c', 'user.name=harness-installer', '-c', 'user.email=harness@localhost'];
   const message = opt('commit-message') || (UPDATE ? `chore(harness): perbarui ke ${VERSION}` : `chore(harness): ganti ke harness v1 (${VERSION})`);
   const c = added.status === 0

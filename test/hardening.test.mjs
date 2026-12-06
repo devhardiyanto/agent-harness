@@ -99,9 +99,13 @@ test('installer membatasi penghapusan dan commit tanpa mengambil data user', (t)
   const root = tmp(t);
   gitRepo(root);
   wr(root, 'README.md', 'awal');
+  wr(root, '.gitignore', '/.claude/hooks/knowledge.mjs\n');
   commitAll(root);
   const initial = install(root, '--yes', '--in-place');
   assert.equal(initial.status, 0, initial.stderr);
+  assert.equal(sh('git', ['cat-file', '-e', 'HEAD:.claude/hooks/guard.mjs'], root).status, 0, initial.stdout);
+  assert.notEqual(sh('git', ['cat-file', '-e', 'HEAD:.claude/hooks/knowledge.mjs'], root).status, 0);
+  assert.ok(fs.existsSync(path.join(root, '.claude/hooks/knowledge.mjs')));
   const manifest = '.claude/harness.manifest.json';
   const owned = jr(root, manifest);
   owned.files.push('docs/topics/catatan.md', '.claude/hooks/../../keep.txt', '.claude/rules/obsolete.md');
