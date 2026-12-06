@@ -1,5 +1,5 @@
 {
-  "harness_version": "2.3.0",
+  "harness_version": "2.4.0",
   "project": "",
   "root_branch": "main",
   "layout": "multi-repo",
@@ -39,6 +39,7 @@
   "learn": {
     "memory_chars": 3000,
     "user_chars": 1500,
-    "skill_unused_days": 60
+    "skill_unused_days": 60,
+    "fact_unused_days": 120
   }
 }

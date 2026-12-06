@@ -131,7 +131,7 @@ node .claude/hooks/harness.mjs doctor
 | `remap.legacy_months` | `2` | batas umur data sebelum ke `_legacy` |
 | `tui` | `statusline: true`, `theme: kapsul`, `max_width: 120`, `background: dark` | status line; `background: light` untuk terminal terang |
 | `knowledge_check.stale_commits` | `30` | knowledge dianggap usang setelah N commit baseline |
-| `learn` | `memory_chars: 3000`, `user_chars: 1500`, `skill_unused_days: 60` | batas memori dan skill |
+| `learn` | `memory_chars: 3000`, `user_chars: 1500`, `skill_unused_days: 60`, `fact_unused_days: 120` | batas memori, skill, dan simpul memori yang dilaporkan lama tak dipakai |
 | `update.autoPush` | `false` | push otomatis setelah update |
 | `deny_commands` | daftar regex | perintah yang selalu diblokir (mis. `gh pr merge`, `npm publish`) |
 
@@ -194,7 +194,7 @@ Cukup kalimat biasa: *"lanjut topik promo checkout"*. Agent menjalankan `topic f
 docs/
 ├── topics/YYYY-MM-DD/<slug>/   topic.md · plan.md · summary.md · lampiran/
 ├── sessions/YYYY-MM-DD/<slug>.md
-├── memory/MEMORY.md · INDEX.md
+├── memory/MEMORY.md · INDEX.md · f/<simpul>.md (setelah memori --pecah) · _arsip/
 ├── knowledge/<svc>/summary.md · patterns.md
 ├── _map.md                     peta service dan relasinya
 └── _legacy/                    data lama hasil remap + INDEX.md
@@ -261,6 +261,32 @@ Agent menjalankan `belajar` sendiri saat:
 Yang disimpan hanya yang ada buktinya di percakapan. Bisa juga dipanggil manual: `/belajar`.
 
 Pemicu langsung: *"ingat: …"* (memori project), *"ingat user: …"* (profil), *"lupakan …"* (hapus baris). Memori format 1.x (entri dipisah `§`) dirapikan dulu dengan `node .claude/hooks/harness.mjs memori --rapikan`.
+
+### 7.2b Memori berjaringan (2.4.0)
+
+`MEMORY.md` satu berkas cepat penuh. Setelah dipecah, tiap fakta project jadi satu simpul kecil yang saling bertaut, dan `MEMORY.md` hanya memuat yang terkuat.
+
+| hal | perilaku |
+|---|---|
+| simpul | `docs/memory/f/<slug>.md`: frontmatter `tag`, `asal` (topik asal), `kuat`, `dipakai`; isi satu fakta; `Terkait: [[simpul]], [[knowledge:<svc>]], [[topik:<tanggal>/<slug>]]` |
+| working set | `MEMORY.md` disusun `memori --bangun` dari simpul terkuat (lalu yang paling baru dipakai) sampai batas `learn.memory_chars`. Tetap dimuat tiap sesi; jangan diedit langsung (guard menolak) |
+| memanggil | `node .claude/hooks/harness.mjs ingat <kata>`: cocokkan tag, nama, isi; ikut tautan satu lompatan (keluar dan masuk); sebut topik/knowledge yang dirujuk. Urutan B-04: memori → `ingat` → skill → knowledge → `topic find` → kode |
+| menguat | simpul yang terbukti menjawab → `memori --pakai <simpul>` (kuat +1) |
+| lupa | hanya dilaporkan: simpul di luar working set yang tidak dipakai > `learn.fact_unused_days` (120) muncul di `memori`/`growth`. Arsip lewat `memori --arsip <simpul>` setelah kamu setuju; tidak ada yang diarsip otomatis |
+| cakupan | per root. `USER.md` tetap satu berkas |
+| `"ingat: …"` / `"lupakan …"` | jadi tulis simpul + `memori --bangun` / `memori --hapus <simpul>` |
+
+`ingat <kata>` adalah perintah yang dijalankan agent untuk memanggil fakta; *"ingat: …"* dari kamu tetap berarti menyimpan.
+
+**Migrasi** (sekali per root, `docs/memory/MEMORY.md` tiap root terpisah):
+
+| # | langkah | perintah |
+|---|---|---|
+| 1 | `doctor` menyebut INFO "memori masih satu berkas"; agent menawarkannya sekali (B-08) | `node .claude/hooks/harness.mjs doctor` |
+| 2 | rencana: tiap baris `- ` → nama simpul, tag (service yang disebut), asal (tanggal di baris; bila cocok satu topik, langsung ke topik itu). Belum menulis apa pun | `node .claude/hooks/harness.mjs memori --pecah` |
+| 3 | terapkan: simpul ditulis (kuat 1), `MEMORY.md` disusun ulang (isi sama; urutan bisa berbeda), cadangan di `.claude/state/MEMORY.md.bak` | `node .claude/hooks/harness.mjs memori --pecah --apply` |
+| 4 | tautan: tidak ditebak script. Bertambah lewat skill `belajar` saat topik ditutup, atau sekaligus: *"tautkan memori"* | — |
+| 5 | tinjau lalu commit `docs/` di `main`. Batal: hapus `docs/memory/f/`, lalu `git checkout -- docs/memory/MEMORY.md` | `git status` · `git diff` |
 
 ### 7.3 Skill hasil belajar
 
@@ -402,7 +428,7 @@ Satu hook `PreToolUse` (`.claude/hooks/guard.mjs`) memblokir:
 | branch dilindungi | push ke branch dilindungi; commit di branch dilindungi pada repo service (root boleh commit `docs/` di `main`) |
 | shell berbahaya | `rm -rf` luas, `curl … \| sh` |
 | `deny_commands` | `gh pr merge`, `npm publish`, `terraform apply`, `DROP TABLE`, dst. |
-| memori dan skill | melebihi batas karakter, pola injeksi/secret di `MEMORY.md`, `USER.md`, `.claude/skills/**`; mengubah skill milik harness |
+| memori dan skill | melebihi batas karakter, pola injeksi/secret di `MEMORY.md`, `USER.md`, simpul `docs/memory/f/`, `.claude/skills/**`; mengubah skill milik harness; edit langsung `MEMORY.md` setelah memori dipecah; simpul > 1.000 karakter |
 
 ### Token untuk curl (S-07)
 
@@ -539,7 +565,11 @@ Topik lama dari 2.0 tetap bisa dilanjutkan dengan kalimat biasa (bagian 5.7). To
 | `git-auth which <svc>`, `git-auth repo <svc>` | akun dan `owner/repo` service |
 | `knowledge [svc]` | status knowledge dan catatan menunggu merge |
 | `growth [--arsip <skill>]` | laporan memori, skill, knowledge, topik (terbuka · impor · ditutup); arsip skill |
-| `memori [--rapikan [--apply]]` | status memori (karakter, kandidat dipindah saat ≥ 90%); rapikan format 1.x (`§`) ke baris `- ` |
+| `memori [--rapikan [--apply]]` | status memori (karakter, kandidat dipindah saat ≥ 90%; setelah dipecah: simpul, working set, yang lama tak dipakai); rapikan format 1.x (`§`) ke baris `- ` |
+| `memori --pecah [--apply]` | rencana / terapkan: tiap baris `MEMORY.md` jadi simpul `docs/memory/f/<slug>.md` |
+| `memori --bangun` | susun ulang `MEMORY.md` (working set) dari simpul |
+| `memori --pakai\|--arsip\|--hapus <simpul>` | kuat +1 · pindah ke `docs/memory/_arsip/` · hapus; working set disusun ulang |
+| `ingat <kata>` | panggil simpul yang cocok (tag, nama, isi) beserta tetangga dan rujukannya |
 | `agy-review <topik> <svc> [--base <ref>] [--audit]` | opini kedua dari Antigravity CLI di salinan sementara (bila `second_opinion.agy` aktif) |
 | `update [--all] [--rollback] [--dry-run] [--push]` | jalankan updater |
 
@@ -566,7 +596,7 @@ Topik lama dari 2.0 tetap bisa dilanjutkan dengan kalimat biasa (bagian 5.7). To
 | `security.md` | S-01..S-07 | data, secret, token curl, dependency, tindakan berisiko |
 | `minimalis.md` | M-01..M-07 | ambil solusi terkecil |
 | `knowledge.md` | K-01..K-04 | format knowledge service |
-| `belajar.md` | B-01..B-05 | memori, belajar, cek knowledge |
+| `belajar.md` | B-01..B-08 | memori, belajar, cek knowledge, memori berjaringan |
 
 ### 14.4 Berkas harness di root
 
@@ -602,6 +632,7 @@ Teks aturan disalin (bukan plugin hulu) dengan sedikit penyesuaian; daftar perub
 | USER.md tidak termuat | cek `/memory`; pastikan `~/.harness/USER.md` ada |
 | update ditolak "pohon kotor" | commit dulu atau `--allow-dirty` |
 | `growth` 0 fakta padahal memori berisi | format 1.x (`§`): `memori --rapikan` |
+| `doctor` "MEMORY.md tidak sesuai simpul" | simpul diubah tanpa `memori --bangun`: jalankan `memori --bangun` |
 | `doctor` menyebut topik kosong | folder tanpa berkas berisi; boleh dihapus |
 | `doctor` menyebut topik salah nama | berisi berkas; ganti nama sesuai isinya (`git mv`), jangan dihapus |
 | perintah diblokir guard | baca alasan `[harness] DIBLOKIR: …`; tindakan berisiko dilakukan sendiri |

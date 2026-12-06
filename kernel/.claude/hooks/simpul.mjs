@@ -1,0 +1,169 @@
+// Memori berjaringan (2.4.0): satu fakta project per berkas di docs/memory/f/<slug>.md, saling bertaut.
+// docs/memory/MEMORY.md tetap dimuat tiap sesi, tapi jadi working set: simpul terkuat yang muat di batas karakter,
+// disusun `harness.mjs memori --bangun`. Sisanya dipanggil dengan `harness.mjs ingat <kata>`.
+import fs from 'node:fs';
+import path from 'node:path';
+import { slugify, today, writeAtomic } from './lib.mjs';
+import { charCount, entries, isLegacy, projectMdPath } from './memory.mjs';
+import { listTopics } from './topics.mjs';
+
+export const FACT_DIR = 'docs/memory/f';
+export const ARCHIVE_DIR = 'docs/memory/_arsip';
+export const NODE_MAX = 1000;
+
+export const WS_HEADER = '# Memori project\n\nWorking set: simpul terkuat dari `docs/memory/f/`, disusun `node .claude/hooks/harness.mjs memori --bangun`. Jangan diedit langsung; tambah atau ubah simpulnya (aturan B-08). Fakta lain: `node .claude/hooks/harness.mjs ingat <kata>`.\n\n';
+
+export const factDir = (root) => path.join(root, FACT_DIR);
+export const isSplit = (root) => fs.existsSync(factDir(root));
+
+const LINK = /\[\[([^\]\n]+)\]\]/g;
+
+export function parseNode(text, slug) {
+  const t = String(text || '').replace(/\r\n/g, '\n');
+  const m = /^---\n([\s\S]*?)\n---\n?/.exec(t);
+  const fm = {};
+  if (m) for (const l of m[1].split('\n')) { const kv = /^([\w-]+):\s*(.*)$/.exec(l); if (kv) fm[kv[1]] = kv[2].trim(); }
+  const body = m ? t.slice(m[0].length) : t;
+  const links = [...new Set([...body.matchAll(LINK)].map((x) => x[1].trim()))];
+  const isi = body.split('\n').filter((l) => !/^Terkait:/i.test(l.trim())).join('\n').trim();
+  const tag = String(fm.tag || '').replace(/^\[|\]$/g, '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+  return { slug, tag, asal: fm.asal || '', kuat: Number(fm.kuat) || 1, dipakai: fm.dipakai || '', isi, links };
+}
+
+export function nodeText({ tag = [], asal = '', kuat = 1, dipakai = today(), isi, links = [] }) {
+  return `---\ntag: [${tag.join(', ')}]\nasal: ${asal}\nkuat: ${kuat}\ndipakai: ${dipakai}\n---\n${isi.trim()}\n${links.length ? `\nTerkait: ${links.map((l) => `[[${l}]]`).join(', ')}\n` : ''}`;
+}
+
+export function listNodes(root, dir = FACT_DIR) {
+  const base = path.join(root, dir);
+  let names = []; try { names = fs.readdirSync(base).filter((n) => n.endsWith('.md')); } catch { return []; }
+  return names.map((n) => ({ ...parseNode(fs.readFileSync(path.join(base, n), 'utf8'), n.slice(0, -3)), file: path.join(base, n) }));
+}
+
+// Kuat dulu, lalu yang paling baru dipakai; seri diurut nama supaya hasilnya stabil.
+const rank = (a, b) => (b.kuat - a.kuat) || (a.dipakai < b.dipakai ? 1 : a.dipakai > b.dipakai ? -1 : 0) || (a.slug < b.slug ? -1 : 1);
+const oneLine = (s) => String(s).replace(/\s*\n\s*/g, ' ').trim();
+
+export function workingSet(root, cfg, nodes = listNodes(root)) {
+  const limit = Number(cfg.learn?.memory_chars) || 3000;
+  let text = WS_HEADER; const slugs = [];
+  for (const n of [...nodes].sort(rank)) {
+    const line = `- ${oneLine(n.isi)}\n`;
+    if (charCount(text + line) > limit) continue;
+    text += line; slugs.push(n.slug);
+  }
+  return { text, slugs, total: nodes.length, chars: charCount(text), limit };
+}
+
+export function build(root, cfg) {
+  const ws = workingSet(root, cfg);
+  writeAtomic(projectMdPath(root), ws.text);
+  return ws;
+}
+
+export function inSync(root, cfg) {
+  let cur = ''; try { cur = fs.readFileSync(projectMdPath(root), 'utf8'); } catch { /* belum ada */ }
+  return cur.replace(/\r\n/g, '\n') === workingSet(root, cfg).text;
+}
+
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Rencana pecah: tiap baris "- " di MEMORY.md jadi satu simpul. Tautan tidak ditebak (butuh pemahaman isi).
+export function splitPlan(root, cfg) {
+  const file = projectMdPath(root);
+  let text; try { text = fs.readFileSync(file, 'utf8'); } catch { return { ok: false, reason: 'docs/memory/MEMORY.md belum ada' }; }
+  if (isSplit(root)) return { ok: false, reason: `memori sudah dipecah (${FACT_DIR}/ ada)` };
+  if (isLegacy(text)) return { ok: false, reason: 'MEMORY.md masih format 1.x (§): jalankan memori --rapikan dulu (B-07)' };
+  const list = entries(text);
+  if (!list.length) return { ok: false, reason: 'MEMORY.md belum berisi fakta' };
+  const topics = listTopics(root);
+  const used = new Set(); const rows = [];
+  for (const isi of list) {
+    const low = isi.toLowerCase();
+    const date = (/\b(20\d\d-\d\d-\d\d)\b/.exec(isi) || [])[1] || '';
+    let slug = slugify(isi.replace(/\b20\d\d-\d\d-\d\d\b/g, '').replace(/[·•]/g, ' '));
+    for (let i = 2; used.has(slug); i++) slug = `${slugify(isi).slice(0, 44)}-${i}`;
+    used.add(slug);
+    const tag = cfg.services.filter((s) => new RegExp(`(^|[^\\w-])${escRe(s.toLowerCase())}($|[^\\w-])`).test(low));
+    const sameDay = date ? topics.filter((t) => t.date === date) : [];
+    const asal = sameDay.length === 1 ? sameDay[0].id : date || 'MEMORY.md';
+    rows.push({ slug, tag, asal, isi });
+  }
+  return { ok: true, file, text, rows };
+}
+
+export function splitApply(root, cfg, p) {
+  const bak = path.join(root, '.claude', 'state', 'MEMORY.md.bak');
+  fs.mkdirSync(path.dirname(bak), { recursive: true });
+  fs.writeFileSync(bak, p.text);
+  const d = today();
+  for (const r of p.rows) writeAtomic(path.join(factDir(root), `${r.slug}.md`), nodeText({ ...r, kuat: 1, dipakai: d }));
+  return build(root, cfg);
+}
+
+const STOP = new Set(['yang', 'dan', 'di', 'ke', 'dari', 'untuk', 'pada', 'itu', 'ini', 'atau', 'dengan', 'the', 'of', 'a', 'to']);
+const words = (q) => String(q || '').toLowerCase().split(/[^\p{L}\p{N}_-]+/u).filter((w) => w.length > 1 && !STOP.has(w));
+
+// Panggil simpul: tag (3), nama (2), isi (1) per kata; lalu tetangga satu lompatan (tautan keluar dan masuk).
+export function recall(root, query, { limit = 5 } = {}) {
+  const ws = words(query);
+  const nodes = listNodes(root);
+  if (!ws.length) return { hits: [], neighbours: [], pointers: [] };
+  const hits = nodes.map((n) => {
+    const low = n.isi.toLowerCase();
+    const score = ws.reduce((s, w) => s + (n.tag.includes(w) ? 3 : 0) + (n.slug.includes(w) ? 2 : 0) + (low.includes(w) ? 1 : 0), 0);
+    return { ...n, score };
+  }).filter((n) => n.score > 0).sort((a, b) => (b.score - a.score) || rank(a, b)).slice(0, limit);
+  const seen = new Set(hits.map((h) => h.slug));
+  const bySlug = new Map(nodes.map((n) => [n.slug, n]));
+  const neighbours = []; const pointers = new Set();
+  for (const h of hits) {
+    for (const l of h.links) {
+      if (/^(knowledge|topik):/.test(l)) { pointers.add(l); continue; }
+      if (bySlug.has(l) && !seen.has(l)) { seen.add(l); neighbours.push({ ...bySlug.get(l), via: h.slug }); }
+    }
+    for (const n of nodes) if (n.links.includes(h.slug) && !seen.has(n.slug)) { seen.add(n.slug); neighbours.push({ ...n, via: h.slug }); }
+    if (/^\d{4}-\d{2}-\d{2}\/./.test(h.asal)) pointers.add(`topik:${h.asal}`);
+  }
+  return { hits, neighbours, pointers: [...pointers] };
+}
+
+export const pointerPath = (p) => (p.startsWith('knowledge:') ? `docs/knowledge/${p.slice(10)}/` : `docs/topics/${p.slice(6)}/`);
+
+function nodeFile(root, slug) {
+  const f = path.join(factDir(root), `${String(slug).replace(/\.md$/, '')}.md`);
+  return fs.existsSync(f) ? f : null;
+}
+
+// Simpul terbukti menjawab: kuat +1, dipakai hari ini, working set disusun ulang.
+export function use(root, cfg, slug) {
+  const f = nodeFile(root, slug);
+  if (!f) return { ok: false, reason: `simpul ${slug} tidak ada di ${FACT_DIR}/` };
+  const n = parseNode(fs.readFileSync(f, 'utf8'), path.basename(f, '.md'));
+  writeAtomic(f, nodeText({ ...n, kuat: n.kuat + 1, dipakai: today() }));
+  return { ok: true, kuat: n.kuat + 1, ws: build(root, cfg) };
+}
+
+// Lupa hanya dilaporkan: simpul di luar working set yang lama tak dipakai. Arsip lewat perintah, setelah user setuju.
+export function staleNodes(root, cfg, now = Date.now()) {
+  const days = Number(cfg.learn?.fact_unused_days) || 120;
+  const nodes = listNodes(root);
+  const inSet = new Set(workingSet(root, cfg, nodes).slugs);
+  return nodes.filter((n) => !inSet.has(n.slug) && /^\d{4}-\d{2}-\d{2}$/.test(n.dipakai) && (now - Date.parse(n.dipakai)) / 864e5 > days);
+}
+
+export function archive(root, cfg, slug) {
+  const f = nodeFile(root, slug);
+  if (!f) return { ok: false, reason: `simpul ${slug} tidak ada di ${FACT_DIR}/` };
+  const to = path.join(root, ARCHIVE_DIR, path.basename(f));
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.renameSync(f, to);
+  return { ok: true, to: `${ARCHIVE_DIR}/${path.basename(f)}`, ws: build(root, cfg) };
+}
+
+export function remove(root, cfg, slug) {
+  const f = nodeFile(root, slug);
+  if (!f) return { ok: false, reason: `simpul ${slug} tidak ada di ${FACT_DIR}/` };
+  fs.rmSync(f);
+  return { ok: true, ws: build(root, cfg) };
+}

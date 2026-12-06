@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { userMdPath, charCount, trimCandidates, describeCandidates } from './memory.mjs';
+import { isSplit, NODE_MAX } from './simpul.mjs';
 import { readStdinJson, projectRoot, loadConfig, globToRegex, posix, deny, SECRET_FILE, isMain } from './lib.mjs';
 
 // Path dari perintah shell ke path OS: Git Bash `/c/x` → `C:/x`, `~` → home.
@@ -68,7 +69,7 @@ function currentBranch(cwd) {
 const isProtected = (cfg, b) => !!b && [cfg.root_branch, ...cfg.protected_branches].some((g) => globToRegex(g).test(b));
 const shortFlag = (a, ch) => /^-[a-zA-Z]+$/.test(a) && a.includes(ch);
 const DANGER_RM = new Set(['/', '/*', '~', '~/', '~/*', '$HOME', '$HOME/', '$HOME/*', '${HOME}', '..', '../', '../*', '.', './', './*', '*']);
-const MEMORY_PATH = /(^|[\\/])(docs[\\/]+memory[\\/]+MEMORY\.md|\.harness[\\/]+USER\.md)$/i;
+const MEMORY_PATH = /(^|[\\/])(docs[\\/]+memory[\\/]+(MEMORY\.md|f[\\/]+[^\\/]+\.md)|\.harness[\\/]+USER\.md)$/i;
 
 function checkGit(g, cfg, root, flagsAll) {
   const { dir, sub, args } = g;
@@ -223,15 +224,18 @@ export function evaluateEdit(root, payload, cfg = loadConfig(root), env = proces
   const userMd = userMdPath(env);
   const isMemory = same(abs, path.join(root, 'docs', 'memory', 'MEMORY.md')) || same(abs, userMd);
   const isSkill = /^\.claude\/skills\/[^/]+\//.test(rel);
+  const isNode = /^docs\/memory\/f\/[^/]+\.md$/.test(rel);
+  if (isMemory && !same(abs, userMd) && isSplit(root)) return { ok: false, reason: 'MEMORY.md disusun dari simpul (memori berjaringan, B-08): tulis atau ubah docs/memory/f/<slug>.md, lalu node .claude/hooks/harness.mjs memori --bangun.' };
   if (isSkill) {
     let owned = [];
     try { owned = JSON.parse(fs.readFileSync(path.join(root, '.claude', 'harness.manifest.json'), 'utf8')).files || []; } catch { /* belum terpasang */ }
     const dir = rel.split('/').slice(0, 3).join('/') + '/';
     if (owned.some((o) => o.startsWith(dir))) return { ok: false, reason: `${dir} adalah skill bawaan harness (ditimpa saat update). Buat skill baru dengan nama lain di .claude/skills/.` };
   }
-  if (!isMemory && !isSkill) return { ok: true };
+  if (!isMemory && !isSkill && !isNode) return { ok: true };
   const text = newText(payload);
   for (const [re, why] of THREATS) if (re.test(text)) return { ok: false, reason: `isi ditolak (${why}): memori dan skill dimuat ke sesi berikutnya. Tulis ulang tanpa itu.` };
+  if (isNode && charCount(resultText(abs, payload)) > NODE_MAX) return { ok: false, reason: `simpul lebih dari ${NODE_MAX} karakter: satu fakta per simpul, pecah jadi beberapa simpul yang saling bertaut.` };
   if (isMemory) {
     const limit = same(abs, userMd) ? Number(cfg.learn?.user_chars) || 1500 : Number(cfg.learn?.memory_chars) || 3000;
     const next = resultText(abs, payload);

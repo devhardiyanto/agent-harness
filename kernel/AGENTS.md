@@ -20,13 +20,14 @@ Bahasa Indonesia lugas. Istilah teknis tetap baku.
 |---|---|
 | `docs/topics/YYYY-MM-DD/<slug>/` | `topic.md` (tujuan, lingkup, temuan, keputusan), `plan.md` (tugas, aksi, bukti), `summary.md` (saat ditutup), `lampiran/` |
 | `docs/sessions/YYYY-MM-DD/<slug>.md` | rangkuman sesi (`/summarize`) |
-| `docs/memory/MEMORY.md` | fakta awet project (≤ 3.000 karakter, `learn.memory_chars`). `INDEX.md` = daftar topik selesai |
+| `docs/memory/MEMORY.md` | fakta awet project (≤ 3.000 karakter, `learn.memory_chars`); setelah `memori --pecah` = working set dari simpul `docs/memory/f/`. `INDEX.md` = daftar topik selesai |
 | `docs/knowledge/<svc>/` | pengetahuan per service (skill `bootstrap`) |
 | `docs/_map.md` | peta service dan relasinya |
 | `docs/_legacy/` | pekerjaan lama (skill `remap`). Dibaca hanya bila dirujuk |
 
 ## Memori dan belajar
 - Memori project `docs/memory/MEMORY.md` dan profil user `~/.harness/USER.md` dimuat otomatis tiap sesi. Agent menulis sendiri lewat skill `belajar` (aturan `.claude/rules/belajar.md`): saat dikoreksi, saat topik ditutup, sebelum `/compact`.
+- Memori berjaringan (B-08): satu fakta per simpul di `docs/memory/f/`, saling bertaut; `MEMORY.md` memuat yang terkuat, sisanya `harness.mjs ingat <kata>`.
 - Cara kerja berulang jadi skill proyek `.claude/skills/<nama>/` (`asal: belajar`).
 - Knowledge service dicek sebelum eksekusi (`harness.mjs knowledge <svc>`), diperbarui saat topik ditutup.
 

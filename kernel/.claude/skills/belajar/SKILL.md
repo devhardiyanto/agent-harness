@@ -10,7 +10,7 @@ Tinjau percakapan sesi ini. Simpan hanya yang **ada buktinya** di percakapan (pe
 | jenis | tempat |
 |---|---|
 | siapa user dan cara kerjanya (bahasa, gaya jawab, preferensi format, kebiasaan review) | `~/.harness/USER.md` |
-| fakta project: konvensi, jebakan tool, keputusan lintas topik, alamat/branch penting | `docs/memory/MEMORY.md` |
+| fakta project: konvensi, jebakan tool, keputusan lintas topik, alamat/branch penting | `docs/memory/MEMORY.md`, atau simpul `docs/memory/f/<slug>.md` bila memori sudah dipecah (bagian 2b) |
 | cara kerja berulang: langkah, perintah, urutan, jebakan suatu jenis tugas | skill proyek (bagian 3) |
 | fakta kode satu service | `docs/knowledge/<svc>/` (skill `bootstrap`) |
 
@@ -25,6 +25,26 @@ Tinjau percakapan sesi ini. Simpan hanya yang **ada buktinya** di percakapan (pe
   3. Fakta yang mirip → gabungkan jadi satu baris. Yang sudah tidak berlaku → hapus.
   Cek: `node .claude/hooks/harness.mjs memori` (karakter dan kandidat).
 - Jangan simpan: hal sekali pakai, narasi tugas, isi berkas yang mudah dibaca ulang, secret.
+
+## 2b. Memori berjaringan (bila `docs/memory/f/` ada)
+`MEMORY.md` disusun dari simpul; jangan diedit langsung (guard menolak). Ganti langkah bagian 2 dengan:
+- Fakta baru → `docs/memory/f/<slug-pendek>.md`:
+  ```
+  ---
+  tag: [<service>, <kata kunci>]
+  asal: <YYYY-MM-DD/slug topik sesi ini>
+  kuat: 1
+  dipakai: <YYYY-MM-DD hari ini>
+  ---
+  <satu fakta, tanpa tanggal, tanpa cerita>
+
+  Terkait: [[<simpul lain>]], [[knowledge:<svc>]]
+  ```
+  Cek dulu `node .claude/hooks/harness.mjs ingat <kata>`: fakta yang sudah ada → ubah simpulnya, jangan buat kembar.
+- `Terkait:` hanya untuk hubungan yang jelas dari isi (fakta yang saling menjelaskan, service yang sama). Tidak ada → tanpa baris itu.
+- Simpul yang dipakai di sesi ini dan terbukti benar → `memori --pakai <simpul>`.
+- "lupakan <kata>" → `memori --hapus <simpul>` (lebih dari satu cocok → tanya).
+- Selesai menulis → `node .claude/hooks/harness.mjs memori --bangun`. Batas 3.000 berlaku ke working set, bukan jumlah simpul; simpul maks 1.000 karakter.
 
 ## 3. Skill dari pengalaman
 Sinyal: teknik/perbaikan/jalan keluar galat yang tidak sepele, alur multi-langkah yang akan terulang, user mengoreksi gaya/format/cara kerja ("jangan begitu lagi").

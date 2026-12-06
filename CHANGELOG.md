@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.4.0
+Memori berjaringan: fakta project tidak lagi terpaku di satu berkas.
+- **Simpul** `docs/memory/f/<slug>.md`: satu fakta per berkas dengan `tag`, `asal`, `kuat`, `dipakai`, dan tautan `[[simpul]]`/`[[knowledge:<svc>]]`/`[[topik:…]]`. `MEMORY.md` tetap dimuat tiap sesi tapi jadi working set: simpul terkuat yang muat di batas 3.000 karakter, disusun `harness.mjs memori --bangun`.
+- **`harness.mjs ingat <kata>`**: memanggil simpul yang cocok (tag, nama, isi) beserta tetangga satu lompatan dan topik/knowledge yang dirujuk. B-04 jadi memori → `ingat` → skill → knowledge → `topic find` → kode.
+- **`memori --pakai|--arsip|--hapus <simpul>`**: menguatkan, mengarsip ke `docs/memory/_arsip/`, atau menghapus simpul. Lupa hanya dilaporkan (`memori`, `growth`): simpul di luar working set yang tidak dipakai > `learn.fact_unused_days` (120); arsip setelah user setuju.
+- **Migrasi `memori --pecah [--apply]`**: rencana dulu, lalu tiap baris `MEMORY.md` jadi simpul (tag dari nama service, asal dari tanggal baris dan topik di hari itu, kuat 1), cadangan di `.claude/state/MEMORY.md.bak`. Tautan tidak ditebak: diisi skill `belajar` atau atas permintaan "tautkan memori". `doctor` memberi INFO selama memori masih satu berkas, dan PERINGATAN bila `MEMORY.md` tidak sesuai simpul.
+- **Aturan B-08** dan skill `belajar` (bagian 2b): cara menulis simpul. **Guard**: setelah dipecah, `MEMORY.md` tidak boleh diedit langsung; simpul dicek pola injeksi/secret dan maks 1.000 karakter; tulis simpul lewat shell ditolak.
+- Cakupan per root; `USER.md` tetap satu berkas.
+
 ## 2.3.0
 Opini kedua dari Antigravity CLI (opsional).
 - **`harness.mjs agy-review <topik> <svc> [--base <ref>] [--audit]`**: diff dan berkas yang berubah disalin ke folder sementara di luar root, `agy -p` (headless, JSON terstruktur) menilai salinan itu, hasilnya ke `docs/topics/<topik>/agy-<mode>-<svc>.json`, salinannya dibuang. Berkas rahasia tidak dikirim. Status `tidak tuntas` bila agy menolak aksi atau jawabannya bukan JSON temuan; perubahan di salinan dicatat.
