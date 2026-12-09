@@ -6,8 +6,6 @@ Sisa pekerjaan harness 2.x. Yang sudah rilis tercatat di `CHANGELOG.md`; rencana
 
 | # | hal | rilis |
 |---|---|---|
-| 1 | Lanjutkan pemecahan `install.mjs` (rencana, penerapan, laporan); deteksi, staging, migrasi config, dan settings sudah terpisah | 2.6.0 |
-| 2 | Temuan logika prioritas rendah: `services_dir` hardcoded di `topics.mjs`; `$&` di `setFm`; `slugify` untuk judul non-Latin | 2.6.0 |
 | 3 | Ukuran orkestrator di `growth`: porsi edit kode oleh spesialis yang benar (target ≥ 90%) dan ketikan user per topik (target ≤ 3), dari audit | belum dijadwalkan |
 
 ## Perlu uji di mesin nyata

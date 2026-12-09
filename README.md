@@ -151,7 +151,9 @@ Harness tidak memasang atau memperbarui plugin ini.
 ### 5.1 Buka sesi dengan tujuan
 
 Jalankan `claude` di root, tulis tujuan di pesan pertama. Contoh: *"analisa promo checkout di event-backend, kenapa diskon dobel"*.
-Agent membuat `docs/topics/<hari ini>/<slug>/` berisi `topic.md` dan `plan.md`. Nama topik tampil di status line.
+Agent membuat `docs/topics/<hari ini>/<slug>/` berisi `topic.md` dan `plan.md`. Nama topik tampil di status line. Jika judul tidak menghasilkan slug ASCII, topik memakai `topik-<hash pendek>` yang stabil untuk judul itu.
+
+Service yang tampil dari aktivitas sesi mengikuti `services_dir` di konfigurasi harness.
 
 ### Gaya respons
 
@@ -666,6 +668,8 @@ Teks aturan disalin (bukan plugin hulu) dengan sedikit penyesuaian; daftar perub
 ---
 
 ## 16. Pengembangan harness
+
+`install.mjs` adalah titik masuk installer. Modul di `scripts/installer/` menangani prasyarat, deteksi, persiapan staging, penggabungan settings, penerapan, dan laporan.
 
 | perintah | guna |
 |---|---|

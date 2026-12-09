@@ -1,10 +1,11 @@
 // Harness 2.x: pustaka bersama hook dan CLI. Tanpa dependency; Node >= 22.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const DEFAULT_CONFIG = {
-  harness_version: '2.5.1',
+  harness_version: '2.6.0',
   project: '',
   root_branch: 'main',
   layout: 'multi-repo', // 'multi-repo' (services_dir berisi repo git) | 'single'
@@ -93,10 +94,11 @@ export function deny(reason) {
 // Slug pendek dari judul: huruf kecil, tanda hubung, tanpa kata pengisi, maks 48 karakter.
 const FILLER = new Set(['tolong', 'oke', 'ok', 'aku', 'ingin', 'kamu', 'yang', 'dan', 'di', 'ke', 'untuk', 'dong', 'ya', 'nya', 'ini', 'itu', 'mau', 'bisa', 'please', 'the', 'a']);
 export function slugify(s) {
-  const words = String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim().split(/\s+/).filter((w) => w && !FILLER.has(w));
+  const title = String(s || '');
+  const words = title.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim().split(/\s+/).filter((w) => w && !FILLER.has(w));
   let out = '';
   for (const w of words) { const next = out ? `${out}-${w}` : w; if (next.length > 48) break; out = next; }
-  return out || 'topik';
+  return out || `topik-${createHash('sha1').update(title).digest('hex').slice(0, 6)}`;
 }
 
 export const today = (d = new Date()) => {
