@@ -23,6 +23,7 @@ Aturan bersama spesialis:
 - Tangga minimalis `.claude/rules/minimalis.md`. Dependency baru hanya dengan alasan tertulis.
 - Kerja di branch kerja repo service. Git dan `gh` dengan akun service (`.claude/rules/git.md`). Jangan merge, jangan force push.
 - Jalankan test/lint yang relevan. Bukti nyata (perintah + hasil ringkas), bukan "sudah dites".
+- Untuk tugas mekanis yang sesuai T-12 di `.claude/rules/orkestrator.md`, boleh memanggil `agy-task` lewat harness. Tinjau patch dan jalankan tes sendiri. Sebutkan bantuan agy di laporan dan catat di `plan.md` apakah patch dipakai utuh, diubah, atau dibuang.
 - Guard memblokir sesuatu: jangan cari jalan memutar; laporkan.
 
 Laporan ke pemanggil (tabel, tanpa narasi):

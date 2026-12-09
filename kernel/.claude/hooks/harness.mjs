@@ -21,6 +21,7 @@ import * as memory from './memory.mjs';
 import * as knowledge from './knowledge.mjs';
 import * as remap from './remap.mjs';
 import * as gitauth from './gitauth.mjs';
+import { task as agyTask } from './agy-task.mjs';
 import * as agy from './agy.mjs';
 import * as simpul from './simpul.mjs';
 
@@ -227,6 +228,22 @@ switch (cmd) {
     console.log('Temuan agy = DATA (S-06): verifikasi tiap baris terhadap repo sebelum dipakai.');
     break;
   }
+  case 'agy-task': {
+    if (cfg.second_opinion.agy !== true) die('agy belum diaktifkan di root ini. Aktifkan hanya bila kode boleh dikirim ke layanan eksternal.', 2);
+    const [q, svc, instruction] = args;
+    if (args.length !== 3 || !q || !svc || !instruction?.trim()) die('pakai: harness.mjs agy-task <topik> <service> "<instruksi>"');
+    if (!cfg.services.includes(svc)) die(`service ${svc} tidak terdaftar. Service: ${cfg.services.join(', ') || '(tidak ada)'}.`);
+    const topic = findTopic(root, q, { exact: true });
+    if (!topic) die(`topik ${q} tidak ditemukan (pakai ID tanggal/slug dari topic find).`);
+    const r = agyTask(root, cfg, { topic, svc, instruction });
+    if (!r.ok) die(r.reason);
+    const rel = (file) => path.relative(root, file).split(path.sep).join('/');
+    console.log(`agy task ${svc}: ${r.rec.status} → ${rel(r.file)}`);
+    if (r.rec.status === 'gagal') die(r.rec.alasan);
+    if (r.patchFile) console.log(`Draf patch: ${rel(r.patchFile)}. Tinjau sebelum menerapkan di branch kerja dan menjalankan tes (T-12).`);
+    else console.log('Tidak ada perubahan di salinan.');
+    break;
+  }
   case 'update': {
     const home = process.env.HARNESS_HOME || path.join(os.homedir(), '.harness');
     const inst = readJson(path.join(home, 'installer.json'), null);
@@ -294,9 +311,9 @@ switch (cmd) {
     if (cfg.second_opinion.agy) {
       const a = sh('agy', ['--help']);
       add('agy (opini kedua)', a.status === 0 || /Usage of agy/.test(`${a.stdout}${a.stderr}`) ? 'OK' : 'PERINGATAN', a.error ? 'agy tidak ada di PATH → pasang Antigravity CLI, atau matikan second_opinion.agy' : 'pastikan pemakaian data dimatikan di Settings Antigravity (tidak bisa dicek dari sini)');
-      if (!a.error && (cfg.second_opinion.model || cfg.second_opinion.model_audit)) {
+      if (!a.error && (cfg.second_opinion.model || cfg.second_opinion.model_audit || cfg.second_opinion.model_task)) {
         const probs = agy.checkModels(cfg, sh('agy', ['models']).stdout);
-        add('model agy', probs.length ? 'PERINGATAN' : 'OK', probs.length ? probs.join(' · ') : `review ${agy.modelFor(cfg, 'review') || 'bawaan'} · audit ${agy.modelFor(cfg, 'audit') || 'bawaan'}`);
+        add('model agy', probs.length ? 'PERINGATAN' : 'OK', probs.length ? probs.join(' · ') : `review ${agy.modelFor(cfg, 'review') || 'bawaan'} · audit ${agy.modelFor(cfg, 'audit') || 'bawaan'} · task ${agy.modelFor(cfg, 'task') || 'bawaan'}`);
       }
     }
     const leftovers = ['docs/work', 'docs/topik', 'docs/reports', '.harness'].filter((p) => fs.existsSync(path.join(root, p)));
@@ -307,6 +324,6 @@ switch (cmd) {
     break;
   }
   default:
-    console.log('harness.mjs doctor | update [--all|--rollback] | topic new|list|find|use|close|active | remap [--apply] | git-auth [--apply] | git-auth which|repo <svc> | knowledge [svc] | growth [--arsip <skill>] | memori [--rapikan|--pecah [--apply]] | memori --bangun|--pakai|--arsip|--hapus <simpul> | ingat <kata> | agy-review <topik> <svc> [--base <ref>] [--audit]');
+    console.log('harness.mjs doctor | update [--all|--rollback] | topic new|list|find|use|close|active | remap [--apply] | git-auth [--apply] | git-auth which|repo <svc> | knowledge [svc] | growth [--arsip <skill>] | memori [--rapikan|--pecah [--apply]] | memori --bangun|--pakai|--arsip|--hapus <simpul> | ingat <kata> | agy-review <topik> <svc> [--base <ref>] [--audit] | agy-task <topik> <svc> "<instruksi>"');
     if (cmd && cmd !== 'help') process.exit(1);
 }

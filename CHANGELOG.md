@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.0
+- Tambah `agy-task` untuk draf pekerjaan mekanis sesuai T-12. CLI bekerja di salinan berkas Git terlacak yang sudah disaring dan menghasilkan laporan serta patch bernomor. Spesialis meninjau, menerapkan bila sesuai, dan menjalankan tes.
+- `second_opinion.model_task` dapat mengatur model task; `doctor` memeriksanya bersama model review dan audit.
+
 ## 2.4.2
 - `agy-review` mencoba ref lokal dan remote. Tanpa base eksplisit, branch default remote menjadi fallback terakhir. Laporan dan ringkasan mencantumkan base terpilih.
 - Topik dapat dicari dengan kata biasa. Kueri yang skornya seri menampilkan kandidat tanpa menjalankan review.
