@@ -6,7 +6,6 @@ Sisa pekerjaan harness 2.x. Yang sudah rilis tercatat di `CHANGELOG.md`; rencana
 
 | # | hal | rilis |
 |---|---|---|
-| 0 | `agy-task`: agy ikut mengerjakan atas permintaan spesialis (rincian di bawah). Syarat mulai terpenuhi: U3 lulus 2026-12-09 | 2.5.0 |
 | 1 | Lanjutkan pemecahan `install.mjs` (rencana, penerapan, laporan); deteksi, staging, migrasi config, dan settings sudah terpisah | 2.6.0 |
 | 2 | Temuan logika prioritas rendah: `services_dir` hardcoded di `topics.mjs`; `$&` di `setFm`; `slugify` untuk judul non-Latin | 2.6.0 |
 | 3 | Ukuran orkestrator di `growth`: porsi edit kode oleh spesialis yang benar (target ≥ 90%) dan ketikan user per topik (target ≤ 3), dari audit | belum dijadwalkan |
@@ -53,7 +52,7 @@ Disepakati 2026-12-06. Rancangan visual: artifact "Memori Berjaringan".
 | lupa | hanya dilaporkan; arsip lewat perintah setelah user setuju |
 | migrasi | `memori --pecah` (rencana) → `--apply`; tautan diisi bertahap oleh `belajar` atau sekali minta |
 
-## Rancangan 2.5.0: `agy-task`
+## Keputusan 2.5.0: `agy-task`
 
 Disepakati 2026-12-04. agy membantu mengerjakan tanpa pernah menyentuh repo: ia menulis di salinan, harness mengembalikan patch, spesialis Claude yang menerapkan.
 

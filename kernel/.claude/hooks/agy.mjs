@@ -30,14 +30,14 @@ export const SCHEMA = {
 };
 
 const git = (dir, args) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-const skip = (rel) => SECRET_FILE.test(rel) || /(^|\/)(\.secrets|\.git)(\/|$)/i.test(rel);
+const skip = (rel) => SECRET_FILE.test(rel.toLowerCase()) || /(^|\/)(\.secrets|\.git)(\/|$)/i.test(rel);
 const secretContent = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:gh[pousr]_|github_pat_|sk-(?:proj-)?)[\w-]{20,}|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\bAIza[\w-]{35}\b|\b(?:password|passwd|[\w-]*(?:api[_-]?key|token|secret))[ \t]*[:=][ \t]*["'][^"'\r\n]{8,}["']/i;
-const inside = (dir, file) => {
+export const inside = (dir, file) => {
   const rel = path.relative(dir, file);
   return rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
 };
 
-function regularFile(dir, rel) {
+export function regularFile(dir, rel) {
   const file = path.resolve(dir, rel);
   if (!inside(dir, file)) throw new Error('path di luar repo');
   let cursor = dir;
@@ -51,8 +51,7 @@ function regularFile(dir, rel) {
   return file;
 }
 
-// NUL dan pathspec literal menjaga nama file Git tetap utuh, termasuk spasi.
-export function collect(root, cfg, svc, base, { maxKb = 400 } = {}) {
+export function serviceScope(root, cfg, svc) {
   const single = cfg.layout === 'single';
   if ((!svc && !single) || (svc && !/^[\w.-]+$/.test(svc)) || svc === '.' || svc === '..') {
     return { ok: false, reason: 'nama service tidak valid' };
@@ -71,6 +70,19 @@ export function collect(root, cfg, svc, base, { maxKb = 400 } = {}) {
   } catch {
     return { ok: false, reason: 'repo service tidak ditemukan di dalam root' };
   }
+  return {
+    ok: true, dir,
+    permits: (rel) => !skip(rel) && (!allowed || allowed.some((rule) => rule.test(rel))),
+  };
+}
+
+export const sensitiveText = (text) => text.includes('\0') || secretContent.test(text);
+
+// NUL dan pathspec literal menjaga nama file Git tetap utuh, termasuk spasi.
+export function collect(root, cfg, svc, base, { maxKb = 400 } = {}) {
+  const scope = serviceScope(root, cfg, svc);
+  if (!scope.ok) return scope;
+  const { dir, permits } = scope;
   const requested = base ?? 'main';
   const refs = [requested];
   if (!requested.startsWith('origin/')) refs.push(`origin/${requested}`);
@@ -102,7 +114,7 @@ export function collect(root, cfg, svc, base, { maxKb = 400 } = {}) {
   const files = []; const skipped = []; const patches = [];
   let size = 0;
   for (const rel of names) {
-    if (skip(rel) || (allowed && !allowed.some((rule) => rule.test(rel)))) { skipped.push(`${rel} (rahasia atau kebijakan)`); continue; }
+    if (!permits(rel)) { skipped.push(`${rel} (rahasia atau kebijakan)`); continue; }
     let file; let text = '';
     try {
       file = regularFile(dir, rel);
@@ -115,8 +127,8 @@ export function collect(root, cfg, svc, base, { maxKb = 400 } = {}) {
     const parts = ranges.map((range) => git(dir, [...diffArgs, range, '--', rel]));
     if (parts.some((part) => part.status !== 0)) return { ok: false, reason: 'gagal membaca diff Git' };
     const diff = parts.map((part) => part.stdout).filter(Boolean).join('\n');
-    if (text.includes('\0') || /^(?:Binary files |GIT binary patch|(?:old mode|new mode|new file mode|deleted file mode) (?:120000|160000)$|index .* (?:120000|160000)$)/m.test(diff)
-        || secretContent.test(text) || secretContent.test(diff)) {
+    if (sensitiveText(text) || /^(?:Binary files |GIT binary patch|(?:old mode|new mode|new file mode|deleted file mode) (?:120000|160000)$|index .* (?:120000|160000)$)/m.test(diff)
+        || sensitiveText(diff)) {
       skipped.push(`${rel} (nonteks atau data sensitif)`);
       continue;
     }
@@ -158,14 +170,18 @@ export function prompt(svc, files, mode) {
   ].join('\n');
 }
 
-// Model per mode: audit memakai model_audit bila diisi, selain itu model. Kosong = bawaan agy.
-export const modelFor = (cfg, mode = 'review') => { const so = cfg.second_opinion || {}; return String((mode === 'audit' && so.model_audit) || so.model || ''); };
+// Model mode khusus jatuh ke model umum, lalu bawaan CLI.
+export function modelFor(cfg, mode = 'review') {
+  const so = cfg.second_opinion || {};
+  const model = mode === 'task' ? so.model_task : mode === 'audit' ? so.model_audit : so.model;
+  return String(model || so.model || '');
+}
 
 // Cocokkan model di config dengan keluaran `agy models`. Claude lewat agy = opini kedua tidak beragam.
 export function checkModels(cfg, listText) {
   const known = new Set(String(listText || '').split('\n').map((l) => l.trim().split(/\s+/)[0]).filter(Boolean));
   const so = cfg.second_opinion || {}; const out = [];
-  for (const k of ['model', 'model_audit']) {
+  for (const k of ['model', 'model_audit', 'model_task']) {
     const m = String(so[k] || ''); if (!m) continue;
     if (known.size && !known.has(m)) out.push(`${k} "${m}" tidak ada di agy models`);
     if (/^claude-/i.test(m)) out.push(`${k} "${m}" adalah Claude: opini kedua jadi tidak beragam (lucia-rv/iris-au sudah Claude); pilih model Gemini`);
@@ -177,7 +193,8 @@ export function args(cfg, schemaFile, text, mode = 'review') {
   const so = cfg.second_opinion || {};
   const model = modelFor(cfg, mode);
   return [
-    '--print-timeout', `${Number(so.timeout_s) || 600}s`, '--output-format', 'json', '--json-schema', schemaFile, '--disable-slash-commands',
+    '--print-timeout', `${Number(so.timeout_s) || 600}s`, '--output-format', 'json',
+    ...(schemaFile ? ['--json-schema', schemaFile] : []), '--disable-slash-commands',
     ...(model ? ['--model', model] : []), '-p', text,
   ];
 }
@@ -189,7 +206,21 @@ export function parseFindings(response) {
   return null;
 }
 
-// bin .js/.mjs dijalankan lewat node (agy tiruan di test; di Windows skrip ber-shebang tidak bisa dieksekusi langsung).
+export function readOutput(stdout) {
+  const text = String(stdout || '').trim();
+  try { return JSON.parse(text); } catch { /* CLI dapat mencetak baris tambahan */ }
+  try { return JSON.parse(text.split('\n').filter((line) => line.startsWith('{')).pop()); } catch { return null; }
+}
+
+// bin .js/.mjs dipakai untuk CLI tiruan lintas platform.
+export function runAgy(cfg, ws, argv, { bin = process.env.HARNESS_AGY_BIN || 'agy', spawn = spawnSync } = {}) {
+  const [exe, argv2] = /\.[cm]?js$/.test(bin) ? [process.execPath, [bin, ...argv]] : [bin, argv];
+  return spawn(exe, argv2, {
+    cwd: ws, windowsHide: true, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
+    timeout: ((Number(cfg.second_opinion?.timeout_s) || 600) + 60) * 1000,
+  });
+}
+
 export function review(root, cfg, { topic, svc, base, mode = 'review', bin = process.env.HARNESS_AGY_BIN || 'agy', spawn = spawnSync } = {}) {
   const c = collect(root, cfg, svc, base, { maxKb: Number(cfg.second_opinion?.max_kb) || 400 });
   if (!c.ok) return c;
@@ -201,7 +232,7 @@ export function review(root, cfg, { topic, svc, base, mode = 'review', bin = pro
   } catch {
     return { ok: false, reason: 'topic.md tidak dapat disalin dengan aman' };
   }
-  if (secretContent.test(topicMd) || topicMd.includes('\0')) return { ok: false, reason: 'topic.md mengandung data sensitif atau nonteks' };
+  if (sensitiveText(topicMd)) return { ok: false, reason: 'topic.md mengandung data sensitif atau nonteks' };
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'harness-agy-'));
   const ws = path.join(tmp, 'ws');
   try {
@@ -213,10 +244,9 @@ export function review(root, cfg, { topic, svc, base, mode = 'review', bin = pro
     fs.writeFileSync(schemaFile, JSON.stringify(SCHEMA));
     const before = snapshot(ws);
     const argv = args(cfg, schemaFile, prompt(svc, c.files, mode), mode);
-    const [exe, argv2] = /\.[cm]?js$/.test(bin) ? [process.execPath, [bin, ...argv]] : [bin, argv];
-    const r = spawn(exe, argv2, { cwd: ws, windowsHide: true, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: ((Number(cfg.second_opinion?.timeout_s) || 600) + 60) * 1000 });
+    const r = runAgy(cfg, ws, argv, { bin, spawn });
     if (r.error) return { ok: false, reason: r.error.code === 'ENOENT' ? `${bin} tidak ditemukan di PATH` : `${bin} gagal: ${r.error.message}` };
-    let out = null; try { out = JSON.parse(String(r.stdout || '').trim().split('\n').filter((l) => l.startsWith('{')).pop()); } catch { /* bukan JSON */ }
+    const out = readOutput(r.stdout);
     const after = snapshot(ws);
     const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((k) => before[k] !== after[k]);
     const denied = Array.isArray(out?.denied_actions) ? out.denied_actions : [];

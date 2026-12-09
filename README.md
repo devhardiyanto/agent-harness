@@ -245,6 +245,18 @@ Contoh: *"suruh be perbaiki validasi kupon"* → `nikola-be`. *"Iris, kenapa che
 
 ## 7. Memori dan belajar
 
+### Draf perubahan mekanis dengan Antigravity
+
+Spesialis backend, frontend, dan ops dapat meminta draf lewat `agy-task` jika `second_opinion.agy` aktif. Pakai ID atau slug topik dan sebutkan berkas target serta contoh pola dengan `path:baris`.
+
+```bash
+node .claude/hooks/harness.mjs agy-task 2026-11-10/uji-tugas api "Tambah tes untuk src/math.js:3. Ikuti pola test/math.test.js:10."
+```
+
+CLI menerima instruksi dan salinan berkas Git terlacak pada keadaan pohon kerja saat ini. `second_opinion.allow_paths` juga berlaku untuk task. Berkas rahasia, biner, symlink, metadata Git, serta `node_modules` dilewati. Aktifkan hanya untuk kode yang boleh dikirim ke layanan eksternal. `second_opinion.model_task` memakai `model` bila kosong dan diperiksa oleh `doctor`.
+
+Harness menyimpan `agy-task-<svc>-<n>.json` dan, jika ada perubahan, `agy-task-<svc>-<n>.patch` pada folder topik. Kegagalan CLI menghasilkan laporan `gagal` tanpa patch. Spesialis meninjau patch, menjalankan `git apply --check`, menerapkan perubahan yang dipilih di branch kerja, lalu menjalankan tes. Catat pemakaian patch di `plan.md` dan laporan sesuai T-12. Tugas migrasi/skema, kode keamanan, kontrak lintas service, serta konfigurasi deploy/CI tetap ditangani langsung oleh spesialis.
+
 ### 7.1 Dua memori
 
 | berkas | lingkup | batas | dimuat |
@@ -594,7 +606,7 @@ Topik lama dari 2.0 tetap bisa dilanjutkan dengan kalimat biasa (bagian 5.7). To
 | berkas | ID | isi |
 |---|---|---|
 | `output.md` | O-01..O-07 | jawaban langsung, ringkas, objektif, sebatas yang ditanya |
-| `orkestrator.md` | T-01..T-11 | delegasi ke agent, bukti, review |
+| `orkestrator.md` | T-01..T-12 | delegasi ke agent, bukti, review |
 | `git.md` | G-01..G-07 | akun per service, branch kerja, tanpa penanda AI |
 | `security.md` | S-01..S-07 | data, secret, token curl, dependency, tindakan berisiko |
 | `minimalis.md` | M-01..M-07 | ambil solusi terkecil |
