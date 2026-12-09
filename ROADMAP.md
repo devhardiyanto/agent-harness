@@ -8,6 +8,7 @@ Sisa pekerjaan harness 2.x. Yang sudah rilis tercatat di `CHANGELOG.md`; rencana
 |---|---|---|
 | 1 | Lanjutkan pemecahan `install.mjs` (rencana, penerapan, laporan); deteksi, staging, migrasi config, dan settings sudah terpisah | 2.6.0 |
 | 2 | Temuan logika prioritas rendah: `services_dir` hardcoded di `topics.mjs`; `$&` di `setFm`; `slugify` untuk judul non-Latin | 2.6.0 |
+| 2b | `agy-task`: ringkasan agy memuat path absolut folder sementara (`file:///…/harness-agy-task-…/salinan/…`, berisi nama user lokal); ubah jadi path relatif service sebelum disimpan | 2.5.1 |
 | 3 | Ukuran orkestrator di `growth`: porsi edit kode oleh spesialis yang benar (target ≥ 90%) dan ketikan user per topik (target ≤ 3), dari audit | belum dijadwalkan |
 
 ## Perlu uji di mesin nyata
@@ -23,6 +24,7 @@ Sudah lulus:
 | # | hal | hasil |
 |---|---|---|
 | U3 | `agy-review` end-to-end di root nyata | lulus 2026-12-09 (Windows, Node 24, harness 2.4.2, model `gemini-4-neon-high`): status `tuntas`, temuan terstruktur dengan `path:baris`, tanpa aksi ditolak dan tanpa tulis di salinan; base jatuh ke `origin/HEAD` saat `main` tidak ada. Uji kecil sebelumnya: `structured_output` terisi, satu giliran, 25 detik |
+| U5 | `agy-task` end-to-end di root nyata | lulus 2026-12-10 (Windows, harness 2.5.0, model `gemini-4-neon-high`): status `tuntas`, patch hanya menyentuh 2 berkas yang diminta, `git apply --check` bersih, tanpa aksi ditolak; ringkasan menyebut test yang perlu dijalankan. 16 berkas dilewati karena pola rahasia (sebagian besar test dengan token/password tiruan) |
 
 ## Evaluasi harness
 
