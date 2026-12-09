@@ -788,3 +788,16 @@ test('2.4.0: memori berjaringan — pecah, working set, ingat, pakai, arsip, gua
   const { evaluateBash } = await import('../kernel/.claude/hooks/guard.mjs');
   assert.equal(evaluateBash(root, (await import('../kernel/.claude/hooks/lib.mjs')).loadConfig(root), { tool_name: 'Bash', tool_input: { command: 'echo "x" >> docs/memory/f/a.md' } }).ok, false);
 });
+
+test('memori pecah memakai tanggal pertama yang tidak melewati hari ini', async () => {
+  const { splitPlan } = await import('../kernel/.claude/hooks/simpul.mjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'asal-simpul-'));
+  try {
+    wr(root, 'docs/memory/MEMORY.md', '# Memori project\n\n- Rencana mulai 2999-01-01.\n- Target 2999-02-01 mengacu baseline 2020-01-02 yang ditinjau 2021-03-04.\n');
+    const result = splitPlan(root, { services: [] });
+    assert.equal(result.ok, true, result.reason);
+    assert.deepEqual(result.rows.map(({ asal }) => asal), ['MEMORY.md', '2020-01-02']);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

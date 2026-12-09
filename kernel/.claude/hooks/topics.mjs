@@ -70,11 +70,14 @@ export function activeTopic(root) {
 }
 
 // Cari topik dari slug, potongan slug, atau "YYYY-MM-DD/slug".
-export function findTopic(root, q) {
+export function findTopic(root, q, { exact = false } = {}) {
   const all = listTopics(root);
   const s = String(q || '').replace(/^docs\/topics\//, '').replace(/\/$/, '');
   if (!s) return null;
-  return all.find((t) => t.id === s) || all.find((t) => t.slug === s) || (() => { const m = all.filter((t) => t.slug.includes(s)); return m.length === 1 ? m[0] : null; })();
+  const direct = all.find((t) => t.id === s) || all.find((t) => t.slug === s);
+  if (direct || exact) return direct || null;
+  const partial = all.filter((t) => t.slug.includes(s));
+  return partial.length === 1 ? partial[0] : null;
 }
 
 const TOPIC_MD = (title, ref, date) => `---

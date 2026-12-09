@@ -1,6 +1,6 @@
 {
   "name": "agent-harness",
-  "version": "2.4.1",
+  "version": "2.4.2",
   "private": true,
   "description": "Installer harness untuk Claude Code",
   "license": "MIT",
