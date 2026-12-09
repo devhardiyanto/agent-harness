@@ -231,7 +231,8 @@ Contoh: *"suruh be perbaiki validasi kupon"* → `nikola-be`. *"Iris, kenapa che
 |---|---|
 | model | nama dari `agy models`; level effort ikut nama (`-low`/`-medium`/`-high`/`-xhigh`). `model` untuk review, `model_audit` untuk `--audit` (kosong = pakai `model`; keduanya kosong = bawaan agy). Pakai keluarga Gemini: `lucia-rv`/`iris-au` sudah Claude, jadi model `claude-*` lewat agy tidak menambah sudut pandang (`doctor` memperingatkan, juga untuk nama yang tidak ada). Kuota Gemini dipakai bersama semua model Gemini (`agy usage`); `xhigh` paling boros |
 | kapan (T-11) | diff lintas service, perubahan keamanan atau migrasi, atau `iris-au` melapor `AKAR: belum pasti` |
-| cara | `node .claude/hooks/harness.mjs agy-review <topik> <svc> [--base <ref>] [--audit]` |
+| cara | `node .claude/hooks/harness.mjs agy-review <topik atau kata> <svc> [--base <ref>] [--audit]`. Contoh `agy-review konfigurasi pesan api`. Kueri yang skornya seri menampilkan kandidat. Pakai ID `tanggal/slug` untuk memilih secara eksplisit. |
+| base | `--base` opsional. Harness mencoba ref yang diberikan, lalu padanannya di `origin/`. Tanpa `--base`, urutannya `main`, `origin/main`, lalu branch default dari `origin/HEAD` lokal. Base yang terpilih dicetak dan disimpan di laporan. |
 | isolasi | diff dan berkas yang berubah disalin ke folder sementara di luar root; agy bekerja di salinan itu lalu salinannya dibuang. Di headless agy menyetujui sendiri edit di folder kerjanya, tapi menolak perintah shell dan tulis di luar folder kerja (diuji di Windows, agy 1.5.13) |
 | tidak dikirim | berkas rahasia, symlink, file biner, dan perubahan yang memuat pola rahasia. Jika `topic.md` terdeteksi memuat rahasia, review dibatalkan |
 | pembatasan service | isi `second_opinion.allow_paths` dengan peta nama service ke glob relatif, mis. `{"api":["src/**","test/**"]}`. Service tanpa entri ditolak saat peta dipasang. Peta membatasi diff dan file, sedangkan `topic.md` tetap bagian dari review |
@@ -285,7 +286,7 @@ Pemicu langsung: *"ingat: …"* (memori project), *"ingat user: …"* (profil), 
 | # | langkah | perintah |
 |---|---|---|
 | 1 | `doctor` menyebut INFO "memori masih satu berkas"; agent menawarkannya sekali (B-08) | `node .claude/hooks/harness.mjs doctor` |
-| 2 | rencana: tiap baris `- ` → nama simpul, tag (service yang disebut), asal (tanggal di baris; bila cocok satu topik, langsung ke topik itu). Belum menulis apa pun | `node .claude/hooks/harness.mjs memori --pecah` |
+| 2 | rencana: tiap baris `- ` → nama simpul, tag (service yang disebut), asal (tanggal pertama yang tidak melewati hari ini; bila cocok satu topik, langsung ke topik itu. Jika tidak ada tanggal yang memenuhi, asalnya `MEMORY.md`). Belum menulis apa pun | `node .claude/hooks/harness.mjs memori --pecah` |
 | 3 | terapkan: simpul ditulis (kuat 1), `MEMORY.md` disusun ulang (isi sama; urutan bisa berbeda), cadangan di `.claude/state/MEMORY.md.bak` | `node .claude/hooks/harness.mjs memori --pecah --apply` |
 | 4 | tautan: tidak ditebak script. Bertambah lewat skill `belajar` saat topik ditutup, atau sekaligus: *"tautkan memori"* | — |
 | 5 | tinjau lalu commit `docs/` di `main`. Batal: hapus `docs/memory/f/`, lalu `git checkout -- docs/memory/MEMORY.md` | `git status` · `git diff` |

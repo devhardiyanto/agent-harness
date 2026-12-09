@@ -84,9 +84,10 @@ export function splitPlan(root, cfg) {
   if (!list.length) return { ok: false, reason: 'MEMORY.md belum berisi fakta' };
   const topics = listTopics(root);
   const used = new Set(); const rows = [];
+  const now = today();
   for (const isi of list) {
     const low = isi.toLowerCase();
-    const date = (/\b(20\d\d-\d\d-\d\d)\b/.exec(isi) || [])[1] || '';
+    const date = isi.match(/\b\d{4}-\d{2}-\d{2}\b/g)?.find((d) => d <= now) || '';
     let slug = slugify(isi.replace(/\b20\d\d-\d\d-\d\d\b/g, '').replace(/[·•]/g, ' '));
     for (let i = 2; used.has(slug); i++) slug = `${slugify(isi).slice(0, 44)}-${i}`;
     used.add(slug);

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.2
+- `agy-review` mencoba ref lokal dan remote. Tanpa base eksplisit, branch default remote menjadi fallback terakhir. Laporan dan ringkasan mencantumkan base terpilih.
+- Topik dapat dicari dengan kata biasa. Kueri yang skornya seri menampilkan kandidat tanpa menjalankan review.
+- Review membaca output terstruktur, membuang awalan `kode/` dari lokasi, dan menyembunyikan jendela konsol Antigravity di Windows, termasuk pada `doctor`.
+- Migrasi simpul memakai tanggal pertama yang tidak melewati hari ini sebagai asal.
+
 ## 2.4.1
 - Guard memblokir payload hook tidak valid dan memeriksa tujuan aktual penulisan. Guard berbasis aturan tetap perlu izin dan sandbox Claude Code.
 - Review Antigravity menyaring diff, file berubah, dan topik sebelum dikirim, mendukung daftar path per service, dan memeriksa kegagalan CLI.

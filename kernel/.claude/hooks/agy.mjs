@@ -52,7 +52,7 @@ function regularFile(dir, rel) {
 }
 
 // NUL dan pathspec literal menjaga nama file Git tetap utuh, termasuk spasi.
-export function collect(root, cfg, svc, base = 'main', { maxKb = 400 } = {}) {
+export function collect(root, cfg, svc, base, { maxKb = 400 } = {}) {
   const single = cfg.layout === 'single';
   if ((!svc && !single) || (svc && !/^[\w.-]+$/.test(svc)) || svc === '.' || svc === '..') {
     return { ok: false, reason: 'nama service tidak valid' };
@@ -71,9 +71,26 @@ export function collect(root, cfg, svc, base = 'main', { maxKb = 400 } = {}) {
   } catch {
     return { ok: false, reason: 'repo service tidak ditemukan di dalam root' };
   }
-  const ref = git(dir, ['rev-parse', '--verify', '--end-of-options', `${base}^{commit}`]);
-  if (ref.status !== 0) return { ok: false, reason: 'base bukan referensi commit yang valid' };
-  const ranges = [`${ref.stdout.trim()}...HEAD`, 'HEAD'];
+  const requested = base ?? 'main';
+  const refs = [requested];
+  if (!requested.startsWith('origin/')) refs.push(`origin/${requested}`);
+  if (base == null) {
+    const remote = git(dir, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD']);
+    if (remote.status === 0) refs.push(remote.stdout.trim());
+  }
+  let resolved;
+  let commit;
+  const attempted = [];
+  for (const candidate of new Set(refs)) {
+    attempted.push(candidate);
+    const ref = git(dir, ['rev-parse', '--verify', '--end-of-options', `${candidate}^{commit}`]);
+    if (ref.status !== 0) continue;
+    resolved = candidate;
+    commit = ref.stdout.trim();
+    break;
+  }
+  if (!commit) return { ok: false, reason: `base bukan referensi commit yang valid; dicoba: ${attempted.join(', ')}` };
+  const ranges = [`${commit}...HEAD`, 'HEAD'];
   const diffArgs = ['--literal-pathspecs', 'diff', '--no-ext-diff', '--no-textconv', '--no-renames'];
   const names = new Set();
   for (const range of ranges) {
@@ -110,7 +127,7 @@ export function collect(root, cfg, svc, base = 'main', { maxKb = 400 } = {}) {
     if (diff) patches.push(diff);
   }
   if (!patches.length) return { ok: false, reason: 'tidak ada perubahan yang bisa dikirim sesuai kebijakan review' };
-  return { ok: true, dir, diff: patches.join('\n'), files, skipped, remaining: limit - size };
+  return { ok: true, dir, base: resolved, diff: patches.join('\n'), files, skipped, remaining: limit - size };
 }
 
 export function snapshot(dir) {
@@ -173,7 +190,7 @@ export function parseFindings(response) {
 }
 
 // bin .js/.mjs dijalankan lewat node (agy tiruan di test; di Windows skrip ber-shebang tidak bisa dieksekusi langsung).
-export function review(root, cfg, { topic, svc, base = 'main', mode = 'review', bin = process.env.HARNESS_AGY_BIN || 'agy', spawn = spawnSync } = {}) {
+export function review(root, cfg, { topic, svc, base, mode = 'review', bin = process.env.HARNESS_AGY_BIN || 'agy', spawn = spawnSync } = {}) {
   const c = collect(root, cfg, svc, base, { maxKb: Number(cfg.second_opinion?.max_kb) || 400 });
   if (!c.ok) return c;
   let topicMd = '';
@@ -197,16 +214,22 @@ export function review(root, cfg, { topic, svc, base = 'main', mode = 'review', 
     const before = snapshot(ws);
     const argv = args(cfg, schemaFile, prompt(svc, c.files, mode), mode);
     const [exe, argv2] = /\.[cm]?js$/.test(bin) ? [process.execPath, [bin, ...argv]] : [bin, argv];
-    const r = spawn(exe, argv2, { cwd: ws, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: ((Number(cfg.second_opinion?.timeout_s) || 600) + 60) * 1000 });
+    const r = spawn(exe, argv2, { cwd: ws, windowsHide: true, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: ((Number(cfg.second_opinion?.timeout_s) || 600) + 60) * 1000 });
     if (r.error) return { ok: false, reason: r.error.code === 'ENOENT' ? `${bin} tidak ditemukan di PATH` : `${bin} gagal: ${r.error.message}` };
     let out = null; try { out = JSON.parse(String(r.stdout || '').trim().split('\n').filter((l) => l.startsWith('{')).pop()); } catch { /* bukan JSON */ }
     const after = snapshot(ws);
     const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((k) => before[k] !== after[k]);
     const denied = Array.isArray(out?.denied_actions) ? out.denied_actions : [];
-    const temuan = out && r.status === 0 ? parseFindings(out.response) : null;
+    const structured = out?.structured_output?.temuan;
+    const findings = out && r.status === 0
+      ? (Array.isArray(structured) ? structured : parseFindings(out.response))
+      : null;
+    const temuan = findings?.map((item) => typeof item?.lokasi === 'string'
+      ? { ...item, lokasi: item.lokasi.replace(/^kode[\\/]/, '') }
+      : item) ?? null;
     const status = !out || r.status !== 0 ? 'gagal' : temuan === null || denied.length || changed.length ? 'tidak tuntas' : 'tuntas';
     const rec = {
-      tanggal: today(), service: svc, base, mode, model: modelFor(cfg, mode) || 'bawaan agy', status, temuan: temuan || [],
+      tanggal: today(), service: svc, base: c.base, mode, model: modelFor(cfg, mode) || 'bawaan agy', status, temuan: temuan || [],
       ditolak_agy: denied.map((d) => d?.action).filter(Boolean), mencoba_menulis: changed, dilewati: c.skipped,
       ...(status !== 'tuntas' ? { keluaran: String((out && out.response) || r.stdout || r.stderr || '').slice(0, 2000) } : {}),
     };

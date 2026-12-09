@@ -199,14 +199,27 @@ switch (cmd) {
   }
   case 'agy-review': {
     if (!cfg.second_opinion.agy) die('agy belum diaktifkan di root ini. Kode yang dinilai dikirim ke Google; aktifkan hanya bila boleh: "second_opinion": {"agy": true} di harness.config.json, dan matikan pemakaian data di Settings Antigravity.', 2);
-    const [q, svc] = args.filter((a, i, all) => !a.startsWith('--') && all[i - 1] !== '--base');
-    if (!q || !svc) die('pakai: harness.mjs agy-review <topik> <service> [--base <ref>] [--audit]');
-    const topic = findTopic(root, q);
-    if (!topic) die(`topik ${q} tidak ditemukan (harness.mjs topic find <kata>)`);
-    const r = agy.review(root, cfg, { topic, svc, base: opt('base') || 'main', mode: flag('audit') ? 'audit' : 'review' });
+    const base = opt('base');
+    if (flag('base') && (!base || base.startsWith('--'))) die('--base perlu referensi commit.');
+    const positions = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--base');
+    const svc = positions.pop();
+    const q = positions.join(' ').trim();
+    if (!q || !svc) die('pakai: harness.mjs agy-review <topik atau kata> <service> [--base <ref>] [--audit]');
+    if (!cfg.services.includes(svc)) die(`service ${svc} tidak terdaftar. Service: ${cfg.services.join(', ') || '(tidak ada)'}.`);
+    let topic = findTopic(root, q, { exact: true });
+    if (!topic) {
+      const candidates = findTopics(root, q);
+      const [first, second] = candidates;
+      if (!first || second?.score === first.score) {
+        const rows = candidates.map((t) => [t.score, `${t.rel}/`, t.status, t.title]);
+        die(`${first ? 'topik ambigu; pilih tanggal/slug yang tepat' : 'tidak ada topik yang cocok'}: ${q}\n${table(['skor', 'lokasi', 'status', 'judul'], rows)}`);
+      }
+      topic = first;
+    }
+    const r = agy.review(root, cfg, { topic, svc, base, mode: flag('audit') ? 'audit' : 'review' });
     if (!r.ok) die(r.reason);
     const { rec } = r;
-    console.log(`agy ${rec.mode} ${svc} (${rec.model}): ${rec.status} · ${rec.temuan.length} temuan → ${path.relative(root, r.file).replace(/\\/g, '/')}`);
+    console.log(`agy ${rec.mode} ${svc} (${rec.model}): ${rec.status} · ${rec.temuan.length} temuan · base: ${rec.base} → ${path.relative(root, r.file).replace(/\\/g, '/')}`);
     if (rec.temuan.length) console.log(table(['#', 'severity', 'lokasi', 'temuan', 'saran'], rec.temuan.map((t, i) => [i + 1, t.severity, t.lokasi, t.temuan, t.saran || ''])));
     if (rec.ditolak_agy.length) console.log(`Ditolak agy: ${rec.ditolak_agy.join(', ')} (tidak tuntas; jangan dianggap bersih).`);
     if (rec.mencoba_menulis.length) console.log(`agy mencoba menulis di salinan: ${rec.mencoba_menulis.join(', ')} (salinan sudah dibuang; repo tidak tersentuh).`);
@@ -226,7 +239,7 @@ switch (cmd) {
     const rows = [];
     const add = (name, res, note = '') => rows.push([name, res, note]);
     const ok = (name, pass, hint = '') => add(name, pass ? 'OK' : 'GAGAL', pass ? '' : hint);
-    const sh = (c, a) => spawnSync(c, a, { encoding: 'utf8', shell: process.platform === 'win32' && c === 'claude' });
+    const sh = (c, a) => spawnSync(c, a, { encoding: 'utf8', shell: process.platform === 'win32' && c === 'claude', ...(c === 'agy' ? { windowsHide: true } : {}) });
     ok('node >= 22', Number(process.versions.node.split('.')[0]) >= 22, process.versions.node);
     ok('git', sh('git', ['--version']).status === 0, 'pasang git');
     const gh = sh('gh', ['--version']);
