@@ -6,7 +6,7 @@ Sisa pekerjaan harness 2.x. Yang sudah rilis tercatat di `CHANGELOG.md`; rencana
 
 | # | hal | rilis |
 |---|---|---|
-| 0 | `agy-task`: agy ikut mengerjakan atas permintaan spesialis (rincian di bawah). Syarat mulai: U3 lulus (review dengan agy dicoba 1–2 kali di root nyata) | 2.5.0 |
+| 0 | `agy-task`: agy ikut mengerjakan atas permintaan spesialis (rincian di bawah). Syarat mulai terpenuhi: U3 lulus 2026-12-09 | 2.5.0 |
 | 1 | Lanjutkan pemecahan `install.mjs` (rencana, penerapan, laporan); deteksi, staging, migrasi config, dan settings sudah terpisah | 2.6.0 |
 | 2 | Temuan logika prioritas rendah: `services_dir` hardcoded di `topics.mjs`; `$&` di `setFm`; `slugify` untuk judul non-Latin | 2.6.0 |
 | 3 | Ukuran orkestrator di `growth`: porsi edit kode oleh spesialis yang benar (target ≥ 90%) dan ketikan user per topik (target ≤ 3), dari audit | belum dijadwalkan |
@@ -17,8 +17,13 @@ Sisa pekerjaan harness 2.x. Yang sudah rilis tercatat di `CHANGELOG.md`; rencana
 |---|---|
 | U1 | `git-auth` untuk remote HTTPS di Windows |
 | U2 | lebar status line dari `process.stdout.columns` di Windows Terminal |
-| U3 | `agy-review` end-to-end di root nyata (salinan sementara, JSON terstruktur dari `--json-schema`) |
 | U4 | `memori --pecah` di root nyata (astra, event, yhpa), lalu `ingat` dan `belajar` menulis simpul selama beberapa topik |
+
+Sudah lulus:
+
+| # | hal | hasil |
+|---|---|---|
+| U3 | `agy-review` end-to-end di root nyata | lulus 2026-12-09 (Windows, Node 24, harness 2.4.2, model `gemini-4-neon-high`): status `tuntas`, temuan terstruktur dengan `path:baris`, tanpa aksi ditolak dan tanpa tulis di salinan; base jatuh ke `origin/HEAD` saat `main` tidak ada. Uji kecil sebelumnya: `structured_output` terisi, satu giliran, 25 detik |
 
 ## Evaluasi harness
 
