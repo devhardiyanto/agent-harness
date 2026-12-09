@@ -801,3 +801,16 @@ test('memori pecah memakai tanggal pertama yang tidak melewati hari ini', async 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('topic new menamai tugas, temuan, dan keputusan di topik baru', () => {
+  const root = project({ v1: true });
+  const created = hx(root, 'topic', 'new', 'Uji label deskriptif');
+  assert.equal(created.status, 0, created.stderr);
+  const rel = /dibuat: (docs\/topics\/\S+)\//.exec(created.stdout)[1];
+  const topic = rd(root, `${rel}/topic.md`);
+  const plan = rd(root, `${rel}/plan.md`);
+  assert.match(topic, /^\| nama \| temuan \|/m);
+  assert.match(topic, /^\| nama \| keputusan \|/m);
+  assert.match(plan, /^\| nama \| tugas \|/m);
+  assert.equal((`${topic}\n${plan}`.match(/^<!-- nama: kebab-case/gm) || []).length, 3);
+});

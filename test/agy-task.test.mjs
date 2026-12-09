@@ -136,3 +136,18 @@ test('model task memakai model umum sebagai fallback dan diperiksa bersama model
   assert.deepEqual(args(cfg, null, 'instruksi', 'task').slice(-4), ['--model', 'tugas', '-p', 'instruksi']);
   assert.deepEqual(checkModels(cfg, 'umum\naudit'), ['model_task "tugas" tidak ada di agy models']);
 });
+
+test('ringkasan agy-task menyimpan rujukan service tanpa akar salinan', (t) => {
+  const { root, cfg, topic } = fixture(t);
+  const response = [
+    '[perubahan](file:///C:/Users/profil%20lokal/AppData/Local/Temp/harness-agy-task-AB12/salinan/src/ada.js#L1-L5)',
+    'Juga /tmp/harness-agy-task-CD34/salinan/src/hapus.js:1.',
+    String.raw`Terakhir C:\Users\profil lokal\Temp\harness-agy-task-EF56\salinan\src\baru.js:2.`,
+  ].join('\n');
+  const r = task(root, cfg, { topic, svc: 'api', instruction,
+    spawn: () => ({ status: 0, stdout: JSON.stringify({ response }) }),
+  });
+  assert.equal(r.rec.status, 'tuntas', r.rec.alasan);
+  assert.equal(jr(topic.dir, 'agy-task-api-1.json').ringkasan,
+    '[perubahan](src/ada.js#L1-L5)\nJuga src/hapus.js:1.\nTerakhir src/baru.js:2.');
+});

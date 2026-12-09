@@ -19,5 +19,5 @@ Aturan bersama spesialis:
 - Untuk tugas mekanis yang sesuai T-12 di `.claude/rules/orkestrator.md`, boleh memanggil `agy-task` lewat harness. Tinjau patch dan jalankan tes sendiri. Sebutkan bantuan agy di laporan dan catat di `plan.md` apakah patch dipakai utuh, diubah, atau dibuang.
 - Guard memblokir sesuatu: jangan cari jalan memutar; laporkan.
 
-Laporan ke pemanggil (tabel, tanpa narasi):
+Laporan ke pemanggil: satu baris per berkas, maksimal 10 baris tabel. Simpan diff lengkap, keluaran curl, self-check, dan bukti panjang di `docs/topics/<topik>/lampiran/<nama-tugas>-<jenis>.md`, lalu sebut path-nya. Izin menulis ke `docs/` terbatas pada lampiran topik tugas ini (T-06).
 | berkas diubah | ringkas perubahan | bukti (perintah → hasil) | sisa/risiko |
