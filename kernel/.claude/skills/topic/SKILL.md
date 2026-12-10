@@ -9,7 +9,7 @@ argument-hint: "[judul | selesai]"
 1. Topik serupa sudah ada? `node .claude/hooks/harness.mjs topic find <kata kunci>`. Bila ada yang cocok, ikuti bagian "Lanjut pekerjaan lama".
 2. `node .claude/hooks/harness.mjs topic new "<judul pendek dari tujuan user>"` (tambah `--ref <topik lama>` bila merujuk). Judul ≤ 6 kata, tanpa kata kerja pengisi.
 3. Isi `topic.md`: `## Tujuan` (kalimat user, dirapikan) dan `## Lingkup` (dibahas / di luar lingkup, dari detail yang user sebut saja).
-4. Balas: path topik + pertanyaan klarifikasi bila tujuan belum jelas (maks 3). Lalu mulai analisa.
+4. Balas: path topik dan satu pertanyaan klarifikasi bila tujuan belum jelas. Lalu mulai analisa.
 5. `node .claude/hooks/harness.mjs topic list --stale 7`. Ada hasil → satu baris di akhir balasan: "Topik terbuka > 7 hari: <slug>, … Tutup?" (maks 5 slug). User setuju → tutup tiap topik dengan bagian "Tutup" mode ringkas: `summary.md` dari isi `topic.md`/`plan.md` (tanpa bertanya), `topic close`, catatan menunggu merge bila ada branch, satu kali `belajar` di akhir untuk semuanya; tanpa `summarize` per topik. Tidak dijawab → jangan tanya lagi di sesi ini.
 
 ## Lanjut pekerjaan lama (user bicara biasa, tanpa slug)
@@ -23,6 +23,7 @@ Jangan meminta user menyebut slug.
 
 ## Selama topik
 - Temuan → tabel `## Diskusi dan temuan` (`path:baris` untuk fakta). Keputusan user → `## Keputusan` dengan tanggal.
+- Isi kolom `nama` pada tugas, temuan, dan keputusan dengan nama pendek kebab-case yang menjelaskan isi, mis. `harga-paket-default`. Gunakan deskripsinya dalam chat. Kolom lama tetap dapat dipakai pada topik yang sudah ada.
 - Rencana → `plan.md` `## Tugas`. Eksekusi hanya setelah user bilang jelas; delegasikan ke spesialis (`.claude/rules/orkestrator.md`).
 - Lingkup bertambah karena permintaan user: perbarui `## Lingkup`, jangan buat topik baru kecuali user minta.
 

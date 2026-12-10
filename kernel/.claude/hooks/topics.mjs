@@ -95,18 +95,21 @@ ref: ${ref || ''}
 - Di luar lingkup:
 
 ## Diskusi dan temuan
-| # | temuan | bukti (path:baris) | fakta/dugaan |
+| nama | temuan | bukti (path:baris) | fakta/dugaan |
 |---|---|---|---|
+<!-- nama: kebab-case yang menjelaskan isi, mis. harga-paket-default; jangan huruf/angka -->
 
 ## Keputusan
-| # | keputusan | tanggal |
+| nama | keputusan | tanggal |
 |---|---|---|
+<!-- nama: kebab-case yang menjelaskan isi, mis. harga-paket-default; jangan huruf/angka -->
 `;
 const PLAN_MD = (title) => `# Plan: ${title}
 
 ## Tugas
-| # | tugas | service | agent | status |
+| nama | tugas | service | agent | status |
 |---|---|---|---|---|
+<!-- nama: kebab-case yang menjelaskan isi, mis. harga-paket-default; jangan huruf/angka -->
 
 ## Aksi dan bukti
 <!-- per tugas: apa yang dikerjakan, perintah/test, hasil, PR -->

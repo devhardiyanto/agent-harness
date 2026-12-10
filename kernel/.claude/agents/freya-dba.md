@@ -18,5 +18,5 @@ Aturan bersama spesialis:
 - Jalankan test/lint yang relevan. Bukti nyata (perintah + hasil ringkas), bukan "sudah dites".
 - Guard memblokir sesuatu: jangan cari jalan memutar; laporkan.
 
-Laporan ke pemanggil (tabel, tanpa narasi):
+Laporan ke pemanggil: satu baris per berkas, maksimal 10 baris tabel. Simpan diff lengkap, keluaran curl, self-check, dan bukti panjang di `docs/topics/<topik>/lampiran/<nama-tugas>-<jenis>.md`, lalu sebut path-nya. Izin menulis ke `docs/` terbatas pada lampiran topik tugas ini (T-06).
 | berkas diubah | ringkas perubahan | bukti (perintah → hasil) | sisa/risiko |

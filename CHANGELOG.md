@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.1
+- Jawaban ringkas dengan batas 8 baris, bukti singkat, dan penanda koreksi bila dugaan berubah. Laporan panjang spesialis disimpan di lampiran topik.
+- Topik baru memakai nama deskriptif untuk tugas, temuan, dan keputusan. Topik lama tetap bisa dipakai.
+- Ringkasan `agy-task` menyimpan rujukan berkas relatif ke service.
+
 ## 2.5.0
 - Tambah `agy-task` untuk draf pekerjaan mekanis sesuai T-12. CLI bekerja di salinan berkas Git terlacak yang sudah disaring dan menghasilkan laporan serta patch bernomor. Spesialis meninjau, menerapkan bila sesuai, dan menjalankan tes.
 - `second_opinion.model_task` dapat mengatur model task; `doctor` memeriksanya bersama model review dan audit.
