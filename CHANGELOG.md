@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.0
+- Pisahkan pemeriksaan prasyarat, penerapan instalasi, dan laporan akhir ke modul installer.
+- Deteksi service dari aktivitas sesi mengikuti `services_dir`. Nilai frontmatter seperti `$&` ditulis secara literal.
+- Judul tanpa slug ASCII mendapat slug stabil dari hash pendek.
+
 ## 2.5.1
 - Jawaban ringkas dengan batas 8 baris, bukti singkat, dan penanda koreksi bila dugaan berubah. Laporan panjang spesialis disimpan di lampiran topik.
 - Topik baru memakai nama deskriptif untuk tugas, temuan, dan keputusan. Topik lama tetap bisa dipakai.
