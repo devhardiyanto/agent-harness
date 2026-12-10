@@ -53,8 +53,7 @@ export function compactWindow(root, modelId, env = process.env) {
 }
 
 // Service yang benar-benar ada (config atau folder repo); teks bebas di kolom service plan.md dibuang.
-function knownServices(root) {
-  const cfg = loadConfig(root);
+function knownServices(root, cfg) {
   const out = new Set(cfg.services.map((s) => (typeof s === 'string' ? s : s && s.name)).filter(Boolean));
   try { for (const e of fs.readdirSync(path.join(root, cfg.services_dir), { withFileTypes: true })) if (e.isDirectory() && !e.name.startsWith('.')) out.add(e.name); } catch { /* abaikan */ }
   return out;
@@ -65,12 +64,13 @@ export function statusData(root, payload = {}, env = process.env) {
   if (payload.model) d.model = String(payload.model.display_name || payload.model.id || '').trim() || null;
   if (payload.effort && payload.effort.level) d.effort = String(payload.effort.level);
   try {
-    const t = sessionTopic(root, payload);
+    const cfg = loadConfig(root);
+    const t = sessionTopic(root, payload, cfg.services_dir);
     if (t) {
       d.topic = t.slug;
       const kc = readCache(root);
       // ? = knowledge belum ada, * = usang (dari hasil terakhir `harness.mjs knowledge`).
-      const known = knownServices(root);
+      const known = knownServices(root, cfg);
       d.services = [...new Set([...planServices(t.dir), ...t.services])].filter((s) => !known.size || known.has(s)).map((s) => (kc[s] === 'belum' ? `${s}?` : kc[s] === 'usang' ? `${s}*` : s));
     }
   } catch { /* abaikan */ }
