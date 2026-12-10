@@ -12,8 +12,6 @@ Sisa pekerjaan harness 2.x. Yang sudah rilis tercatat di `CHANGELOG.md`; rencana
 
 | # | hal |
 |---|---|
-| U1 | `git-auth` untuk remote HTTPS di Windows |
-| U2 | lebar status line dari `process.stdout.columns` di Windows Terminal |
 | U4 | `memori --pecah` di root nyata (astra, event, yhpa), lalu `ingat` dan `belajar` menulis simpul selama beberapa topik |
 
 Sudah lulus:
@@ -21,6 +19,14 @@ Sudah lulus:
 | # | hal | hasil |
 |---|---|---|
 | U3 | `agy-review` end-to-end di root nyata | lulus 2026-12-09 (Windows, Node 24, harness 2.4.2, model `gemini-4-neon-high`): status `tuntas`, temuan terstruktur dengan `path:baris`, tanpa aksi ditolak dan tanpa tulis di salinan; base jatuh ke `origin/HEAD` saat `main` tidak ada. Uji kecil sebelumnya: `structured_output` terisi, satu giliran, 25 detik |
+| U2 | lebar status line dari `process.stdout.columns` di Windows Terminal | lulus 2026-12-10 (Windows Terminal, harness 2.6.0): di sekitar 110 kolom segmen plugin dibuang dan nama topik dipotong dengan `…`; di sekitar 75 kolom baris pertama tinggal root dan topik. Kedua baris tetap satu baris tanpa bungkus. Kerusakan tampilan sesaat setelah jendela diubah berasal dari reflow Windows Terminal atas seluruh layar Claude Code dan hilang setelah render berikutnya |
+| U5 | `agy-task` end-to-end di root nyata | lulus 2026-12-10 (Windows, harness 2.5.0, model `gemini-4-neon-high`): status `tuntas`, patch hanya menyentuh 2 berkas yang diminta, `git apply --check` bersih, tanpa aksi ditolak; ringkasan menyebut test yang perlu dijalankan. 16 berkas dilewati karena pola rahasia (sebagian besar test dengan token/password tiruan) |
+
+Ditutup tanpa uji:
+
+| # | hal | alasan |
+|---|---|---|
+| U1 | `git-auth` untuk remote HTTPS di Windows | 2026-12-10: ketiga root nyata (25 service) memakai remote SSH beralias per akun, sehingga `git-auth` melaporkan "helper tidak perlu" untuk semuanya. Jalur HTTPS tetap tercakup test dengan `gh` tiruan; uji ulang bila ada service dengan remote HTTPS |
 
 ## Evaluasi harness
 
