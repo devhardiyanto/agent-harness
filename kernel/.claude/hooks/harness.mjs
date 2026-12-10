@@ -33,6 +33,8 @@ const opt = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 
 const die = (m, code = 1) => { console.error(m); process.exit(code); };
 const table = (head, rows) => `| ${head.join(' | ')} |\n|${head.map(() => '---').join('|')}|\n${rows.map((r) => `| ${r.map((c) => String(c ?? '').replace(/\|/g, '/')).join(' | ')} |`).join('\n')}`;
 
+const summaryHint = (n) => `${n} (minta "ringkas memori")`;
+
 switch (cmd) {
   case 'topic': {
     const sub = args[0];
@@ -127,8 +129,11 @@ switch (cmd) {
     const kor = closed.slice(0, 10).map((t) => { try { return Number(readFm(fs.readFileSync(path.join(t.dir, 'summary.md'), 'utf8')).koreksi); } catch { return NaN; } }).filter((n) => Number.isFinite(n));
     const kn = cfg.services.map((s) => knowledge.serviceStatus(root, cfg, s));
     knowledge.writeCache(root, kn);
+    const nodes = simpul.isSplit(root) ? simpul.listNodes(root) : null;
+    const longWithoutSummary = nodes ? simpul.summaryStats(nodes).longWithoutSummary : 0;
     console.log(table(['bagian', 'nilai'], [
-      ['memori project', simpul.isSplit(root) ? (() => { const ws = simpul.workingSet(root, cfg); const st = simpul.staleNodes(root, cfg).length; return `${ws.total} simpul · working set ${ws.slugs.length} · ${ws.chars}/${ws.limit} karakter${st ? ` · ${st} lama tak dipakai → harness.mjs memori` : ''}`; })() : mem(path.join(root, 'docs', 'memory', 'MEMORY.md'), L.memory_chars)],
+      ['memori project', nodes ? (() => { const ws = simpul.workingSet(root, cfg, nodes); const st = simpul.staleNodes(root, cfg).length; return `${ws.total} simpul · working set ${ws.slugs.length} · ${ws.chars}/${ws.limit} karakter${st ? ` · ${st} lama tak dipakai → harness.mjs memori` : ''}`; })() : mem(path.join(root, 'docs', 'memory', 'MEMORY.md'), L.memory_chars)],
+      ...(longWithoutSummary ? [['simpul panjang', `INFO · ${summaryHint(longWithoutSummary)}`]] : []),
       ['profil user', mem(userMd, L.user_chars)],
       ['skill hasil belajar', learned.length ? learned.map((s) => `${s.name} (dipakai ${s.used || 'belum'})`).join(', ') : '0'],
       ['knowledge service', `${kn.filter((r) => r.state === 'segar').length} segar · ${kn.filter((r) => r.state.startsWith('usang')).length} usang · ${kn.filter((r) => r.state === 'belum ada').length} belum ada · ${kn.reduce((n, r) => n + r.pending.length, 0)} menunggu merge`],
@@ -164,9 +169,20 @@ switch (cmd) {
       break;
     }
     if (simpul.isSplit(root)) {
-      const ws = simpul.workingSet(root, cfg);
+      const nodes = simpul.listNodes(root);
+      const ws = simpul.workingSet(root, cfg, nodes);
       const arsip = simpul.listNodes(root, simpul.ARCHIVE_DIR).length;
-      console.log(table(['bagian', 'nilai'], [['simpul', ws.total], ['working set (MEMORY.md)', `${ws.slugs.length} simpul · ${ws.chars}/${ws.limit} karakter${simpul.inSync(root, cfg) ? '' : ' · tidak sesuai simpul → memori --bangun'}`], ['arsip', arsip]]));
+      const { missing, long } = simpul.summaryStats(nodes);
+      const describe = (list) => list.length
+        ? `${list.length} · ${list.map((n) => n.slug).sort().slice(0, 5).join(', ')}`
+        : '0';
+      console.log(table(['bagian', 'nilai'], [
+        ['simpul', ws.total],
+        ['working set (MEMORY.md)', `${ws.slugs.length} simpul · ${ws.chars}/${ws.limit} karakter${simpul.inSync(root, cfg, ws) ? '' : ' · tidak sesuai simpul → memori --bangun'}`],
+        ['simpul tanpa ringkas', describe(missing)],
+        [`simpul > ${simpul.NODE_TARGET} karakter`, describe(long)],
+        ['arsip', arsip],
+      ]));
       const st = simpul.staleNodes(root, cfg);
       if (st.length) console.log(`\nTidak dipakai > ${Number(cfg.learn.fact_unused_days) || 120} hari, di luar working set: ${st.map((n) => `${n.slug} (${n.dipakai})`).join(', ')}\nArsip (tidak dihapus, setelah user setuju): node .claude/hooks/harness.mjs memori --arsip <simpul>`);
       break;
@@ -300,7 +316,16 @@ switch (cmd) {
     const legacyMem = memory.plan(root, cfg).filter((r) => r.legacy).map((r) => (r.kind === 'user' ? '~/.harness/USER.md' : 'docs/memory/MEMORY.md'));
     if (legacyMem.length) add('format memori', 'PERINGATAN', `${legacyMem.join(', ')} masih format 1.x (§) → node .claude/hooks/harness.mjs memori --rapikan`);
     const split = simpul.isSplit(root);
-    if (split) { const ws = simpul.workingSet(root, cfg); add('memori berjaringan', simpul.inSync(root, cfg) ? 'OK' : 'PERINGATAN', simpul.inSync(root, cfg) ? `${ws.total} simpul · working set ${ws.slugs.length}` : 'MEMORY.md tidak sesuai simpul → node .claude/hooks/harness.mjs memori --bangun'); }
+    if (split) {
+      const nodes = simpul.listNodes(root);
+      const ws = simpul.workingSet(root, cfg, nodes);
+      const synced = simpul.inSync(root, cfg, ws);
+      add('memori berjaringan', synced ? 'OK' : 'PERINGATAN', synced
+        ? `${ws.total} simpul · working set ${ws.slugs.length}`
+        : 'MEMORY.md tidak sesuai simpul → node .claude/hooks/harness.mjs memori --bangun');
+      const { longWithoutSummary } = simpul.summaryStats(nodes);
+      if (longWithoutSummary) add('simpul panjang', 'INFO', summaryHint(longWithoutSummary));
+    }
     else if (!legacyMem.length && memory.plan(root, cfg).some((r) => r.kind === 'project' && r.entries)) add('memori berjaringan', 'INFO', 'memori masih satu berkas → node .claude/hooks/harness.mjs memori --pecah (rencana dulu, B-08)');
     const full = memory.plan(root, cfg).filter((r) => r.before !== undefined && !r.legacy && r.count >= 0.9 * r.limit && !(split && r.kind === 'project'));
     add('kapasitas memori', full.length ? 'PERINGATAN' : 'OK', full.length ? full.map((r) => `${r.kind === 'user' ? '~/.harness/USER.md' : 'docs/memory/MEMORY.md'} ${r.count}/${r.limit} → node .claude/hooks/harness.mjs memori`).join(' · ') : '< 90% batas');

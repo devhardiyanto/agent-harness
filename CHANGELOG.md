@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.1
+- Working set menampilkan ringkasan maksimal 160 karakter plus tautan simpul. `ingat` tetap menampilkan fakta lengkap.
+- Skill `belajar` menargetkan isi simpul maksimal 400 karakter dan menangani permintaan "ringkas memori". Laporan memori menunjukkan simpul yang panjang atau belum diringkas.
+- Setelah `update --all`, jalankan `node .claude/hooks/harness.mjs memori --bangun` di tiap root yang memorinya sudah dipecah. Opsional: minta "ringkas memori" untuk simpul yang sudah ada.
+
 ## 2.6.0
 - Pisahkan pemeriksaan prasyarat, penerapan instalasi, dan laporan akhir ke modul installer.
 - Deteksi service dari aktivitas sesi mengikuti `services_dir`. Nilai frontmatter seperti `$&` ditulis secara literal.
