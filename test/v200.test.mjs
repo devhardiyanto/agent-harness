@@ -754,7 +754,7 @@ test('2.4.0: memori berjaringan — pecah, working set, ingat, pakai, arsip, gua
   assert.equal(rd(root, '.claude/state/MEMORY.md.bak'), mem);
   const ws = rd(root, 'docs/memory/MEMORY.md');
   assert.ok(ws.startsWith(simpul.WS_HEADER));
-  for (const l of ['- Docs di-commit di main.', '- Build web pakai node 20.', '- 2026-11-18 · Staging dan prod DB terpisah di api; migrasi manual lewat SQL.']) assert.ok(ws.includes(l), l);
+  for (const l of ['- Docs di-commit di main.', '- Build web pakai node 20.', '- 2026-11-18 · Staging dan prod DB terpisah di api; migrasi manual lewat SQL.']) assert.ok(ws.includes(`${l} [[`), l);
   assert.match(hx(root, 'memori', '--pecah').stderr, /sudah dipecah/);
   assert.match(hx(root, 'doctor').stdout, /memori berjaringan \| OK \| 3 simpul · working set 3/);
   // tautan dua arah + rujukan topik
@@ -768,9 +768,9 @@ test('2.4.0: memori berjaringan — pecah, working set, ingat, pakai, arsip, gua
   assert.match(hx(root, 'ingat', 'kubernetes').stdout, /tidak ada simpul yang cocok/);
   // working set: yang kuat menang saat batas sempit
   const cfgFile = path.join(root, 'harness.config.json');
-  fs.writeFileSync(cfgFile, JSON.stringify({ ...JSON.parse(fs.readFileSync(cfgFile, 'utf8')), learn: { memory_chars: simpul.WS_HEADER.length + 30 } }));
+  fs.writeFileSync(cfgFile, JSON.stringify({ ...JSON.parse(fs.readFileSync(cfgFile, 'utf8')), learn: { memory_chars: simpul.WS_HEADER.length + '- Build web pakai node 20. [[build-web-pakai-node-20]]\n'.length } }));
   assert.match(hx(root, 'memori', '--pakai', 'build-web-pakai-node-20').stdout, /\(kuat 2\) · working set 1\/4/);
-  assert.match(rd(root, 'docs/memory/MEMORY.md'), /- Build web pakai node 20\.\n$/);
+  assert.match(rd(root, 'docs/memory/MEMORY.md'), /- Build web pakai node 20\. \[\[build-web-pakai-node-20\]\]\n$/);
   assert.match(hx(root, 'growth').stdout, /memori project \| 4 simpul · working set 1/);
   // lupa hanya dilaporkan; arsip lewat perintah
   wr(root, 'docs/memory/f/docs-commit-main.md', rd(root, 'docs/memory/f/docs-commit-main.md').replace(/dipakai: .*/, 'dipakai: 2020-01-01'));

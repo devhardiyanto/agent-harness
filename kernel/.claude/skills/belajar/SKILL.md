@@ -1,6 +1,6 @@
 ---
 name: belajar
-description: Review belajar dari sesi ini — simpan fakta awet ke memori, perbaiki atau buat skill dari cara kerja yang berhasil dan koreksi user. Pakai saat menutup topik, sebelum /compact atau /summarize, langsung setelah user mengoreksi cara kerja agent, dan saat user menulis "ingat: …", "ingat user: …", atau "lupakan …".
+description: Review belajar dari sesi ini — simpan fakta awet ke memori, perbaiki atau buat skill dari cara kerja yang berhasil dan koreksi user. Pakai saat menutup topik, sebelum /compact atau /summarize, langsung setelah user mengoreksi cara kerja agent, dan saat user menulis "ingat: …", "ingat user: …", "lupakan …", atau "ringkas memori".
 ---
 # Belajar dari sesi
 
@@ -35,12 +35,15 @@ Tinjau percakapan sesi ini. Simpan hanya yang **ada buktinya** di percakapan (pe
   asal: <YYYY-MM-DD/slug topik sesi ini>
   kuat: 1
   dipakai: <YYYY-MM-DD hari ini>
+  ringkas: <satu kalimat singkat untuk MEMORY.md>
   ---
   <satu fakta, tanpa tanggal, tanpa cerita>
 
-  Terkait: [[<simpul lain>]], [[knowledge:<svc>]]
+  Terkait: [[<simpul lain>]], [[knowledge:<svc>]], [[topik:<tanggal>/<slug>]]
   ```
   Cek dulu `node .claude/hooks/harness.mjs ingat <kata>`: fakta yang sudah ada → ubah simpulnya, jangan buat kembar.
+- Target isi satu fakta ≤ 400 karakter. Simpan bukti, langkah panjang, dan riwayat di topik. Rujuk melalui `Terkait: [[topik:<tanggal>/<slug>]]`.
+- "ringkas memori" → baca simpul tanpa `ringkas:` atau dengan isi > 400 karakter. Tambahkan ringkasan pada yang belum punya dan cek ringkasan simpul panjang. Pertahankan makna fakta. Jika tambahan melampaui batas keras 1.000 karakter, pindahkan rincian ke topik dan pertahankan fakta beserta rujukannya. Jalankan `node .claude/hooks/harness.mjs memori --bangun` setelah selesai.
 - `Terkait:` hanya untuk hubungan yang jelas dari isi (fakta yang saling menjelaskan, service yang sama). Tidak ada → tanpa baris itu.
 - Simpul yang dipakai di sesi ini dan terbukti benar → `memori --pakai <simpul>`.
 - "lupakan <kata>" → `memori --hapus <simpul>` (lebih dari satu cocok → tanya).

@@ -285,16 +285,17 @@ Pemicu langsung: *"ingat: …"* (memori project), *"ingat user: …"* (profil), 
 
 ### 7.2b Memori berjaringan (2.4.0)
 
-`MEMORY.md` satu berkas cepat penuh. Setelah dipecah, tiap fakta project jadi satu simpul kecil yang saling bertaut, dan `MEMORY.md` hanya memuat yang terkuat.
+`MEMORY.md` satu berkas cepat penuh. Setelah dipecah, tiap fakta project jadi satu simpul kecil yang saling bertaut, dan `MEMORY.md` memuat ringkasan simpul berdasarkan kekuatannya.
 
 | hal | perilaku |
 |---|---|
-| simpul | `docs/memory/f/<slug>.md`: frontmatter `tag`, `asal` (topik asal), `kuat`, `dipakai`; isi satu fakta; `Terkait: [[simpul]], [[knowledge:<svc>]], [[topik:<tanggal>/<slug>]]` |
-| working set | `MEMORY.md` disusun `memori --bangun` dari simpul terkuat (lalu yang paling baru dipakai) sampai batas `learn.memory_chars`. Tetap dimuat tiap sesi; jangan diedit langsung (guard menolak) |
+| simpul | `docs/memory/f/<slug>.md`: frontmatter `tag`, `asal` (topik asal), `kuat`, `dipakai`, dan opsional `ringkas:` satu kalimat. Target isi satu fakta ≤ 400 karakter. Simpan bukti panjang di topik; `Terkait: [[simpul]], [[knowledge:<svc>]], [[topik:<tanggal>/<slug>]]` |
+| working set | `MEMORY.md` disusun `memori --bangun` dari simpul terkuat (lalu yang paling baru dipakai) sampai batas `learn.memory_chars`. Tiap baris berisi ringkasan maksimal 160 karakter dan `[[slug]]`. Jika `ringkas:` kosong, dipakai kalimat pertama atau baris pertama isi. Tetap dimuat tiap sesi; jangan diedit langsung (guard menolak) |
 | memanggil | `node .claude/hooks/harness.mjs ingat <kata>`: cocokkan tag, nama, isi; ikut tautan satu lompatan (keluar dan masuk); sebut topik/knowledge yang dirujuk. Urutan B-04: memori → `ingat` → skill → knowledge → `topic find` → kode |
 | menguat | simpul yang terbukti menjawab → `memori --pakai <simpul>` (kuat +1) |
 | lupa | hanya dilaporkan: simpul di luar working set yang tidak dipakai > `learn.fact_unused_days` (120) muncul di `memori`/`growth`. Arsip lewat `memori --arsip <simpul>` setelah kamu setuju; tidak ada yang diarsip otomatis |
 | cakupan | per root. `USER.md` tetap satu berkas |
+| `"ringkas memori"` | skill `belajar` meninjau simpul panjang atau tanpa ringkasan, lalu membangun ulang working set. Lihat jumlahnya lewat `memori` |
 | `"ingat: …"` / `"lupakan …"` | jadi tulis simpul + `memori --bangun` / `memori --hapus <simpul>` |
 
 `ingat <kata>` adalah perintah yang dijalankan agent untuk memanggil fakta; *"ingat: …"* dari kamu tetap berarti menyimpan.
@@ -305,7 +306,7 @@ Pemicu langsung: *"ingat: …"* (memori project), *"ingat user: …"* (profil), 
 |---|---|---|
 | 1 | `doctor` menyebut INFO "memori masih satu berkas"; agent menawarkannya sekali (B-08) | `node .claude/hooks/harness.mjs doctor` |
 | 2 | rencana: tiap baris `- ` → nama simpul, tag (service yang disebut), asal (tanggal pertama yang tidak melewati hari ini; bila cocok satu topik, langsung ke topik itu. Jika tidak ada tanggal yang memenuhi, asalnya `MEMORY.md`). Belum menulis apa pun | `node .claude/hooks/harness.mjs memori --pecah` |
-| 3 | terapkan: simpul ditulis (kuat 1), `MEMORY.md` disusun ulang (isi sama; urutan bisa berbeda), cadangan di `.claude/state/MEMORY.md.bak` | `node .claude/hooks/harness.mjs memori --pecah --apply` |
+| 3 | terapkan: simpul ditulis (kuat 1), `MEMORY.md` disusun ulang dari ringkasan (isi lengkap tersimpan di simpul), cadangan di `.claude/state/MEMORY.md.bak` | `node .claude/hooks/harness.mjs memori --pecah --apply` |
 | 4 | tautan: tidak ditebak script. Bertambah lewat skill `belajar` saat topik ditutup, atau sekaligus: *"tautkan memori"* | — |
 | 5 | tinjau lalu commit `docs/` di `main`. Batal: hapus `docs/memory/f/`, lalu `git checkout -- docs/memory/MEMORY.md` | `git status` · `git diff` |
 
@@ -655,7 +656,7 @@ Teks aturan disalin (bukan plugin hulu) dengan sedikit penyesuaian; daftar perub
 | USER.md tidak termuat | cek `/memory`; pastikan `~/.harness/USER.md` ada |
 | update ditolak "pohon kotor" | commit dulu atau `--allow-dirty` |
 | `growth` 0 fakta padahal memori berisi | format 1.x (`§`): `memori --rapikan` |
-| `doctor` "MEMORY.md tidak sesuai simpul" | simpul diubah tanpa `memori --bangun`: jalankan `memori --bangun` |
+| `doctor` "MEMORY.md tidak sesuai simpul" | simpul atau format working set berubah: jalankan `memori --bangun` di tiap root yang memorinya sudah dipecah |
 | `doctor` menyebut topik kosong | folder tanpa berkas berisi; boleh dihapus |
 | `doctor` menyebut topik salah nama | berisi berkas; ganti nama sesuai isinya (`git mv`), jangan dihapus |
 | perintah diblokir guard | baca alasan `[harness] DIBLOKIR: …`; tindakan berisiko dilakukan sendiri |

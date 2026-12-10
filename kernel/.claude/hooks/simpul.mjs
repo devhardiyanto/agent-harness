@@ -10,8 +10,10 @@ import { listTopics } from './topics.mjs';
 export const FACT_DIR = 'docs/memory/f';
 export const ARCHIVE_DIR = 'docs/memory/_arsip';
 export const NODE_MAX = 1000;
+export const NODE_TARGET = 400;
+const SUMMARY_MAX = 160;
 
-export const WS_HEADER = '# Memori project\n\nWorking set: simpul terkuat dari `docs/memory/f/`, disusun `node .claude/hooks/harness.mjs memori --bangun`. Jangan diedit langsung; tambah atau ubah simpulnya (aturan B-08). Fakta lain: `node .claude/hooks/harness.mjs ingat <kata>`.\n\n';
+export const WS_HEADER = '# Memori project\n\nWorking set: simpul terkuat dari `docs/memory/f/`, disusun `node .claude/hooks/harness.mjs memori --bangun`. Jangan diedit langsung; tambah atau ubah simpulnya (aturan B-08). Isi lengkap dan fakta lain: `node .claude/hooks/harness.mjs ingat <kata>` atau baca `docs/memory/f/<slug>.md`.\n\n';
 
 export const factDir = (root) => path.join(root, FACT_DIR);
 export const isSplit = (root) => fs.existsSync(factDir(root));
@@ -27,11 +29,14 @@ export function parseNode(text, slug) {
   const links = [...new Set([...body.matchAll(LINK)].map((x) => x[1].trim()))];
   const isi = body.split('\n').filter((l) => !/^Terkait:/i.test(l.trim())).join('\n').trim();
   const tag = String(fm.tag || '').replace(/^\[|\]$/g, '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
-  return { slug, tag, asal: fm.asal || '', kuat: Number(fm.kuat) || 1, dipakai: fm.dipakai || '', isi, links };
+  return { slug, tag, asal: fm.asal || '', kuat: Number(fm.kuat) || 1, dipakai: fm.dipakai || '', ringkas: fm.ringkas || '', isi, links };
 }
 
-export function nodeText({ tag = [], asal = '', kuat = 1, dipakai = today(), isi, links = [] }) {
-  return `---\ntag: [${tag.join(', ')}]\nasal: ${asal}\nkuat: ${kuat}\ndipakai: ${dipakai}\n---\n${isi.trim()}\n${links.length ? `\nTerkait: ${links.map((l) => `[[${l}]]`).join(', ')}\n` : ''}`;
+const oneLine = (s) => String(s).replace(/\s+/g, ' ').trim();
+
+export function nodeText({ tag = [], asal = '', kuat = 1, dipakai = today(), ringkas = '', isi, links = [] }) {
+  const summary = oneLine(ringkas);
+  return `---\ntag: [${tag.join(', ')}]\nasal: ${asal}\nkuat: ${kuat}\ndipakai: ${dipakai}\n${summary ? `ringkas: ${summary}\n` : ''}---\n${isi.trim()}\n${links.length ? `\nTerkait: ${links.map((l) => `[[${l}]]`).join(', ')}\n` : ''}`;
 }
 
 export function listNodes(root, dir = FACT_DIR) {
@@ -48,13 +53,30 @@ export function listNodes(root, dir = FACT_DIR) {
 
 // Kuat dulu, lalu yang paling baru dipakai; seri diurut nama supaya hasilnya stabil.
 const rank = (a, b) => (b.kuat - a.kuat) || (a.dipakai < b.dipakai ? 1 : a.dipakai > b.dipakai ? -1 : 0) || (a.slug < b.slug ? -1 : 1);
-const oneLine = (s) => String(s).replace(/\s*\n\s*/g, ' ').trim();
+function effectiveSummary({ ringkas, isi }) {
+  const firstLine = isi.split(/\r?\n/, 1)[0];
+  const sentenceEnd = firstLine.search(/\.\s/);
+  const text = oneLine(ringkas?.trim() || (sentenceEnd === -1 ? firstLine : firstLine.slice(0, sentenceEnd + 1)));
+  if (charCount(text) <= SUMMARY_MAX) return text;
+  const end = SUMMARY_MAX - 1; // sisakan satu karakter untuk elipsis
+  const prefix = text.slice(0, end);
+  const words = text[end] === ' ' ? prefix : prefix.replace(/ \S*$/, '');
+  // Satu kata yang lebih panjang dari batas tetap perlu dipotong secara aman.
+  return `${(words || prefix).replace(/[\uD800-\uDBFF]$/, '')}…`;
+}
+
+export function summaryStats(nodes) {
+  const missing = nodes.filter((n) => !n.ringkas);
+  const long = nodes.filter((n) => charCount(n.isi) > NODE_TARGET);
+  return { missing, long, longWithoutSummary: long.filter((n) => !n.ringkas).length };
+}
 
 export function workingSet(root, cfg, nodes = listNodes(root)) {
   const limit = Number(cfg.learn?.memory_chars) || 3000;
   let text = WS_HEADER; const slugs = [];
   for (const n of [...nodes].sort(rank)) {
-    const line = `- ${oneLine(n.isi)}\n`;
+    const line = `- ${effectiveSummary(n)} [[${n.slug}]]\n`;
+    // Ringkasan atau slug yang panjang bisa tidak muat, tetapi baris yang lebih pendek masih bisa mengisi sisa ruang.
     if (charCount(text + line) > limit) continue;
     text += line; slugs.push(n.slug);
   }
@@ -67,9 +89,9 @@ export function build(root, cfg) {
   return ws;
 }
 
-export function inSync(root, cfg) {
+export function inSync(root, cfg, ws = workingSet(root, cfg)) {
   let cur = ''; try { cur = fs.readFileSync(projectMdPath(root), 'utf8'); } catch { /* belum ada */ }
-  return cur.replace(/\r\n/g, '\n') === workingSet(root, cfg).text;
+  return cur.replace(/\r\n/g, '\n') === ws.text;
 }
 
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
