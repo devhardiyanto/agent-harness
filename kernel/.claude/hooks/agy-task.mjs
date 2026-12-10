@@ -99,6 +99,13 @@ function save(topicDir, svc, rec, patch) {
   }
 }
 
+// Buang akar salinan dari path lokal dan URL file. Sisakan path dan fragmen baris.
+function relativeSummary(text) {
+  const windows = /(?:file:\/\/\/?)?[A-Za-z]:[\\/](?:[^\\/\r\n<>()"'\x60|]+[\\/])*?harness-agy-task-[\w-]+[\\/]salinan[\\/]([^\s<>()"'\x60]*)/gi;
+  const posix = /(?:file:\/\/)?\/(?:[^\s\/<>()[\]"'\x60]+\/)*?harness-agy-task-[\w-]+\/salinan\//g;
+  return text.replace(windows, (_, relative) => relative.replace(/\\/g, '/')).replace(posix, '');
+}
+
 export function task(root, cfg, { topic, svc, instruction, bin, spawn } = {}) {
   if (cfg.second_opinion?.agy !== true) return { ok: false, reason: 'agy belum diaktifkan di root ini.' };
   if (typeof instruction !== 'string' || !instruction.trim() || sensitiveText(instruction)) {
@@ -167,7 +174,7 @@ export function task(root, cfg, { topic, svc, instruction, bin, spawn } = {}) {
     patch = local('diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--text',
       '--src-prefix=a/', '--dst-prefix=b/', before, tree(), '--');
     rec.status = 'tuntas';
-    rec.ringkasan = sensitiveText(out.response) ? 'Ringkasan agy memuat data sensitif.' : out.response.slice(0, 4000);
+    rec.ringkasan = sensitiveText(out.response) ? 'Ringkasan agy memuat data sensitif.' : relativeSummary(out.response).slice(0, 4000);
   } catch (error) {
     rec.alasan = error.code ? 'gagal menyiapkan atau memeriksa salinan kerja.' : error.message;
   } finally {

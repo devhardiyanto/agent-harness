@@ -14,6 +14,9 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { addProject, setInstaller } from './scripts/projects.mjs';
 import { detectServices } from './scripts/installer/detect.mjs';
+import { checkPrerequisites } from './scripts/installer/prerequisites.mjs';
+import { applyInstallation } from './scripts/installer/apply.mjs';
+import { printReport, table } from './scripts/installer/report.mjs';
 import { renderStage } from './scripts/installer/staging.mjs';
 import { cmpVer } from './scripts/util.mjs';
 import { userMdPath, HEADER } from './kernel/.claude/hooks/memory.mjs';
@@ -62,28 +65,7 @@ const IGNORE = (() => {
   if (!flag('no-auto-ignore')) for (const n of AUTO_IGNORE) if (fs.existsSync(path.join(target, n))) set.add(n);
   return [...set];
 })();
-const table = (head, rows) => {
-  log(`| ${head.join(' | ')} |`); log(`|${head.map(() => '---').join('|')}|`);
-  for (const r of rows) log(`| ${r.join(' | ')} |`);
-};
 const die = (m) => { console.error(`\nGAGAL: ${m}`); process.exit(1); };
-
-// ---------- 1. prasyarat (dicek, tidak dipasang) ----------
-function prereq() {
-  const rows = [];
-  const add = (n, ok, note, fatal = false) => rows.push({ n, ok, note, fatal });
-  add('node >= 22', Number(process.versions.node.split('.')[0]) >= 22, process.versions.node, true);
-  const git = sh('git', ['--version'], HERE);
-  add('git', git.status === 0, out(git) || 'tidak ditemukan', true);
-  const gh = sh('gh', ['--version'], HERE);
-  add('gh (cek PR merged, buat PR)', gh.status === 0, gh.status === 0 ? out(gh).split('\n')[0] : 'pasang GitHub CLI lalu gh auth login');
-  const cl = sh('claude', ['--version'], HERE);
-  const v = /(\d+)\.(\d+)\.(\d+)/.exec(out(cl));
-  const okv = v && (+v[1] > 2 || (+v[1] === 2 && (+v[2] > 1 || (+v[2] === 1 && +v[3] >= 295))));
-  add('claude >= 2.1.295 (onFailure: block)', !!okv, out(cl) || 'claude tidak ditemukan di PATH');
-  log('## Prasyarat'); table(['cek', 'hasil', 'catatan'], rows.map((r) => [r.n, r.ok ? 'OK' : (r.fatal ? 'GAGAL' : 'PERINGATAN'), r.note]));
-  if (rows.some((r) => r.fatal && !r.ok)) die('prasyarat wajib belum terpenuhi.');
-}
 
 // ---------- 2. deteksi ----------
 const OLD_PATHS = [
@@ -114,19 +96,6 @@ function installerRepoSlug() {
   return m ? m[1] : null;
 }
 
-// ---------- 4. terapkan ----------
-const GITIGNORE = ['.harness-staging/', '.harness-backup-*/', '.harness/', '.claude/audit/', '.claude/state/', '.claude/worktrees/', '.claude/settings.local.json', 'CLAUDE.local.md'];
-function applyGitignore(isGit) {
-  const p = path.join(target, '.gitignore');
-  const cur = fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '';
-  const lines = new Set(cur.split(/\r?\n/).map((l) => l.trim()));
-  const add = [...GITIGNORE];
-  for (const n of IGNORE) add.push(`/${n}${fs.existsSync(path.join(target, n)) && fs.statSync(path.join(target, n)).isFile() ? '' : '/'}`);
-  if (exists('source-code') && !(isGit && out(sh('git', ['ls-files', '--', 'source-code']))) ) add.push('/source-code/');
-  const missing = add.filter((l) => !lines.has(l));
-  if (missing.length) fs.writeFileSync(p, cur.replace(/\n*$/, '\n') + `\n# harness\n${missing.join('\n')}\n`);
-}
-
 async function confirm(q) {
   if (flag('yes')) return true;
   if (!process.stdin.isTTY) die('tidak ada TTY: jalankan ulang dengan --yes setelah meninjau rencana (atau --dry-run).');
@@ -139,7 +108,7 @@ async function confirm(q) {
 log(`# Harness installer ${VERSION}\nproject: ${target}${DRY ? '  (DRY RUN: tidak ada yang diubah)' : ''}\n`);
 if (!fs.existsSync(target) || !fs.statSync(target).isDirectory()) die(`folder tidak ada: ${target}`);
 if (path.resolve(target) === path.resolve(HERE)) die('jangan jalankan di folder installer sendiri; arahkan ke folder project.');
-prereq();
+checkPrerequisites({ here: HERE, sh, die });
 
 const top = out(sh('git', ['rev-parse', '--show-toplevel']));
 const isGit = !!top && samePath(top, target);
@@ -240,78 +209,12 @@ try {
 } catch (error) {
   die(error.message);
 }
-function checkStage(dir) {
-  for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
-    const file = path.join(dir, item.name);
-    checkTargetPath(path.relative(stage, file).split(path.sep).join('/'));
-    if (item.isDirectory()) checkStage(file);
-  }
-}
-checkStage(stage);
-const installedPaths = [];
-let branch = null; let tag = null;
-try {
-  if (isGit) {
-    const hasCommit = sh('git', ['rev-parse', '-q', '--verify', 'HEAD']).status === 0;
-    if (hasCommit) {
-      const tagBase = `harness-pre-${UPDATE ? 'update' : 'v1'}-${stamp}`;
-      tag = tagBase;
-      for (let n = 2; sh('git', ['rev-parse', '-q', '--verify', `refs/tags/${tag}`]).status === 0; n++) tag = `${tagBase}-${n}`;
-      const r = sh('git', ['tag', tag]); if (r.status !== 0) die(`gagal membuat tag: ${r.stderr}`);
-    }
-    if (IN_PLACE) branch = out(sh('git', ['symbolic-ref', '--short', '-q', 'HEAD'])) || null; // tetap di branch aktif (harness update)
-    else {
-      branch = opt('branch', UPDATE ? 'harness-update' : 'harness-v1');
-      if (sh('git', ['rev-parse', '--verify', '-q', branch]).status === 0) branch = `${branch}-${stamp}`;
-      const sw = sh('git', ['switch', '-c', branch]);
-      if (sw.status !== 0) die(`gagal membuat branch ${branch}: ${sw.stderr}`);
-    }
-  } else {
-    const bk = path.join(target, `.harness-backup-${stamp}`);
-    for (const p of existing) { fs.mkdirSync(path.dirname(path.join(bk, p)), { recursive: true }); fs.cpSync(path.join(target, p), path.join(bk, p), { recursive: true }); }
-  }
-  for (const p of removable) fs.rmSync(path.join(target, p), { recursive: true, force: true });
-  for (const d of ['scripts', 'docs', '.claude']) { const dp = path.join(target, d); try { if (fs.existsSync(dp) && !fs.readdirSync(dp).length) fs.rmdirSync(dp); } catch { /* abaikan */ } }
-  const isUserData = (rel) => PRESERVE.some((d) => rel === d || rel.startsWith(d + '/'));
-  // Berkas bawaan harness di dalam folder data (templat dan README) diperbarui; berkas lain di PRESERVE yang sudah ada (mis. docs/knowledge/_init.md, log milik user) tidak pernah ditimpa.
-  const harnessDoc = (rel) => rel === 'docs/knowledge/README.md';
-  fs.cpSync(stage, target, { recursive: true, force: true, filter: (src, dest) => {
-    const rel = path.relative(target, dest).split(path.sep).join('/');
-    if (!fs.existsSync(dest) || !fs.statSync(dest).isFile() || (hadV1 && harnessDoc(rel)) || !isUserData(rel)) {
-      if (fs.lstatSync(src).isFile()) installedPaths.push(rel);
-      return true;
-    }
-    return false;
-  } });
-  for (const d of ['docs/knowledge', 'docs/topics']) fs.mkdirSync(path.join(target, d), { recursive: true });
-  applyGitignore(isGit);
-  fs.rmSync(stage, { recursive: true, force: true });
-  try { fs.rmdirSync(path.dirname(stage)); } catch { /* staging lain masih ada */ }
-} catch (e) {
-  const undo = tag ? (IN_PLACE ? `git reset --hard ${tag}` : `git switch - && git branch -D ${branch}`) : isGit ? 'git checkout -- . (repo tanpa commit)' : 'salinan .harness-backup-*';
-  die(`penerapan gagal: ${e.message}. Staging ada di ${stage}; pulihkan dengan: ${undo}`);
-}
-
-let committed = false;
-if (isGit && !flag('no-commit')) {
-  // Hanya path milik harness yang di-stage. JANGAN `git add -A`: itu ikut meng-commit file/folder lain yang belum di-track (backup/, catatan, dump).
-  const tracked = new Set(sh('git', ['ls-files', '-z']).stdout.split('\0').filter(Boolean));
-  const deletions = [...tracked].filter((f) => removable.some((p) => f === p || f.startsWith(p + '/')));
-  const candidates = [...new Set([...deletions, ...installedPaths, '.gitignore'])].filter((f) => exists(f) || tracked.has(f));
-  const excluded = sh('git', ['--literal-pathspecs', 'ls-files', '--others', '--ignored', '--exclude-standard', '-z', '--', ...candidates]);
-  const ignored = new Set((excluded.stdout || '').split('\0'));
-  const stagePaths = candidates.filter((f) => !ignored.has(f));
-  const added = excluded.status === 0 && stagePaths.length
-    ? sh('git', ['--literal-pathspecs', 'add', '-A', '--', ...stagePaths])
-    : { status: 1, stderr: excluded.stderr || 'tidak ada path yang dapat di-commit' };
-  const nm = out(sh('git', ['config', 'user.name'])) ? [] : ['-c', 'user.name=harness-installer', '-c', 'user.email=harness@localhost'];
-  const message = opt('commit-message') || (UPDATE ? `chore(harness): perbarui ke ${VERSION}` : `chore(harness): ganti ke harness v1 (${VERSION})`);
-  const c = added.status === 0
-    ? sh('git', [...nm, '--literal-pathspecs', 'commit', '--only', '-q', '-m', message, '--', ...stagePaths])
-    : added;
-  committed = c.status === 0;
-  if (!committed) log(`\nPeringatan: commit gagal (${(c.stderr || c.stdout).trim().slice(0, 200)}). Perubahan tetap ada di working tree branch ${branch}.`);
-}
+const { branch, tag, committed } = applyInstallation({
+  target, stage, stamp, version: VERSION, isGit, update: UPDATE, inPlace: IN_PLACE,
+  branchName: opt('branch', UPDATE ? 'harness-update' : 'harness-v1'),
+  noCommit: flag('no-commit'), commitMessage: opt('commit-message'),
+  existing, removable, preserve: PRESERVE, hadV1, ignored: IGNORE, sh, die, checkTargetPath,
+});
 
 try { setInstaller(HERE); } catch { /* opsional */ }
 // Profil user (per orang, di luar repo) diimpor CLAUDE.md; dibuat kosong sekali agar impor tidak menunjuk berkas yang hilang.
@@ -320,19 +223,5 @@ try {
   if (!DRY && !fs.existsSync(userMd)) { fs.mkdirSync(path.dirname(userMd), { recursive: true }); fs.writeFileSync(userMd, HEADER.user); }
 } catch { /* opsional */ }
 try { addProject(target); } catch (e) { warnings.push(`gagal mendaftarkan project di ~/.harness: ${e.message}`); }
-log('\n## Selesai');
-table(['item', 'nilai'], [
-  ['mode', mode], ['service terdeteksi', det.services.map((s) => s.name).join(', ') || '-'],
-  ['cadangan', tag ? `tag ${tag}` : isGit ? '(repo tanpa commit)' : `.harness-backup-${stamp}/`],
-  ['branch', branch || '-'], ['commit', committed ? 'ya' : 'tidak'],
-  ['plugin', 'global (scope user): dipasang sekali per mesin, bukan per project'],
-]);
-if (warnings.length) log(`\nPeringatan:\n${warnings.map((w) => `- ${w}`).join('\n')}`);
-log('\n## Langkah berikutnya (kamu)');
-log('1. Plugin (/harness:init, /harness:update) global sekali per mesin:  node scripts/update-all.mjs --setup-plugin. Lewati bila sudah.');
-log('2. Cek:  node .claude/hooks/harness.mjs doctor');
-log('3. Akun git service: isi "git": {"default_account": "<akun>"} di harness.config.json, lalu  node .claude/hooks/harness.mjs git-auth --apply');
-log('4. Data 1.x (docs/work, sesi lama): di sesi claude ketik  /remap');
-log('5. Pakai: jelaskan tujuan sesi di pesan pertama; agent membuat topik di docs/topics/.');
-if (LEFTOVER.length || LEGACY_BLOCKS.some((k) => oldCfg[k])) log(`\nCatatan: sisa modul lama (${[...LEFTOVER, ...LEGACY_BLOCKS.filter((k) => oldCfg[k]).map((k) => `config.${k}`)].join(', ')}) dibiarkan apa adanya. Executor dan dispatch sudah dibuang di harness ini; hapus sendiri bila tidak diperlukan.`);
-if (tag) log(`\nKembali ke harness lama kapan saja:  git switch -c lama ${tag}`);
+printReport({ mode, services: det.services, tag, isGit, stamp, branch, committed, warnings,
+  leftovers: LEFTOVER, legacyBlocks: LEGACY_BLOCKS.filter((k) => oldCfg[k]) });

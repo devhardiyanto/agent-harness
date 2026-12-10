@@ -1,7 +1,7 @@
 // Satu folder per topik: docs/topics/YYYY-MM-DD/<slug>/{topic.md, plan.md, summary.md, lampiran/}. Status di frontmatter topic.md.
 import fs from 'node:fs';
 import path from 'node:path';
-import { slugify, today, writeAtomic } from './lib.mjs';
+import { DEFAULT_CONFIG, loadConfig, slugify, today, writeAtomic } from './lib.mjs';
 
 export const TOPICS_DIR = 'docs/topics';
 const DONE_1X = new Set(['closed', 'promoted', 'merged', 'done']);
@@ -19,7 +19,7 @@ export function setFm(text, key, value) {
   const lines = m[1].split(/\r?\n/);
   const i = lines.findIndex((l) => l.startsWith(`${key}:`));
   if (i >= 0) lines[i] = `${key}: ${value}`; else lines.push(`${key}: ${value}`);
-  return text.replace(m[0], `---\n${lines.join('\n')}\n---`);
+  return text.replace(m[0], () => `---\n${lines.join('\n')}\n---`);
 }
 
 export function listTopics(root) {
@@ -95,18 +95,21 @@ ref: ${ref || ''}
 - Di luar lingkup:
 
 ## Diskusi dan temuan
-| # | temuan | bukti (path:baris) | fakta/dugaan |
+| nama | temuan | bukti (path:baris) | fakta/dugaan |
 |---|---|---|---|
+<!-- nama: kebab-case yang menjelaskan isi, mis. harga-paket-default; jangan huruf/angka -->
 
 ## Keputusan
-| # | keputusan | tanggal |
+| nama | keputusan | tanggal |
 |---|---|---|
+<!-- nama: kebab-case yang menjelaskan isi, mis. harga-paket-default; jangan huruf/angka -->
 `;
 const PLAN_MD = (title) => `# Plan: ${title}
 
 ## Tugas
-| # | tugas | service | agent | status |
+| nama | tugas | service | agent | status |
 |---|---|---|---|---|
+<!-- nama: kebab-case yang menjelaskan isi, mis. harga-paket-default; jangan huruf/angka -->
 
 ## Aksi dan bukti
 <!-- per tugas: apa yang dikerjakan, perintah/test, hasil, PR -->
@@ -141,12 +144,11 @@ export function closeTopic(root, q, { date = today() } = {}) {
 // Topik sesi = path topik terakhir di input tool atau keluaran topic new/use; teks chat tidak dihitung.
 // Dibaca bertahap (≤ READ_MAX per refresh, mulai dari ekor untuk sesi besar) agar status line tidak dibatalkan karena lambat.
 const TOPIC_PATH = /docs[\\/]+topics[\\/]+(\d{4}-\d{2}-\d{2})[\\/]+([a-z0-9][a-z0-9_-]*)/gi;
-const SVC_PATH = /source-code[\\/]+([A-Za-z0-9][\w.-]*)/g;
 const READ_MAX = 1024 * 1024;
 function topicsIn(text) { const out = []; for (const m of String(text).matchAll(TOPIC_PATH)) out.push(`${m[1]}/${m[2].toLowerCase()}`); return out; }
-function evidence(line) {
+function evidence(line, svcPath) {
   const found = { topics: [], svcs: [], skills: [] };
-  if (!line.includes('topics') && !line.includes('source-code') && !line.includes('"Skill"') && !line.includes('command-name')) return found;
+  if (!line.includes('topics') && !line.includes('"tool_use"') && !line.includes('"Skill"') && !line.includes('command-name')) return found;
   let j; try { j = JSON.parse(line); } catch { return found; }
   const mc = j && j.message && j.message.content;
   const content = Array.isArray(mc) ? mc : typeof mc === 'string' ? [{ type: 'text', text: mc }] : [];
@@ -156,7 +158,7 @@ function evidence(line) {
     if (c && c.type === 'tool_use') {
       const inp = JSON.stringify(c.input || {});
       found.topics.push(...topicsIn(inp));
-      for (const m of inp.matchAll(SVC_PATH)) found.svcs.push(m[1]);
+      for (const m of inp.matchAll(svcPath)) found.svcs.push(m[1]);
     } else if (c && c.type === 'tool_result') {
       const t = Array.isArray(c.content) ? c.content.map((x) => (x && x.text) || '').join('\n') : String(c.content || '');
       for (const l of t.split(/\r?\n/)) if (/^(dibuat|sudah ada|dipakai): /.test(l)) found.topics.push(...topicsIn(l));
@@ -172,7 +174,12 @@ function recordSkillUse(root, names, date = today()) {
   for (const n of names) u[n.replace(/^.*:/, '')] = date;
   try { writeAtomic(f, JSON.stringify(u)); } catch { /* cache saja */ }
 }
-export function sessionTopic(root, payload = {}) {
+function servicePathPattern(dir) {
+  const parts = dir.split(/[\\/]+/).filter((part) => part && part !== '.');
+  const prefix = parts.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\\\/]+');
+  return prefix ? new RegExp(`(?:^|[^\\w.-])${prefix}[\\\\/]+([A-Za-z0-9][\\w.-]*)`, 'g') : /(?!)/g;
+}
+export function sessionTopic(root, payload = {}, servicesDir = loadConfig(root).services_dir) {
   const tp = payload.transcript_path;
   const sid = String(payload.session_id || '').replace(/[^\w-]/g, '');
   if (!tp || !sid) return null;
@@ -180,11 +187,15 @@ export function sessionTopic(root, payload = {}) {
   const sf = path.join(stateDir, `topic-${sid}.json`);
   let st = { offset: -1, id: null, svcs: [] };
   try { st = { ...st, ...JSON.parse(fs.readFileSync(sf, 'utf8')) }; } catch { /* belum ada */ }
+  const serviceDir = typeof servicesDir === 'string' && servicesDir.trim() ? servicesDir : DEFAULT_CONFIG.services_dir;
+  if ((st.servicesDir ?? DEFAULT_CONFIG.services_dir) !== serviceDir) st = { offset: -1, id: null, svcs: [] };
   let size = 0; try { size = fs.statSync(tp).size; } catch { return null; }
   if (st.offset < 0) { st.offset = Math.max(0, size - READ_MAX); st.lead = st.offset > 0; } // pertama kali: sesi besar mulai dari ekor
   else if (st.lead === undefined) st.lead = false;
   if (size < st.offset) st = { offset: 0, id: null, svcs: [] }; // transcript baru/terpotong
+  st.servicesDir = serviceDir;
   if (size > st.offset) {
+    const svcPath = servicePathPattern(serviceDir);
     const fd = fs.openSync(tp, 'r');
     try {
       const len = Math.min(size - st.offset, READ_MAX);
@@ -197,7 +208,7 @@ export function sessionTopic(root, payload = {}) {
         const svcs = new Set(st.svcs || []);
         const used = new Set();
         for (const line of buf.subarray(skip, end).toString('utf8').split('\n')) {
-          const f = evidence(line);
+          const f = evidence(line, svcPath);
           if (f.topics.length) { st.id = f.topics[f.topics.length - 1]; svcs.clear(); }
           for (const sv of f.svcs) svcs.add(sv);
           for (const sk of f.skills) used.add(sk);

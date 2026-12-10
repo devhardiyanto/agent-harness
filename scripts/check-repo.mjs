@@ -189,6 +189,30 @@ check('tanpa penanda "v1" pada nama plugin, judul, dan skill', (bad) => {
   for (const d of skillDirs) if (/v\d/.test(d)) bad(`skill ${d}: nama berpenanda versi`);
 });
 
+// 14. aturan jawaban ringkas dan kolom nama pada topik baru.
+check('aturan jawaban ringkas dan nama deskriptif', (bad) => {
+  const style = read('kernel/.claude/output-styles/harness.md');
+  for (const marker of ['8 baris', 'Koreksi:', 'kode tanpa arti']) {
+    if (!style.includes(marker)) bad(`output style belum memuat ${marker}`);
+  }
+  const examples = style.match(/^- Buruk: .+\r?\n- Baik: .+/gm) || [];
+  if (examples.length < 3) bad('output style perlu tiga pasangan contoh buruk/baik');
+  const rules = read('kernel/.claude/rules/output.md');
+  for (let id = 8; id <= 14; id++) {
+    const code = `O-${String(id).padStart(2, '0')}`;
+    if (!rules.includes(`- ${code}. `)) bad(`aturan ${code} belum ada`);
+  }
+  const topics = read('kernel/.claude/hooks/topics.mjs');
+  for (const [name, tables] of [['TOPIC_MD', 2], ['PLAN_MD', 1]]) {
+    const start = topics.indexOf(`const ${name} =`);
+    const end = topics.indexOf('`;', start);
+    const template = start >= 0 && end >= 0 ? topics.slice(start, end) : '';
+    if (/^\|\s*#\s*\|/m.test(template) || (template.match(/^\| nama \|/gm) || []).length !== tables) {
+      bad(`templat ${name} harus memakai kolom nama`);
+    }
+  }
+});
+
 let failed = 0;
 for (const r of results) {
   console.log(`${r.errs.length ? 'GAGAL' : 'OK   '}  ${r.name}`);

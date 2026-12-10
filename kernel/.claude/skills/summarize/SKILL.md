@@ -36,6 +36,7 @@ diperbarui YYYY-MM-DD · topik: docs/topics/YYYY-MM-DD/<slug>/ · PR: <url> bila
 path penting, perintah, istilah
 ```
 - Satu butir satu baris; rujuk path/URL, jangan menyalin isi berkas.
+- Rujuk tugas dan temuan dengan deskripsinya. Bila perlu, tambahkan nilai kolom `nama` dari topik.
 - Fakta yang sudah dicek dipisah dari dugaan.
 - Tanpa secret, kredensial, PII, atau data produksi.
 - Jangan commit.

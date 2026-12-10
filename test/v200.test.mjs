@@ -801,3 +801,58 @@ test('memori pecah memakai tanggal pertama yang tidak melewati hari ini', async 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('topic new menamai tugas, temuan, dan keputusan di topik baru', () => {
+  const root = project({ v1: true });
+  const created = hx(root, 'topic', 'new', 'Uji label deskriptif');
+  assert.equal(created.status, 0, created.stderr);
+  const rel = /dibuat: (docs\/topics\/\S+)\//.exec(created.stdout)[1];
+  const topic = rd(root, `${rel}/topic.md`);
+  const plan = rd(root, `${rel}/plan.md`);
+  assert.match(topic, /^\| nama \| temuan \|/m);
+  assert.match(topic, /^\| nama \| keputusan \|/m);
+  assert.match(plan, /^\| nama \| tugas \|/m);
+  assert.equal((`${topic}\n${plan}`.match(/^<!-- nama: kebab-case/gm) || []).length, 3);
+});
+
+test('topik sesi mendeteksi service dari services_dir di input Windows dan POSIX', async (t) => {
+  const { sessionTopic } = await import('../kernel/.claude/hooks/topics.mjs');
+  const { statusData } = await import('../kernel/.claude/hooks/statusline.mjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'svc-dir-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const id = '2026-11-10/cek-service';
+  wr(root, `docs/topics/${id}/topic.md`, '# Cek service\n');
+  for (const svc of ['api', 'web']) fs.mkdirSync(path.join(root, 'services', svc), { recursive: true });
+  const payload = { session_id: 'cek', transcript_path: path.join(root, 't.jsonl') };
+  const line = (input) => JSON.stringify({ message: { content: [{ type: 'tool_use', input }] } }) + '\n';
+  wr(root, 't.jsonl', line({ file_path: `docs/topics/${id}/topic.md` }) +
+    line({ file_path: 'source-code/asal/src/a.js' }) +
+    line({ file_path: 'D:\\dev\\proj\\services\\api\\src\\a.js' }) +
+    line({ file_path: '/workspace/proj/services/web/src/b.js' }) +
+    line({ file_path: '/workspace/proj/myservices/tidak-cocok/src/c.js' }));
+  assert.deepEqual(sessionTopic(root, payload).services, ['asal']);
+  wr(root, 'harness.config.json', '{"services_dir":"services"}');
+  assert.deepEqual(sessionTopic(root, payload).services, ['api', 'web']);
+  assert.deepEqual(statusData(root, payload).services, ['api', 'web']);
+});
+
+test('frontmatter menyimpan pola pengganti sebagai teks literal', async () => {
+  const { setFm, readFm } = await import('../kernel/.claude/hooks/topics.mjs');
+  const value = 'harga $& diskon $1 dan $$';
+  const text = '---\njudul: lama\nstatus: open\n---\n# Isi\n';
+  const updated = setFm(text, 'judul', value);
+  assert.equal(readFm(updated).judul, value);
+  assert.equal(readFm(setFm(text, 'catatan', value)).catatan, value);
+  assert.match(updated, /# Isi\n$/);
+});
+
+test('slug judul non-Latin stabil dan berbeda tanpa mengubah slug ASCII biasa', async () => {
+  const { slugify } = await import('../kernel/.claude/hooks/lib.mjs');
+  const first = slugify('日本語の要件');
+  const second = slugify('中文需求');
+  assert.match(first, /^topik-[0-9a-f]{6}$/);
+  assert.match(second, /^topik-[0-9a-f]{6}$/);
+  assert.notEqual(first, second);
+  assert.equal(slugify('日本語の要件'), first);
+  assert.equal(slugify('Tolong Perbaiki Harga Paket'), 'perbaiki-harga-paket');
+});

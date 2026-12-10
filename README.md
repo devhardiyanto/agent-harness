@@ -151,15 +151,21 @@ Harness tidak memasang atau memperbarui plugin ini.
 ### 5.1 Buka sesi dengan tujuan
 
 Jalankan `claude` di root, tulis tujuan di pesan pertama. Contoh: *"analisa promo checkout di event-backend, kenapa diskon dobel"*.
-Agent membuat `docs/topics/<hari ini>/<slug>/` berisi `topic.md` dan `plan.md`. Nama topik tampil di status line.
+Agent membuat `docs/topics/<hari ini>/<slug>/` berisi `topic.md` dan `plan.md`. Nama topik tampil di status line. Jika judul tidak menghasilkan slug ASCII, topik memakai `topik-<hash pendek>` yang stabil untuk judul itu.
+
+Service yang tampil dari aktivitas sesi mengikuti `services_dir` di konfigurasi harness.
+
+### Gaya respons
+
+Jawaban harness maksimal 8 baris kecuali pengguna meminta detail. Chat berisi hasil, satu baris bukti, dan langkah berikutnya bila berubah. Rincian masuk ke berkas topik atau lampiran. Dalam chat, sebut deskripsi tugas dan temuan agar jelas walau dibaca tanpa tabel.
 
 ### 5.2 Diskusi
 
-Agent menganalisa sebatas yang ditanya. Temuan (fakta dengan `path:baris`, atau dugaan) dan keputusan dicatat di `topic.md`. Pertanyaan keputusan berbentuk tabel, rekomendasi di urutan pertama.
+Agent menganalisa sebatas yang ditanya. Temuan (fakta dengan `path:baris`, atau dugaan) dan keputusan dicatat di `topic.md`. Pertanyaan keputusan cukup satu kalimat, dengan rekomendasi di urutan pertama bila ada opsi.
 
 ### 5.3 Rencana
 
-Tugas ditulis ke `plan.md`: tugas · service · agent · status. Sebelum menyentuh service, agent mengecek knowledge-nya (bagian 8).
+Tugas ditulis ke `plan.md` dengan kolom nama, tugas, service, agent, dan status. Kolom `nama` pada tugas, temuan, dan keputusan memakai kebab-case deskriptif, mis. `harga-paket-default`. Topik lama tetap bisa dilanjutkan memakai format yang sudah ada. Sebelum menyentuh service, agent mengecek knowledge-nya (bagian 8).
 
 ### 5.4 Eksekusi
 
@@ -605,7 +611,7 @@ Topik lama dari 2.0 tetap bisa dilanjutkan dengan kalimat biasa (bagian 5.7). To
 
 | berkas | ID | isi |
 |---|---|---|
-| `output.md` | O-01..O-07 | jawaban langsung, ringkas, objektif, sebatas yang ditanya |
+| `output.md` | O-01..O-14 | jawaban langsung, ringkas, objektif, sebatas yang ditanya |
 | `orkestrator.md` | T-01..T-12 | delegasi ke agent, bukti, review |
 | `git.md` | G-01..G-07 | akun per service, branch kerja, tanpa penanda AI |
 | `security.md` | S-01..S-07 | data, secret, token curl, dependency, tindakan berisiko |
@@ -639,6 +645,8 @@ Teks aturan disalin (bukan plugin hulu) dengan sedikit penyesuaian; daftar perub
 
 | gejala | langkah |
 |---|---|
+| `※ recap` muncul | fitur Claude Code, bisa dimatikan lewat `/config` |
+| `result:` / `needs input:` muncul | kemungkinan berasal dari mode sesi background Claude Code. Asalnya belum terverifikasi |
 | status line hilang | sebelum 2.2.4: hilang setelah `cd` ke subfolder (path relatif) → update harness. Masih hilang: kirim isi `cat .claude/state/statusline.log`. Claude Code memang menyembunyikannya saat menu help dan prompt izin terbuka |
 | `gh` di sesi claude 401 padahal di terminal normal | tutup dan buka ulang Claude Code; jangan logout akun |
 | `git-auth` "belum terpasang" | `git-auth --apply` |
@@ -660,6 +668,8 @@ Teks aturan disalin (bukan plugin hulu) dengan sedikit penyesuaian; daftar perub
 ---
 
 ## 16. Pengembangan harness
+
+`install.mjs` adalah titik masuk installer. Modul di `scripts/installer/` menangani prasyarat, deteksi, persiapan staging, penggabungan settings, penerapan, dan laporan.
 
 | perintah | guna |
 |---|---|
