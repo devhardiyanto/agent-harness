@@ -213,6 +213,20 @@ check('aturan jawaban ringkas dan nama deskriptif', (bad) => {
   }
 });
 
+// 15. format PR service dan laporan spesialis.
+check('aturan titik perubahan PR dan laporan spesialis', (bad) => {
+  const git = read('kernel/.claude/rules/git.md');
+  const rule = git.split(/^- G-08\. /m)[1]?.split(/^- G-\d+\. /m)[0] || '';
+  const template = /```markdown\r?\n([\s\S]*?)```/.exec(rule)?.[1] || '';
+  for (const title of ['Ringkasan', 'Titik perubahan', 'Verifikasi', 'Risiko']) {
+    if (!template.split(/\r?\n/).some((line) => line.trim() === `## ${title}`)) bad(`templat G-08 belum memuat bagian ${title}`);
+  }
+  for (const agent of ['nikola-be', 'hana-fe', 'freya-dba', 'kofi-ops']) {
+    const report = read(`kernel/.claude/agents/${agent}.md`).split(/^Laporan ke pemanggil:/m)[1] || '';
+    if (!/^Titik perubahan:/m.test(report)) bad(`${agent}: format laporan belum memuat Titik perubahan`);
+  }
+});
+
 let failed = 0;
 for (const r of results) {
   console.log(`${r.errs.length ? 'GAGAL' : 'OK   '}  ${r.name}`);

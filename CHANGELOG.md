@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.6.2
+- Body PR service memakai titik perubahan perilaku dengan permalink ke baris sisi baru diff. Laporan spesialis menyertakan titik perubahan sebagai bahan penyusunan PR.
+
 ## 2.6.1
 - Working set menampilkan ringkasan maksimal 160 karakter plus tautan simpul. `ingat` tetap menampilkan fakta lengkap.
 - Skill `belajar` menargetkan isi simpul maksimal 400 karakter dan menangani permintaan "ringkas memori". Laporan memori menunjukkan simpul yang panjang atau belum diringkas.

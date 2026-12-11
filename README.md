@@ -435,7 +435,7 @@ GH_TOKEN="$(gh auth token --user <akun>)" gh pr create -R <owner/repo> ...
 
 ### 10.4 Commit dan PR atas nama kamu
 
-Commit, PR, dan komentar di repo service tanpa penanda AI (aturan G-07). Body PR: ringkasan perubahan, cara uji, risiko. Merge PR selalu kamu yang melakukan.
+Commit, PR, dan komentar di repo service tanpa penanda AI (aturan G-07). Body PR memakai Ringkasan, Titik perubahan dengan permalink ke commit, Verifikasi, dan Risiko bila relevan (G-08). Titik perubahan menjelaskan dampak perilaku berdasarkan baris sisi baru diff. Merge PR selalu kamu yang melakukan.
 
 ---
 
@@ -614,7 +614,7 @@ Topik lama dari 2.0 tetap bisa dilanjutkan dengan kalimat biasa (bagian 5.7). To
 |---|---|---|
 | `output.md` | O-01..O-14 | jawaban langsung, ringkas, objektif, sebatas yang ditanya |
 | `orkestrator.md` | T-01..T-12 | delegasi ke agent, bukti, review |
-| `git.md` | G-01..G-07 | akun per service, branch kerja, tanpa penanda AI |
+| `git.md` | G-01..G-08 | akun per service, branch kerja, dan body PR dengan titik perubahan |
 | `security.md` | S-01..S-07 | data, secret, token curl, dependency, tindakan berisiko |
 | `minimalis.md` | M-01..M-07 | ambil solusi terkecil |
 | `knowledge.md` | K-01..K-04 | format knowledge service |
