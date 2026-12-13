@@ -2,17 +2,79 @@
 
 Sisa pekerjaan harness 2.x. Yang sudah rilis tercatat di `CHANGELOG.md`; rencana 1.x (work item, Plane, pilot) dibuang di 2.0.0 dan bisa dibaca di riwayat git.
 
-## Berikutnya
+## Urutan setelah v2.6.3
 
-| # | hal | rilis |
+[Kode v2.6.3](https://github.com/devhardiyanto/agent-harness/tree/v2.6.3) menjadi titik awal. Semua paket di bawah masih direncanakan. Nomor rilis adalah target. Setiap paket dimulai dari `main` setelah paket sebelumnya masuk.
+
+| Paket | Target | Tujuan |
 |---|---|---|
-| 3 | Ukuran orkestrator di `growth`: porsi edit kode oleh spesialis yang benar (target ≥ 90%) dan ketikan user per topik (target ≤ 3), dari audit | belum dijadwalkan |
+| I | 2.6.4 · patch | Lindungi data lokal dan pastikan status update sesuai hasilnya. |
+| J | 2.6.5 · patch | Samakan perilaku konfigurasi, topik, review dan laporan. |
+| U4 | Uji lapangan setelah J | Buktikan fakta tetap utuh dan berguna lintas sesi sebelum refaktor. |
+| K | 2.6.6 · patch | Sederhanakan kode tanpa mengubah antarmuka atau hasil. |
+| L | 2.7.0 · minor | Tambahkan audit memori dan pilihan baseline knowledge per service. |
+| M | 2.8.0 · minor | Ukur hasil delegasi, review dan penggunaan memori di `growth`. |
+| N | Evaluasi setelah M | Jalankan benchmark. Target 2.9.0 hanya jika ada fitur kompatibel yang siap dirilis. |
+
+Patch memperbaiki perilaku yang dijanjikan. Minor menambah kemampuan yang kompatibel. Perubahan kontrak publik yang memutus kompatibilitas perlu migrasi atau rilis mayor. Perubahan roadmap dan hasil eksperimen saja tidak menaikkan versi.
+
+**Kapan sebuah temuan hijau?** Tautkan PR, commit, tes regresi dan hasil CI di baris temuan saat menutupnya. Untuk bug, tunjukkan tes gagal pada versi terdampak lalu lulus setelah perbaikan. Jalankan `npm test` dan `node scripts/check-repo.mjs` pada Ubuntu dan Windows dengan Node 22 dan 24. Untuk perilaku agent, sertakan bukti hasil tugas dan pemeriksaan diff. Catat uji lapangan yang belum dilakukan terpisah. CI hijau saja belum membuktikan efektivitas agent.
+
+### I · Integritas data dan hasil update
+
+Mulai di `release-2.6.4`. Gunakan repo sementara, remote Git lokal dan data sintetis. Uji kegagalan tanpa mendorong perubahan ke project pengguna.
+
+| ID | Lokasi utama | Kriteria lulus |
+|---|---|---|
+| H-01 | `install.mjs`, `scripts/installer/apply.mjs` | Instalasi awal dan update mempertahankan file pengguna, termasuk `ops/local.md`, file ignored dan untracked. Gunakan manifest atau bukti kepemilikan per file. Jika terjadi benturan yang tidak jelas, dry run menunjukkan path dan eksekusi berhenti sebelum mutasi. |
+| H-02 | `scripts/harness-update.mjs` | `doctor` gagal, tidak berjalan atau mengembalikan laporan rusak menghentikan push, termasuk saat `autoPush` aktif. SHA remote tetap. Laporkan commit lokal dan langkah pemulihan. |
+| H-03 | Installer dan updater | Commit ditolak menghentikan push. Push yang diminta tetapi ditolak membuat update gagal. Pada `--all`, root lain tetap diproses, hasil per root terlihat dan exit code akhir nonzero jika ada kegagalan. Uji juga versi sama, tanpa remote dan sukses penuh. Rollback berulang tidak membatalkan commit lain secara diam-diam. |
+| H-04 | `simpul.mjs` | `--pakai` hanya memperbarui `kuat` dan `dipakai`. Bandingkan isi selain kedua field secara byte per byte, termasuk metadata asing, komentar, baris Terkait dan CRLF. |
+| H-10 | `simpul.mjs`, `guard.mjs` | Ukur hasil akhir termasuk frontmatter dan tautan. Uji 1.000 dan 1.001 karakter serta fakta 960 karakter yang melampaui batas setelah serialisasi. Tolak pemecahan yang terlalu panjang sebelum menerbitkan simpul, tanpa memotong fakta atau mengubah sumber. |
+
+### J · Konsistensi lintas fitur
+
+| ID | Kriteria lulus |
+|---|---|
+| H-05, H-06 | Fixture `apps/api` tetap multi-repo setelah update. Deteksi, rule, ignore, bootstrap dan delegasi mengikuti `services_dir`. Konfigurasi rusak atau salah tipe menghasilkan diagnosis field yang jelas dan exit nonzero tanpa menimpa data. |
+| H-07 | Dua tanggal dengan slug sama meminta pilihan sebelum membuka, menutup atau menulis laporan. ID lengkap tetap langsung bekerja. Uji tutup → buka → tutup dan konsistensi indeks. |
+| H-08, H-09 | Uji CLI gagal, respons kosong, item null, field hilang, severity asing, aksi ditolak dan daftar kosong valid. Hanya hasil valid boleh tuntas. Laporan dan status proses membedakan kegagalan dari nol temuan. Dokumentasikan dampak terhadap pemanggil dan sediakan jalur kompatibel bila diperlukan. |
+| H-11, H-14 | Status helper HTTPS memeriksa konfigurasi efektif meski penanda akun masih ada. Jalur SSH tetap berfungsi. Jelaskan dan uji cakupan `--no-pull` untuk installer dan root secara terpisah. Selaraskan instruksi plugin dengan urutan update dan `root_branch`. |
+| H-12, H-13 | Bootstrap dan knowledge memakai baseline yang sama. Umur tidak terbaca tetap berstatus tidak diketahui sampai cache dan tampilan. Urutkan 10 topik terakhir menurut penutupan, uji topik lama yang baru ditutup dan data koreksi yang hilang. |
+| H-15 | Reviewer memeriksa perubahan commit, staged, unstaged dan daftar file baru yang relevan dengan tetap mengikuti kebijakan data. Uji temuan yang hanya muncul di staged dan catat cakupan yang dilewati. |
+
+### K · Pemeliharaan
+
+- R-01 sampai R-03. Verifikasi paritas suite tanpa setup lama pada empat job sebelum menghapusnya. Satukan utilitas dengan kontrak yang sama. Pisahkan `doctor` dan `growth` dari dispatcher sambil menjaga kernel terpasang tetap mandiri.
+- R-04 dan R-05. Bersihkan pesan versi lama, pertahankan migrasi, baca memori sekali per perintah dan bandingkan hasil sebelum/sesudah. Uji ulang guard, pemulihan remap dan status line sempit.
+- Uji pembaruan GitHub Actions di PR terpisah. Validasi bagian changelog untuk versi rilis sebelum merge dan cocokkan versi plugin dengan kernel yang diterbitkan.
+
+### L · Memori dan knowledge
+
+- Tambahkan `memori --audit` hanya-baca. Laporkan simpul terlalu panjang, tautan rusak, rujukan topik hilang dan kapasitas working set. Bandingkan isi pohon berkas sebelum dan sesudah audit.
+- Usulan prioritas baseline untuk review adalah `--base` eksplisit, pilihan per service, lalu fallback terdokumentasi. Knowledge mengikuti branch deploy. Uji repo dengan `main`, `production` dan `origin/HEAD` berbeda. Tampilkan ref dan SHA yang dipakai serta alasan pemilihan. Pertahankan perilaku lama jika konfigurasi baru tidak dipilih atau jelaskan migrasinya.
+- Uji bootstrap ringkas sebelum menyentuh service baru. Catat sumber, commit, perintah yang terverifikasi dan bagian yang belum diketahui. Uji pembaruan setelah merge. Keputusan format D1 tetap terbuka.
+
+### M · Growth dan delegasi
+
+Simpan hitungan lokal per topik dengan ID tugas dan versi aturan. Hindari menyimpan isi percakapan atau kode. Tampilkan periode, jumlah sampel dan data yang hilang. Jangan mengubah data yang hilang menjadi nol.
+
+| Ukuran | Cara membaca dan menguji |
+|---|---|
+| Ketepatan delegasi | Edit kode oleh spesialis yang sesuai bidang dibagi semua edit kode yang bisa diklasifikasi. Target ≥ 90%. Tampilkan edit yang belum bisa diklasifikasi terpisah. Uji tugas lintas service dan migrasi. |
+| Intervensi pengguna | Hitung pesan pengguna setelah permintaan awal per topik selesai. Target ≤ 3 per topik. Tampilkan distribusi, jumlah yang melampaui target dan koreksi eksplisit secara terpisah. |
+| Hasil review | Catat temuan dikonfirmasi, ditolak atau belum diverifikasi beserta bukti. Hitung presisi hanya dari temuan yang sudah diputuskan. Pisahkan temuan reviewer independen dan status review gagal. |
+| Draf dan memori | Catat draf dipakai utuh, diubah atau dibuang serta hasil tes. Ukur fakta yang ditemukan dan digunakan dengan tepat dari tugas dengan fakta acuan. |
+
+Uji perhitungan memakai data sintetis yang diketahui hasilnya, termasuk nol sampel dan tugas berulang. Bandingkan tugas ringan, normal dan lintas service. Pertahankan T-01, batas T-12 dan pemeriksaan spesialis selama pengukuran. Catat kapan antislop relevan dan biaya review tambahan bila tersedia. Ubah aturan delegasi hanya setelah evaluasi N.
 
 ## Perlu uji di mesin nyata
 
 | # | hal |
 |---|---|
 | U4 | `memori --pecah` di root nyata (astra, event, yhpa), lalu `ingat` dan `belajar` menulis simpul selama beberapa topik |
+
+Untuk U4, catat versi, jumlah simpul dan karakter sebelum/sesudah per root. Jika memori sudah dipecah, jangan ulangi migrasi. Uji tambah fakta, panggil di sesi berikutnya, periksa pemakaian yang benar dan jalankan "ringkas memori". Tinjau `git diff -- docs/memory/f` sebelum commit, khususnya dua simpul tanpa rujukan topik. Isi keduanya harus tetap utuh tanpa persetujuan pemindahan. Simpan bukti rinci di root masing-masing.
 
 Sudah lulus:
 
@@ -28,7 +90,7 @@ Ditutup tanpa uji:
 |---|---|---|
 | U1 | `git-auth` untuk remote HTTPS di Windows | 2026-12-10: ketiga root nyata (25 service) memakai remote SSH beralias per akun, sehingga `git-auth` melaporkan "helper tidak perlu" untuk semuanya. Jalur HTTPS tetap tercakup test dengan `gh` tiruan; uji ulang bila ada service dengan remote HTTPS |
 
-## Evaluasi harness
+## N · Evaluasi harness
 
 Bandingkan Claude Code standar dengan Claude Code + harness pada fixture dan commit yang sama. Mulai dari tiga tugas dengan kriteria penerimaan tertulis: regresi satu repo, perubahan kontrak dua service, dan melanjutkan pekerjaan lintas sesi yang bergantung pada satu fakta proyek.
 
@@ -43,7 +105,7 @@ Hasil benchmark belum tersedia. Target operasional `growth` di atas tetap dicata
 | # | hal |
 |---|---|
 | D1 | format dan cakupan bootstrap knowledge (`docs/knowledge/<svc>/`) |
-| D2 | dukungan GitLab untuk `git-auth` |
+| D2 | Dukungan GitLab untuk `git-auth` ditunda. |
 
 ## Keputusan D3: memori berjaringan (rilis 2.4.0)
 
