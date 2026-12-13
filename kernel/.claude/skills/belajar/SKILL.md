@@ -35,7 +35,7 @@ Tinjau percakapan sesi ini. Simpan hanya yang **ada buktinya** di percakapan (pe
   asal: <YYYY-MM-DD/slug topik sesi ini>
   kuat: 1
   dipakai: <YYYY-MM-DD hari ini>
-  ringkas: <satu kalimat singkat untuk MEMORY.md>
+  ringkas: <satu kalimat ≤ 100 karakter untuk MEMORY.md>
   ---
   <satu fakta, tanpa tanggal, tanpa cerita>
 
@@ -43,7 +43,13 @@ Tinjau percakapan sesi ini. Simpan hanya yang **ada buktinya** di percakapan (pe
   ```
   Cek dulu `node .claude/hooks/harness.mjs ingat <kata>`: fakta yang sudah ada → ubah simpulnya, jangan buat kembar.
 - Target isi satu fakta ≤ 400 karakter. Simpan bukti, langkah panjang, dan riwayat di topik. Rujuk melalui `Terkait: [[topik:<tanggal>/<slug>]]`.
-- "ringkas memori" → baca simpul tanpa `ringkas:` atau dengan isi > 400 karakter. Tambahkan ringkasan pada yang belum punya dan cek ringkasan simpul panjang. Pertahankan makna fakta. Jika tambahan melampaui batas keras 1.000 karakter, pindahkan rincian ke topik dan pertahankan fakta beserta rujukannya. Jalankan `node .claude/hooks/harness.mjs memori --bangun` setelah selesai.
+- Target `ringkas:` ≤ 100 karakter dalam satu kalimat (subjek → aturan atau aksi). Hilangkan nomor PR, tanggal, dan nama orang kecuali merupakan inti fakta.
+- "ringkas memori" → jalankan `node .claude/hooks/harness.mjs memori` dan catat jumlah simpul serta karakter working set sebelum perubahan. Periksa semua simpul karena laporan hanya menampilkan contoh.
+  1. Lengkapi `ringkas:` yang kosong dan pendekkan yang > 100 karakter. Ubah hanya field ini dulu.
+  2. Untuk isi > 400 karakter, cek tautan `[[topik:<tanggal>/<slug>]]` dan keberadaan folder `docs/topics/<tanggal>/<slug>/`. Jika ada, pastikan bukti dan riwayat tersimpan di sana sebelum memadatkan isi ke ≤ 400 karakter. Pertahankan fakta, perintah, peringatan, dan tautan.
+  3. Isi > 400 karakter tanpa rujukan topik yang masih ada jangan diubah. Sebutkan slug dan tanya user apakah rincian perlu dipindah ke `docs/knowledge/<svc>/` atau dibiarkan. Field `asal:` saja tidak cukup.
+  4. Jika berkas akan melebihi batas keras 1.000 karakter, simpan rincian di topik atau knowledge dan sisakan fakta beserta rujukan di simpul. Tanpa rujukan topik yang ada, tunda penulisan sampai user menyetujui pemindahan.
+  5. Tinjau `git diff -- docs/memory/f`, lalu jalankan `node .claude/hooks/harness.mjs memori --bangun`. Laporkan jumlah ringkasan ditambah dan dipendekkan secara terpisah, slug isi yang dipadatkan dan yang dilewati, serta working set sebelum → sesudah (simpul dan karakter).
 - `Terkait:` hanya untuk hubungan yang jelas dari isi (fakta yang saling menjelaskan, service yang sama). Tidak ada → tanpa baris itu.
 - Simpul yang dipakai di sesi ini dan terbukti benar → `memori --pakai <simpul>`.
 - "lupakan <kata>" → `memori --hapus <simpul>` (lebih dari satu cocok → tanya).
@@ -74,4 +80,4 @@ dibuat: YYYY-MM-DD
 Maks ±6.000 karakter. Tanpa secret, tanpa data produksi.
 
 ## 4. Lapor
-Satu baris: "belajar: memori +N, user +N, skill <nama> (baru/diperbarui)" atau "belajar: tidak ada yang disimpan".
+Untuk "ringkas memori", ikuti laporan bagian 2b. Untuk permintaan lain, gunakan satu baris: "belajar: memori +N, user +N, skill <nama> (baru/diperbarui)" atau "belajar: tidak ada yang disimpan".

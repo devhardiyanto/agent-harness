@@ -227,6 +227,14 @@ check('aturan titik perubahan PR dan laporan spesialis', (bad) => {
   }
 });
 
+// 16. Batasi pemeriksaan ke langkah memori berjaringan.
+check('target ringkasan dan perlindungan isi simpul', (bad) => {
+  const skill = read('kernel/.claude/skills/belajar/SKILL.md');
+  const section = skill.split(/^## 2b\. /m)[1]?.split(/^## /m)[0] || '';
+  if (!/ringkas:.*≤\s*100\b/.test(section)) bad('belajar 2b perlu target ringkas ≤ 100 karakter');
+  if (!/tanpa rujukan topik[^.]*jangan diubah/i.test(section)) bad('belajar 2b perlu melindungi isi tanpa rujukan topik');
+});
+
 let failed = 0;
 for (const r of results) {
   console.log(`${r.errs.length ? 'GAGAL' : 'OK   '}  ${r.name}`);

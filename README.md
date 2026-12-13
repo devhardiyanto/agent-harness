@@ -289,13 +289,13 @@ Pemicu langsung: *"ingat: …"* (memori project), *"ingat user: …"* (profil), 
 
 | hal | perilaku |
 |---|---|
-| simpul | `docs/memory/f/<slug>.md`: frontmatter `tag`, `asal` (topik asal), `kuat`, `dipakai`, dan opsional `ringkas:` satu kalimat. Target isi satu fakta ≤ 400 karakter. Simpan bukti panjang di topik; `Terkait: [[simpul]], [[knowledge:<svc>]], [[topik:<tanggal>/<slug>]]` |
+| simpul | `docs/memory/f/<slug>.md`: frontmatter `tag`, `asal` (topik asal), `kuat`, `dipakai`, dan opsional `ringkas:` satu kalimat (target ≤ 100 karakter, subjek → aturan atau aksi). Target isi satu fakta ≤ 400 karakter. Simpan bukti panjang di topik; `Terkait: [[simpul]], [[knowledge:<svc>]], [[topik:<tanggal>/<slug>]]` |
 | working set | `MEMORY.md` disusun `memori --bangun` dari simpul terkuat (lalu yang paling baru dipakai) sampai batas `learn.memory_chars`. Tiap baris berisi ringkasan maksimal 160 karakter dan `[[slug]]`. Jika `ringkas:` kosong, dipakai kalimat pertama atau baris pertama isi. Tetap dimuat tiap sesi; jangan diedit langsung (guard menolak) |
 | memanggil | `node .claude/hooks/harness.mjs ingat <kata>`: cocokkan tag, nama, isi; ikut tautan satu lompatan (keluar dan masuk); sebut topik/knowledge yang dirujuk. Urutan B-04: memori → `ingat` → skill → knowledge → `topic find` → kode |
 | menguat | simpul yang terbukti menjawab → `memori --pakai <simpul>` (kuat +1) |
 | lupa | hanya dilaporkan: simpul di luar working set yang tidak dipakai > `learn.fact_unused_days` (120) muncul di `memori`/`growth`. Arsip lewat `memori --arsip <simpul>` setelah kamu setuju; tidak ada yang diarsip otomatis |
 | cakupan | per root. `USER.md` tetap satu berkas |
-| `"ringkas memori"` | skill `belajar` meninjau simpul panjang atau tanpa ringkasan, lalu membangun ulang working set. Lihat jumlahnya lewat `memori` |
+| `"ringkas memori"` | skill `belajar` melengkapi atau memendekkan ringkasan dulu. Isi > 400 karakter boleh dipadatkan jika ada tautan ke folder topik yang masih ada. Jika tidak, isi tetap dan agent bertanya dulu. Laporan mencantumkan slug yang dipadatkan atau dilewati dan working set sebelum → sesudah. `memori` menampilkan jumlah ringkasan > 100 karakter dan maksimal 5 contoh slug |
 | `"ingat: …"` / `"lupakan …"` | jadi tulis simpul + `memori --bangun` / `memori --hapus <simpul>` |
 
 `ingat <kata>` adalah perintah yang dijalankan agent untuk memanggil fakta; *"ingat: …"* dari kamu tetap berarti menyimpan.

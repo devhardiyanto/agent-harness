@@ -172,7 +172,7 @@ switch (cmd) {
       const nodes = simpul.listNodes(root);
       const ws = simpul.workingSet(root, cfg, nodes);
       const arsip = simpul.listNodes(root, simpul.ARCHIVE_DIR).length;
-      const { missing, long } = simpul.summaryStats(nodes);
+      const { missing, long, longSummaries } = simpul.summaryStats(nodes);
       const describe = (list) => list.length
         ? `${list.length} · ${list.map((n) => n.slug).sort().slice(0, 5).join(', ')}`
         : '0';
@@ -180,6 +180,7 @@ switch (cmd) {
         ['simpul', ws.total],
         ['working set (MEMORY.md)', `${ws.slugs.length} simpul · ${ws.chars}/${ws.limit} karakter${simpul.inSync(root, cfg, ws) ? '' : ' · tidak sesuai simpul → memori --bangun'}`],
         ['simpul tanpa ringkas', describe(missing)],
+        [`ringkas > ${simpul.SUMMARY_TARGET} karakter`, describe(longSummaries)],
         [`simpul > ${simpul.NODE_TARGET} karakter`, describe(long)],
         ['arsip', arsip],
       ]));

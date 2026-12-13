@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.3
+- `memori` melaporkan ringkasan di atas target 100 karakter. Batas tampilan tetap 160 karakter.
+- "ringkas memori" mendahulukan ringkasan, meminta persetujuan sebelum memadatkan isi tanpa rujukan topik yang masih ada, dan melaporkan perubahan working set.
+
 ## 2.6.2
 - Body PR service memakai titik perubahan perilaku dengan permalink ke baris sisi baru diff. Laporan spesialis menyertakan titik perubahan sebagai bahan penyusunan PR.
 
