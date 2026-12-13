@@ -90,7 +90,7 @@ export function applyInstallation({ target, stage, stamp, version, isGit, update
       ? sh('git', [...nm, '--literal-pathspecs', 'commit', '--only', '-q', '-m', message, '--', ...stagePaths])
       : added;
     committed = c.status === 0;
-    if (!committed) log(`\nPeringatan: commit gagal (${(c.stderr || c.stdout).trim().slice(0, 200)}). Perubahan tetap ada di working tree branch ${branch}.`);
+    if (!committed) die(`commit gagal (${(c.stderr || c.stdout).trim().slice(0, 200)}). Perubahan tetap ada di working tree branch ${branch}.`);
   }
   return { branch, tag, committed };
 }

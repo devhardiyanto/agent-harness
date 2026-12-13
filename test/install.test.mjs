@@ -54,14 +54,14 @@ test('tanpa --yes dan tanpa TTY: berhenti', () => {
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /--yes/);
 });
-test('existing: ganti penuh, tag cadangan, branch, yang lain dipertahankan', () => {
+test('existing: ganti perangkat, tag cadangan, branch, agent lokal dipertahankan', () => {
   const root = existingProject();
   const r = install(root, '--yes');
   assert.equal(r.status, 0, r.stderr + r.stdout);
   assert.match(sh('git', ['tag'], root).stdout, /harness-pre-v1-/);
   assert.equal(sh('git', ['branch', '--show-current'], root).stdout.trim(), 'harness-v1');
   assert.equal(sh('git', ['status', '--porcelain'], root).stdout.trim(), '');
-  assert.equal(fs.existsSync(path.join(root, '.claude/agents/x.md')), false);
+  assert.equal(fs.readFileSync(path.join(root, '.claude/agents/x.md'), 'utf8'), 'x');
   assert.equal(fs.existsSync(path.join(root, '.claude/agents/scout.md')), true);
   assert.equal(fs.readFileSync(path.join(root, 'docs/other/note.md'), 'utf8'), 'keep');
   assert.equal(fs.readFileSync(path.join(root, 'scripts/my-deploy.sh'), 'utf8'), 'keep');

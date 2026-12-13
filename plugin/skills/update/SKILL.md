@@ -10,7 +10,7 @@ disable-model-invocation: true
    - biasa: `node .claude/hooks/harness.mjs update`
    - semua project: `node .claude/hooks/harness.mjs update --all`
    - batalkan update terakhir: `node .claude/hooks/harness.mjs update --rollback`
-2. Perintah itu memastikan root di `main`, `pull --ff-only`, memperbarui berkas milik harness (data di `docs/` tidak ditimpa), menjalankan `doctor`, lalu commit `chore(harness): update to vX.Y.Z`.
-3. Jangan commit, push, atau merge sendiri. Gagal → laporkan alasannya, jangan ulangi.
+2. Update memakai `root_branch`, menyinkronkan bila ada origin, memperbarui berkas harness, memverifikasi commit dan menjalankan `doctor` sebelum push yang diizinkan. Rollback hanya membatalkan update terakhir yang masih aktif secara lokal.
+3. Jangan commit, push, atau merge sendiri. Gagal → laporkan root, tahap, commit lokal bila ada dan saran pemulihan dari CLI. Jangan ulangi otomatis. Untuk `--all`, laporkan juga root yang berhasil.
 
 Balasan: versi sebelum → sesudah · hasil doctor · di-push atau tidak.

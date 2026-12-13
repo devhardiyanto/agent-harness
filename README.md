@@ -74,6 +74,8 @@ Sudah punya clone: `git -C ~/agent-harness pull --ff-only` sebelum memasang.
 
 `--dry-run` menampilkan rencana (dibuang / dipertahankan / dipasang). Mode interaktif pada project existing meminta kamu mengetik `ganti`; `--yes` untuk non-interaktif.
 
+Installer mempertahankan `ops/` dan file tambahan pengguna dalam folder lama. Periksa baris `BENTURAN` pada dry run. Bila tujuan bertabrakan dengan file lokal yang berbeda (termasuk untracked atau ignored), amankan file itu dahulu. Pemasangan berhenti sebelum staging, tag, atau pembuatan branch. Tag hanya mencakup isi commit.
+
 ### 3.2 Opsi installer
 
 | opsi | guna |
@@ -289,6 +291,7 @@ Pemicu langsung: *"ingat: …"* (memori project), *"ingat user: …"* (profil), 
 
 | hal | perilaku |
 |---|---|
+| integritas simpul | `memori --pecah` menolak simpul di atas 1.000 karakter termasuk metadata sebelum publikasi. Pisahkan fakta panjang secara manual. `--pakai` hanya mengubah `kuat` dan `dipakai`, mempertahankan metadata tambahan dan isi asli |
 | simpul | `docs/memory/f/<slug>.md`: frontmatter `tag`, `asal` (topik asal), `kuat`, `dipakai`, dan opsional `ringkas:` satu kalimat (target ≤ 100 karakter, subjek → aturan atau aksi). Target isi satu fakta ≤ 400 karakter. Simpan bukti panjang di topik; `Terkait: [[simpul]], [[knowledge:<svc>]], [[topik:<tanggal>/<slug>]]` |
 | working set | `MEMORY.md` disusun `memori --bangun` dari simpul terkuat (lalu yang paling baru dipakai) sampai batas `learn.memory_chars`. Tiap baris berisi ringkasan maksimal 160 karakter dan `[[slug]]`. Jika `ringkas:` kosong, dipakai kalimat pertama atau baris pertama isi. Tetap dimuat tiap sesi; jangan diedit langsung (guard menolak) |
 | memanggil | `node .claude/hooks/harness.mjs ingat <kata>`: cocokkan tag, nama, isi; ikut tautan satu lompatan (keluar dan masuk); sebut topik/knowledge yang dirujuk. Urutan B-04: memori → `ingat` → skill → knowledge → `topic find` → kode |
@@ -516,6 +519,10 @@ node ~/agent-harness/scripts/harness-update.mjs ~/dev/project-a --rollback
 ```
 
 Alurnya: pindah ke `main` bila bersih → `pull --ff-only` → update di tempat → satu commit lokal `chore(harness): update to vX.Y.Z` → `doctor`. Tidak di-push kecuali `update.autoPush` atau `--push`. Dari dalam sesi claude: `/harness:update`.
+
+Commit harus terverifikasi dan `doctor --json` harus menghasilkan laporan valid tanpa baris GAGAL sebelum push. Jika commit ditolak, periksa `git status`. Jika pemeriksaan gagal, periksa `doctor` dan commit lokal yang dilaporkan. Gunakan `update --rollback` bila perlu. Rollback berhenti jika pembaruan sudah dibatalkan atau versi berubah lagi. Jika push ditolak, periksa remote dan commit lokal sebelum push manual. Menjalankan update pada versi sama tidak mengulangi push.
+
+Dengan `--all`, kegagalan satu root tetap memberi kesempatan root lain diproses. Exit code akhir 1 berarti ada kegagalan. Tanpa remote, pembaruan tetap lokal.
 
 ### 13.2 Aturan update
 
