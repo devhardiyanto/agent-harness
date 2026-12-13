@@ -22,8 +22,19 @@ const gout = (cwd, args) => { const r = g(cwd, args); return r.status === 0 ? r.
 // perubahan tracked selain di bawah .harness/ (yang memang tidak di-commit)
 const dirtyTracked = (cwd) => g(cwd, ['status', '--porcelain', '--untracked-files=no']).stdout.split('\n').filter((l) => l.trim() && !/^.. "?\.harness\//.test(l));
 
+export function doctorStatus(result) {
+  let rows;
+  try { rows = JSON.parse(result.stdout); } catch { return 'GAGAL (laporan doctor tidak terbaca)'; }
+  if (!Array.isArray(rows) || !rows.length || !rows.every((r) =>
+    typeof r?.cek === 'string' && r.cek.trim() && ['OK', 'INFO', 'PERINGATAN', 'GAGAL'].includes(r.hasil))) {
+    return 'GAGAL (laporan doctor tidak valid)';
+  }
+  const bad = rows.filter((r) => r.hasil === 'GAGAL').map((r) => r.cek);
+  return result.status === 0 && !bad.length ? 'OK' : `GAGAL (${bad.join(', ') || 'lihat doctor'})`;
+}
+
 export function updateRoot(root, { dry = DRY, push = flag('push'), pull = !flag('no-pull'), rollback = flag('rollback') } = {}) {
-  const rep = { root, steps: [], ok: false };
+  const rep = { root, steps: [], ok: false, pushed: false };
   const step = (s) => rep.steps.push(s);
   const stop = (why) => { rep.error = why; return rep; };
   if (!fs.existsSync(path.join(root, '.claude', 'harness.version'))) return stop('bukan root ber-harness (.claude/harness.version tidak ada)');
@@ -40,6 +51,8 @@ export function updateRoot(root, { dry = DRY, push = flag('push'), pull = !flag(
     if (dirtyTracked(root).length) return stop('ada perubahan tracked yang belum di-commit; commit/stash dulu');
     const sha = gout(root, ['log', '-n', '1', '--format=%H', '--grep=^chore(harness): update to v']);
     if (!sha) return stop('tidak ada commit "chore(harness): update to v…" untuk dibatalkan');
+    const lastVersionChange = gout(root, ['log', '-1', '--format=%H', '--', '.claude/harness.version']);
+    if (lastVersionChange !== sha) return stop('update terakhir sudah dibatalkan atau versi berubah lagi; periksa riwayat sebelum rollback');
     const subj = gout(root, ['log', '-n', '1', '--format=%s', sha]);
     if (dry) { step(`(dry run) git revert ${sha.slice(0, 8)} "${subj}"`); rep.ok = true; return rep; }
     const r = g(root, ['-c', 'user.name=' + (gout(root, ['config', 'user.name']) || 'harness-installer'), '-c', 'user.email=' + (gout(root, ['config', 'user.email']) || 'harness@localhost'), 'revert', '--no-edit', sha]);
@@ -66,25 +79,37 @@ export function updateRoot(root, { dry = DRY, push = flag('push'), pull = !flag(
   if (pull && !dry && !gout(ROOT, ['status', '--porcelain', '--untracked-files=no'])) { const r = g(ROOT, ['pull', '--ff-only']); step(r.status === 0 ? 'installer: pull --ff-only' : `installer: pull dilewati (${tail(r)})`); }
   const ver = readVer();
   rep.from = before; rep.to = ver;
+  const previousHead = gout(root, ['rev-parse', '--verify', 'HEAD']);
   const ins = spawnSync(process.execPath, [path.join(ROOT, 'install.mjs'), root, '--update', '--in-place', '--yes', '--commit-message', `chore(harness): update to v${ver}`, ...(dry ? ['--dry-run'] : [])], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (ins.status !== 0) return stop(`installer gagal: ${tail(ins)}`);
   // Sudah terbaru = versi terpasang sama dengan installer (installer keluar tanpa mengubah apa pun).
   const upToDate = before === ver;
+  if (!dry && !upToDate) {
+    const head = gout(root, ['rev-parse', '--verify', 'HEAD']);
+    if (!head || head === previousHead || installedOf(root) !== ver ||
+        gout(root, ['log', '-1', '--format=%H', '--', '.claude/harness.version']) !== head) {
+      return stop('commit update tidak terverifikasi; periksa git status dan riwayat lokal');
+    }
+    rep.commit = head;
+  }
   step(upToDate ? `sudah terbaru (${ver}); tidak ada perubahan` : dry ? `(dry run) ${before} → ${ver}` : `terapkan ${before} → ${ver} + commit "chore(harness): update to v${ver}"`);
   if (dry) { rep.ok = true; return rep; }
   // 4. doctor
   const doc = spawnSync(process.execPath, [path.join(root, '.claude', 'hooks', 'harness.mjs'), 'doctor', '--json'], { cwd: root, encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: root } });
-  let rows = []; try { rows = JSON.parse(doc.stdout); } catch { /* doctor lama tanpa --json */ }
-  const bad = rows.filter((r) => r.hasil === 'GAGAL').map((r) => r.cek);
-  rep.doctor = doc.status === 0 ? 'OK' : `GAGAL (${bad.join(', ') || 'lihat doctor'})`;
+  rep.doctor = doctorStatus(doc);
   step(`doctor: ${rep.doctor}`);
+  if (rep.doctor !== 'OK') {
+    const recovery = rep.commit ? `commit lokal ${rep.commit.slice(0, 8)} tetap ada; periksa doctor atau jalankan update --rollback` : 'jalankan doctor untuk rincian';
+    return stop(`doctor gagal, tanpa push; ${recovery}`);
+  }
   // 5. push hanya bila diizinkan
   const auto = (cfg.update && cfg.update.autoPush) === true;
   if (!upToDate && hasOrigin && (auto || push)) {
     const r = g(root, ['push', 'origin', branch]);
-    rep.pushed = r.status === 0;
-    step(r.status === 0 ? `push origin ${branch}` : `push gagal: ${tail(r)}`);
-  } else rep.pushed = false;
+    if (r.status !== 0) return stop(`push gagal: ${tail(r)}. Commit ${rep.commit.slice(0, 8)} tetap lokal; periksa remote sebelum push manual.`);
+    rep.pushed = true;
+    step(`push origin ${branch}`);
+  }
   rep.ok = true;
   return rep;
 }
@@ -109,7 +134,16 @@ if (isMainScript(import.meta.url)) {
   let failed = 0;
   const notes = [];
   if (!flag('no-plugin') && !DRY && !flag('rollback')) notes.push(updatePlugin());
-  for (const root of roots) { const r = updateRoot(root); show(r); if (!r.ok) failed++; }
+  for (const root of roots) {
+    try {
+      const r = updateRoot(root);
+      show(r);
+      if (!r.ok) failed++;
+    } catch (error) {
+      failed++;
+      show({ root, steps: [], error: error.message });
+    }
+  }
   for (const n of notes) console.log(`\n- ${n}`);
   process.exit(failed ? 1 : 0);
 }

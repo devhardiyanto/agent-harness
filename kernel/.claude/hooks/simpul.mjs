@@ -118,7 +118,10 @@ export function splitPlan(root, cfg) {
     const tag = cfg.services.filter((s) => new RegExp(`(^|[^\\w-])${escRe(s.toLowerCase())}($|[^\\w-])`).test(low));
     const sameDay = date ? topics.filter((t) => t.date === date) : [];
     const asal = sameDay.length === 1 ? sameDay[0].id : date || 'MEMORY.md';
-    rows.push({ slug, tag, asal, isi });
+    const row = { slug, tag, asal, isi };
+    const size = charCount(nodeText(row));
+    if (size > NODE_MAX) return { ok: false, reason: `simpul ${slug} berukuran ${size} karakter termasuk metadata (maksimal ${NODE_MAX}). Pecah fakta di MEMORY.md sebelum mengulang.` };
+    rows.push(row);
   }
   return { ok: true, file, text, rows };
 }
@@ -136,7 +139,11 @@ export function splitApply(root, cfg, p) {
     const d = today();
     const stage = path.join(lock, 'facts');
     fs.mkdirSync(stage);
-    for (const r of p.rows) fs.writeFileSync(path.join(stage, `${r.slug}.md`), nodeText({ ...r, kuat: 1, dipakai: d }));
+    for (const r of p.rows) {
+      const content = nodeText({ ...r, kuat: 1, dipakai: d });
+      if (charCount(content) > NODE_MAX) throw new Error(`simpul ${r.slug} melebihi ${NODE_MAX} karakter`);
+      fs.writeFileSync(path.join(stage, `${r.slug}.md`), content);
+    }
     writeAtomic(bak, p.text);
     fs.renameSync(stage, dir);
     published = true;
@@ -195,13 +202,30 @@ function nodeFile(root, slug) {
   return fs.lstatSync(file, { throwIfNoEntry: false })?.isFile() ? file : null;
 }
 
+// Ubah hanya nilai pemakaian. Jangan serialisasi ulang isi atau metadata pengguna.
+function markUsed(text, kuat) {
+  const eol = text.match(/\r?\n/)?.[0] || '\n';
+  const header = /^---\r?\n([\s\S]*?)^---(?=\r?\n|$)/m.exec(text);
+  const hasHeader = header?.index === 0;
+  let fields = hasHeader ? header[1] : '';
+  for (const [key, value] of [['kuat', kuat], ['dipakai', today()]]) {
+    const field = new RegExp(`^(${key}:[ \\t]*)[^\\s#]*`, 'm');
+    fields = field.test(fields) ? fields.replace(field, (_, prefix) => prefix + value) : fields + key + ': ' + value + eol;
+  }
+  const rest = hasHeader ? text.slice(header[0].length) : eol + text;
+  return '---' + eol + fields + '---' + rest;
+}
+
 // Simpul terbukti menjawab: kuat +1, dipakai hari ini, working set disusun ulang.
 export function use(root, cfg, slug) {
   const f = nodeFile(root, slug);
   if (!f) return { ok: false, reason: `simpul ${slug} tidak ada di ${FACT_DIR}/` };
-  const n = parseNode(fs.readFileSync(f, 'utf8'), path.basename(f, '.md'));
-  writeAtomic(f, nodeText({ ...n, kuat: n.kuat + 1, dipakai: today() }));
-  return { ok: true, kuat: n.kuat + 1, ws: build(root, cfg) };
+  const text = fs.readFileSync(f, 'utf8');
+  const kuat = parseNode(text, slug).kuat + 1;
+  const next = markUsed(text, kuat);
+  if (charCount(next) > NODE_MAX) return { ok: false, reason: `simpul ${slug} akan melebihi ${NODE_MAX} karakter` };
+  writeAtomic(f, next);
+  return { ok: true, kuat, ws: build(root, cfg) };
 }
 
 // Lupa hanya dilaporkan: simpul di luar working set yang lama tak dipakai. Arsip lewat perintah, setelah user setuju.

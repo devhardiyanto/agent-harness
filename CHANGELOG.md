@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.4
+- Installer mempertahankan `ops/` dan komponen lokal di folder lama. Benturan dengan file lokal dilaporkan sebelum staging.
+- Update memverifikasi commit dan laporan `doctor` sebelum push. Kegagalan commit, pemeriksaan atau push menghasilkan status gagal. `--all` tetap memproses root lain. Rollback berulang berhenti jika versi sudah berubah.
+- `memori --pakai` hanya mengubah kekuatan dan tanggal pemakaian. `memori --pecah` memeriksa batas 1.000 karakter termasuk metadata sebelum menulis simpul.
+
 ## 2.6.3
 - `memori` melaporkan ringkasan di atas target 100 karakter. Batas tampilan tetap 160 karakter.
 - "ringkas memori" mendahulukan ringkasan, meminta persetujuan sebelum memadatkan isi tanpa rujukan topik yang masih ada, dan melaporkan perubahan working set.

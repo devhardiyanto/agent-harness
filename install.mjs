@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Installer Harness. Ganti penuh (bukan update): yang lama dibuang, yang baru dipasang.
+// Installer Harness. Pertahankan data pengguna saat instalasi dan update.
 // Pakai:  node install.mjs [folder-project] [--yes] [--dry-run] [--branch NAMA] [--repo owner/repo]
 //                          [--project-name NAMA] [--root-branch main] [--allow-dirty] [--no-commit]
 //                          [--in-place] [--commit-message TEKS]  (update di branch aktif tanpa branch baru; dipakai `harness update`)
@@ -13,6 +13,7 @@ import readline from 'node:readline/promises';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { addProject, setInstaller } from './scripts/projects.mjs';
+import { collisions } from './scripts/installer/preflight.mjs';
 import { detectServices } from './scripts/installer/detect.mjs';
 import { checkPrerequisites } from './scripts/installer/prerequisites.mjs';
 import { applyInstallation } from './scripts/installer/apply.mjs';
@@ -71,7 +72,7 @@ const die = (m) => { console.error(`\nGAGAL: ${m}`); process.exit(1); };
 const OLD_PATHS = [
   '.claude/agents', '.claude/commands', '.claude/skills', '.claude/hooks', '.claude/rules', '.claude/output-styles',
   '.claude/settings.json', 'CLAUDE.md', 'AGENTS.md', 'harness.config.json',
-  'docs/_map.md', 'docs/_registry.md', 'docs/knowledge', 'docs/templates', 'docs/_archive', 'docs/work', 'ops',
+  'docs/_map.md', 'docs/_registry.md', 'docs/knowledge', 'docs/templates', 'docs/_archive', 'docs/work',
   'scripts/verify-harness.py', 'scripts/precompact-backup.js', 'scripts/check-token-threshold.js', 'scripts/graphify-build.sh',
   'scripts/check-task-completion.sh', 'scripts/check-session-start.sh', 'scripts/check-merge-tracker-sync.sh',
   'scripts/check-git-gate.sh', 'scripts/check-dependency-gate.sh',
@@ -136,7 +137,7 @@ const det = detectServices(target, sh);
 // Service yang hilang dari disk tetap di config dan rule svc-*.md-nya tetap; doctor melaporkannya, user yang memutuskan membuangnya.
 const keptSvc = hadV1 && Array.isArray(oldCfg.services) ? oldCfg.services.filter((n) => !det.services.some((s) => s.name === n)) : [];
 if (keptSvc.length) warnings.push(`service di config tidak ditemukan di source-code/ pada mesin ini, DIPERTAHANKAN: ${keptSvc.join(', ')}. Hapus manual dari harness.config.json bila memang sudah tidak ada.`);
-// Root pra-v1: harness lama diganti penuh (ada tag cadangan), kecuali data user (PRESERVE).
+// Hapus hanya berkas usang satu per satu. Jangan hapus seluruh folder lama.
 // Root ber-v1 (install ulang/--update): hanya berkas milik harness yang sudah usang yang dibuang; berkas buatan user di .claude/ dan semua dokumen tidak disentuh.
 const ownedNow = () => {
   const out = new Set(['.claude/harness.version', '.claude/harness.manifest.json']);
@@ -146,12 +147,16 @@ const ownedNow = () => {
   for (const n of keptSvc) out.add(`.claude/rules/svc-${n}.md`);
   return out;
 };
+const now = ownedNow();
+let previous = null;
 const obsoleteOwned = () => {
-  const now = ownedNow();
   let old = [];
   try {
     const manifest = JSON.parse(fs.readFileSync(path.join(target, '.claude', 'harness.manifest.json'), 'utf8'));
-    if (Array.isArray(manifest?.files)) old = manifest.files;
+    if (Array.isArray(manifest?.files)) {
+      old = manifest.files;
+      previous = new Set(old);
+    }
   } catch { /* instalasi 1.2.0 belum punya manifest */ }
   if (!old.length && Array.isArray(oldCfg.services)) {
     old = oldCfg.services.map((n) => `.claude/rules/svc-${typeof n === 'string' ? n : n?.name}.md`);
@@ -164,7 +169,12 @@ const obsoleteOwned = () => {
     return fs.lstatSync(path.join(target, f), { throwIfNoEntry: false })?.isFile();
   });
 };
-const removable = hadV1 ? obsoleteOwned() : existing.filter((p) => !PRESERVE.includes(p));
+const removable = hadV1 ? obsoleteOwned() : existing.filter((p) =>
+  p.startsWith('scripts/') && fs.lstatSync(path.join(target, p)).isFile());
+let conflicts;
+try {
+  conflicts = collisions({ target, kernel: KERNEL, owned: now, previous, removable, isGit, hadV1, sh, checkTargetPath });
+} catch (error) { die(error.message); }
 // sisa modul yang sudah dibuang: dideteksi, dilaporkan, TIDAK disentuh
 const LEFTOVER = ['scripts/executor', '.agents'].filter(exists);
 
@@ -175,6 +185,7 @@ if (!det.services.length && !keptSvc.length) log('\nPeringatan: tidak ada source
 
 log('\n## Rencana');
 table(['aksi', 'path'], [
+  ...conflicts.map((p) => ['BENTURAN (pemasangan dihentikan)', p]),
   ...removable.map((p) => ['DIBUANG', p]),
   ...PRESERVE.filter(exists).map((p) => ['DIPERTAHANKAN', `${p} (data user${hadV1 ? '; hanya _TEMPLATE/README bawaan yang diperbarui' : '; tidak ditimpa'})`]),
   ...(exists('docs/discussion') ? [['DIPERTAHANKAN', 'docs/discussion (data user)']] : []),
@@ -193,6 +204,7 @@ if (DRY) {
   log('\nDry run selesai.'); process.exit(0);
 }
 
+if (conflicts.length) die(`benturan dengan berkas lokal; periksa dan pindahkan dahulu: ${conflicts.join(', ')}`);
 if (isGit && !flag('allow-dirty')) {
   const dirty = dirtyTracked();
   if (dirty) die(`ada perubahan tracked yang belum di-commit:\n${dirty}\n${DIRTY_HELP}`);
@@ -205,7 +217,7 @@ let stage;
 try {
   stage = renderStage({ target, kernel: KERNEL, version: VERSION, stamp, services: det.services, mode,
     update: UPDATE, slug, previous: { hadV1, config: oldCfg, version: installedVer },
-    projectName: opt('project-name'), rootBranch: opt('root-branch'), owned: ownedNow(), warnings });
+    projectName: opt('project-name'), rootBranch: opt('root-branch'), owned: now, warnings });
 } catch (error) {
   die(error.message);
 }

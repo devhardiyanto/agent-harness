@@ -34,8 +34,11 @@ export function project({ v1 = false, name = 'proj' } = {}) {
   const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'upd-')), name);
   gitRepo(root);
   wr(root, 'README.md', 'x\n');
+  // Repo service belum punya commit dan tidak boleh masuk indeks root.
+  wr(root, '.gitignore', '/source-code/\n');
   for (const s of ['api', 'web']) { gitRepo(path.join(root, 'source-code', s)); wr(path.join(root, 'source-code', s), 'package.json', '{}'); }
   commitAll(root, 'init');
+  if (sh('git', ['rev-parse', '--verify', 'HEAD'], root).status !== 0) throw new Error('commit awal fixture gagal');
   if (v1) { const r = install(root, '--yes'); if (r.status !== 0) throw new Error(r.stderr + r.stdout); }
   return root;
 }
