@@ -1,4 +1,5 @@
 // Harness 2.x: pustaka bersama hook dan CLI. Tanpa dependency; Node >= 22.
+import { readConfig } from './config-check.mjs';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -44,8 +45,15 @@ export function projectRoot(payload = {}) {
   return path.resolve(process.env.CLAUDE_PROJECT_DIR || payload.cwd || process.cwd());
 }
 
-export function loadConfig(root, user = readJson(path.join(root, 'harness.config.json'), {}) || {}) {
+export function loadConfig(root, user) {
+  let configError = false;
+  if (user === undefined) {
+    try { user = readConfig(root); }
+    catch { user = {}; configError = true; }
+  }
   const cfg = { ...DEFAULT_CONFIG, ...user };
+  if (configError) cfg.configError = true;
+  else delete cfg.configError; // Penanda internal, bukan opsi pengguna.
   for (const k of NESTED) cfg[k] = { ...DEFAULT_CONFIG[k], ...(user[k] || {}) };
   if (!Array.isArray(cfg.services)) cfg.services = [];
   if (!Array.isArray(cfg.protected_branches)) cfg.protected_branches = DEFAULT_CONFIG.protected_branches;

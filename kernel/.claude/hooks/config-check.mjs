@@ -7,40 +7,52 @@ const folder = (v) => text(v) && v.split('/').every((s) =>
   s !== '.' && s !== '..' && s.trim() === s && /^[\p{L}\p{N}_. -]+$/u.test(s));
 const service = (v) => folder(v) && !v.includes('/');
 const list = (v) => Array.isArray(v) && v.every(text);
-const positive = (v) => Number.isInteger(v) && v > 0;
+const positive = [(v) => Number.isInteger(v) && v > 0, 'bilangan bulat positif'];
+const boolean = [(v) => typeof v === 'boolean', 'boolean'];
+const string = [(v) => typeof v === 'string', 'string'];
+const choices = (...values) => [(v) => values.includes(v), 'salah satu dari ' + values.join(', ')];
 const schema = {
-  services_dir: (v) => folder(v) && !['.git', '.claude'].includes(v.split('/')[0]), services: (v) => Array.isArray(v) && v.every(service),
-  layout: (v) => ['single', 'multi-repo'].includes(v),
-  root_branch: text, protected_branches: list, deny_commands: list,
-  'git.host': text, 'git.default_account': (v) => v === null || text(v),
-  'git.services': (v) => record(v) && Object.values(v).every(text),
-  'tui.statusline': (v) => typeof v === 'boolean',
-  'second_opinion.model': (v) => typeof v === 'string',
-  'second_opinion.model_task': (v) => typeof v === 'string',
-  'second_opinion.model_audit': (v) => typeof v === 'string',
-  'update.autoPush': (v) => typeof v === 'boolean',
-  'second_opinion.agy': (v) => typeof v === 'boolean',
-  'second_opinion.allow_paths': (v) => record(v) && Object.values(v).every(list),
+  services_dir: [(v) => folder(v) && !['.git', '.claude'].includes(v.split('/')[0]), 'path folder relatif yang valid'],
+  services: [(v) => Array.isArray(v) && v.every(service), 'daftar nama service'],
+  layout: choices('single', 'multi-repo'),
+  root_branch: [text, 'teks tidak kosong'],
+  protected_branches: [list, 'daftar nama cabang'], deny_commands: [list, 'daftar pola perintah'],
+  'git.host': [text, 'teks tidak kosong'], 'git.default_account': [(v) => v === null || text(v), 'teks tidak kosong atau null'],
+  'git.services': [(v) => record(v) && Object.values(v).every(text), 'objek berisi nama akun'],
+  'tui.statusline': boolean, 'tui.max_width': positive,
+  'tui.theme': choices('kapsul', 'tenang', 'kontras', 'mono'),
+  'tui.background': choices('dark', 'light'),
+  'second_opinion.model': string, 'second_opinion.model_task': string, 'second_opinion.model_audit': string,
+  'update.autoPush': boolean, 'second_opinion.agy': boolean,
+  'second_opinion.allow_paths': [(v) => record(v) && Object.values(v).every(list), 'objek berisi daftar path'],
   'second_opinion.timeout_s': positive, 'second_opinion.max_kb': positive,
   'learn.memory_chars': positive, 'learn.user_chars': positive,
+  'learn.fact_unused_days': positive, 'learn.skill_unused_days': positive,
   'knowledge_check.stale_commits': positive,
 };
 
-// Tetap izinkan konfigurasi parsial dan kunci tambahan dari versi lain.
-export function checkedConfig(root) {
-  const name = 'harness.config.json';
+const name = 'harness.config.json';
+
+// Hook tetap memakai aturan khusus saat kunci lain gagal validasi skema.
+export function readConfig(root) {
   const file = path.join(root, name);
   if (!fs.existsSync(file)) return {};
   let data;
   try { data = JSON.parse(fs.readFileSync(file, 'utf8')); }
   catch (error) { throw new Error(`${name} tidak bisa dibaca (${error.message})`); }
   if (!record(data)) throw new Error(`${name} harus berupa objek JSON`);
-  for (const [key, valid] of Object.entries(schema)) {
+  return data;
+}
+
+// Tetap izinkan konfigurasi parsial dan kunci tambahan dari versi lain.
+export function checkedConfig(root) {
+  const data = readConfig(root);
+  for (const [key, [valid, expected]] of Object.entries(schema)) {
     const [section, field] = key.split('.');
     if (!(section in data)) continue;
     if (field && !record(data[section])) throw new Error(`${name} → ${section} harus berupa objek`);
     const value = field ? data[section][field] : data[section];
-    if (value !== undefined && !valid(value)) throw new Error(`${name} → ${key} tidak valid. Periksa tipe dan nilainya.`);
+    if (value !== undefined && !valid(value)) throw new Error(`${name} → ${key} harus ${expected}.`);
   }
   return data;
 }

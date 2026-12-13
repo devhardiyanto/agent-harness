@@ -15,11 +15,12 @@ export function readFm(text) {
 }
 export function setFm(text, key, value) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
-  if (!m) return `---\n${key}: ${value}\n---\n${text}`;
+  const eol = text.match(/\r?\n/)?.[0] || '\n';
+  if (!m) return ['---', `${key}: ${value}`, '---', text].join(eol);
   const lines = m[1].split(/\r?\n/);
   const i = lines.findIndex((l) => l.startsWith(`${key}:`));
   if (i >= 0) lines[i] = `${key}: ${value}`; else lines.push(`${key}: ${value}`);
-  return text.replace(m[0], () => `---\n${lines.join('\n')}\n---`);
+  return ['---', ...lines, '---'].join(eol) + text.slice(m[0].length);
 }
 
 export function listTopics(root) {
@@ -277,7 +278,7 @@ export function useTopic(root, q) {
   if (t.status === 'closed') {
     const f = path.join(t.dir, 'topic.md');
     const text = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : `# ${t.title}\n`;
-    const open = setFm(text, 'status', 'open').replace(/^---\n[\s\S]*?\n---/, (fm) => fm.replace(/^closed:.*\n/gm, ''));
+    const open = setFm(text, 'status', 'open').replace(/^---\r?\n[\s\S]*?\r?\n---/, (fm) => fm.replace(/^closed:.*\r?\n/gm, ''));
     writeAtomic(f, open);
     const idx = path.join(root, 'docs/memory/INDEX.md');
     if (fs.existsSync(idx)) {

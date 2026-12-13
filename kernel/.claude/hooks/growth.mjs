@@ -33,6 +33,7 @@ export function growth(root, cfg, opt, die) {
   if (arsip) {
     if (!learned.some((s) => s.name === arsip)) die(`skill ${arsip} bukan skill hasil belajar (asal: belajar)`);
     const to = path.join(root, 'docs', '_legacy', '_lama', 'skills', arsip);
+    if (fs.lstatSync(to, { throwIfNoEntry: false })) return die(`arsip skill ${arsip} sudah ada. Periksa arsip sebelum mencoba lagi.`);
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.renameSync(path.join(skillsDir, arsip), to);
     console.log(`diarsip: .claude/skills/${arsip} → docs/_legacy/_lama/skills/${arsip}`);

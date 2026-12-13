@@ -122,6 +122,7 @@ switch (cmd) {
     if (flag('bangun')) {
       if (!simpul.isSplit(root)) die('memori belum dipecah: node .claude/hooks/harness.mjs memori --pecah');
       const ws = simpul.build(root, cfg);
+      for (const issue of ws.issues) console.error(`simpul dilewati: ${issue}`);
       console.log(`MEMORY.md disusun ulang: working set ${ws.slugs.length}/${ws.total} simpul, ${ws.chars}/${ws.limit} karakter`);
       break;
     }
@@ -137,6 +138,7 @@ switch (cmd) {
     if (simpul.isSplit(root)) {
       const nodes = simpul.listNodes(root);
       const ws = simpul.workingSet(root, cfg, nodes);
+      for (const issue of ws.issues) console.error(`simpul dilewati: ${issue}`);
       const arsip = simpul.listNodes(root, simpul.ARCHIVE_DIR).length;
       const { missing, long, longSummaries } = simpul.summaryStats(nodes);
       const describe = (list) => list.length

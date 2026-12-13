@@ -235,6 +235,13 @@ check('target ringkasan dan perlindungan isi simpul', (bad) => {
   if (!/tanpa rujukan topik[^.]*jangan diubah/i.test(section)) bad('belajar 2b perlu melindungi isi tanpa rujukan topik');
 });
 
+check('tindak lanjut verdict reviewer', (bad) => {
+  const rule = read('kernel/.claude/rules/orkestrator.md').split(/^- T-07\. /m)[1]?.split(/^- T-\d+\. /m)[0] || '';
+  for (const verdict of ['clean', 'blockers', 'incomplete']) {
+    if (!rule.includes('VERDICT: ' + verdict)) bad('T-07 belum menangani ' + verdict);
+  }
+});
+
 // Panjang modul adalah panduan pemeliharaan, tanpa memblokir rilis.
 for (const file of ['install.mjs', ...walk('kernel'), ...walk('scripts'), ...walk('test')]) {
   if (!file.endsWith('.mjs')) continue;

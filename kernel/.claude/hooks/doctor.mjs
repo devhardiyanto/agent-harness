@@ -63,6 +63,7 @@ export function doctor(root, cfg, flag) {
   if (split) {
     const nodes = simpul.listNodes(root);
     const ws = simpul.workingSet(root, cfg, nodes);
+    for (const issue of ws.issues) add('simpul dilewati', 'PERINGATAN', issue);
     const synced = simpul.inSync(root, cfg, ws);
     add('memori berjaringan', synced ? 'OK' : 'PERINGATAN', synced
       ? `${ws.total} simpul · working set ${ws.slugs.length}`

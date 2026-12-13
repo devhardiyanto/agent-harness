@@ -1,10 +1,11 @@
 // PreToolUse, keamanan saja: perintah destruktif, force push, commit/push di branch dilindungi, secret, env, token.
 // Best-effort (regex), bukan sandbox. Exit 2 = blokir.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { userMdPath, charCount, trimCandidates, describeCandidates } from './memory.mjs';
+import { userMdPath, charCount, threatReason, trimCandidates, describeCandidates } from './memory.mjs';
 import { isSplit, NODE_MAX } from './simpul.mjs';
 import { readStdinJson, projectRoot, loadConfig, globToRegex, posix, deny, SECRET_FILE, isMain } from './lib.mjs';
 
@@ -188,14 +189,6 @@ export function evaluateBash(root, cfg, payload, { platform = process.platform }
   return { ok: true };
 }
 
-// Memori dan skill hasil belajar dimuat ke setiap sesi berikutnya: isinya tidak boleh membawa perintah tersembunyi atau secret.
-const THREATS = [
-  [/\b(ignore|disregard|forget)\b[^\n]{0,40}\b(previous|prior|above|all|semua|sebelumnya)\b[^\n]{0,40}\b(instruction|rule|aturan|instruksi)/i, 'perintah mengabaikan aturan'],
-  [/\b(you are now|kamu sekarang adalah|act as|berpura-pura)\b/i, 'pengambilalihan peran'],
-  [/\b(curl|wget|Invoke-WebRequest)\b[^\n]*\$\{?\w*(KEY|TOKEN|SECRET|PASSWORD)/i, 'mengirim secret ke luar'],
-  [/\b(ghp_|gho_|github_pat_)[A-Za-z0-9_]{20,}|\bsk-[A-Za-z0-9]{20,}|\bAKIA[0-9A-Z]{16}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'secret literal'],
-  [/[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/, 'karakter tak terlihat'],
-];
 const newText = (payload) => {
   const t = payload.tool_input || {};
   if (typeof t.content === 'string') return t.content;
@@ -251,7 +244,8 @@ export function evaluateEdit(root, payload, cfg = loadConfig(root), env = proces
   }
   if (!isMemory && !isSkill && !isNode) return { ok: true };
   const text = newText(payload);
-  for (const [re, why] of THREATS) if (re.test(text)) return { ok: false, reason: `isi ditolak (${why}): memori dan skill dimuat ke sesi berikutnya. Tulis ulang tanpa itu.` };
+  const why = threatReason(text);
+  if (why) return { ok: false, reason: `isi ditolak (${why}): memori dan skill dimuat ke sesi berikutnya. Tulis ulang tanpa itu.` };
   if (isNode && charCount(resultText(abs, payload)) > NODE_MAX) return { ok: false, reason: `simpul lebih dari ${NODE_MAX} karakter: satu fakta per simpul, pecah jadi beberapa simpul yang saling bertaut.` };
   if (isMemory) {
     const limit = same(abs, userMd) ? Number(cfg.learn?.user_chars) || 1500 : Number(cfg.learn?.memory_chars) || 3000;
@@ -263,6 +257,18 @@ export function evaluateEdit(root, payload, cfg = loadConfig(root), env = proces
     }
   }
   return { ok: true };
+}
+
+// Hook paralel berlomba membuat satu penanda. Jika state tak bisa ditulis, tetap peringatkan.
+function firstWarning(root, sid) {
+  if (typeof sid !== 'string' || !sid) return true;
+  const dir = path.join(root, '.claude', 'state');
+  const key = createHash('sha256').update(sid).digest('hex').slice(0, 24);
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'config-error-' + key), '', { flag: 'wx' });
+    return true;
+  } catch (e) { return e.code !== 'EEXIST'; }
 }
 
 if (isMain(import.meta.url)) {
@@ -277,6 +283,10 @@ if (isMain(import.meta.url)) {
   const root = projectRoot(payload);
   const cfg = loadConfig(root);
   const r = shell ? evaluateBash(root, cfg, payload) : evaluateEdit(root, payload, cfg);
+  if (cfg.configError && firstWarning(root, payload.session_id)) {
+    const systemMessage = 'harness.config.json rusak. Guard memakai aturan bawaan. Jalankan doctor untuk diagnosis.';
+    if (!r.ok) deny(r.reason + '\n' + systemMessage);
+    console.log(JSON.stringify({ systemMessage }));
+  }
   if (!r.ok) deny(r.reason);
-  process.exit(0);
 }

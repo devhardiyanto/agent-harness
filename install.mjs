@@ -55,6 +55,7 @@ const out = (r) => (r.stdout || '').trim();
 const exists = (p) => fs.existsSync(path.join(target, p));
 const log = (s = '') => console.log(s);
 // Entri root yang bukan milik harness (mis. backup/). Dinormalisasi; yang berbahaya ditolak.
+const RESERVED_DIRS = new Set(['.git', '.claude', 'docs', DEFAULT_CONFIG.services_dir, 'scripts']);
 const AUTO_IGNORE = ['backup', 'backups'];
 const IGNORE = (() => {
   const set = new Set();
@@ -62,7 +63,7 @@ const IGNORE = (() => {
     const n = raw.trim().replace(/\\/g, '/').replace(/^\.?\/+|\/+$/g, '');
     if (!n) continue;
     if (n.includes('..') || n.includes('/') || /[*?\[\]!#]/.test(n)) { console.error(`\nGAGAL: --ignore "${raw}": hanya nama folder/file di root (tanpa "/", "..", atau pola).`); process.exit(1); }
-    if (['.git', '.claude', 'docs', 'source-code', 'scripts'].includes(n)) { console.error(`\nGAGAL: --ignore ${n}: itu direktori milik harness/project, tidak boleh diabaikan.`); process.exit(1); }
+    if (RESERVED_DIRS.has(n)) { console.error(`\nGAGAL: --ignore ${n}: itu direktori milik harness/project, tidak boleh diabaikan.`); process.exit(1); }
     set.add(n);
   }
   if (!flag('no-auto-ignore')) for (const n of AUTO_IGNORE) if (fs.existsSync(path.join(target, n))) set.add(n);
