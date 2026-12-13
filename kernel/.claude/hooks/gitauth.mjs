@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-const git = (cwd, args) => spawnSync('git', args, { cwd, encoding: 'utf8' });
+import { runGit as git } from './lib.mjs';
 
 export function accountFor(cfg, svc) {
   const g = cfg.git || {};

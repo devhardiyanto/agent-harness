@@ -2,9 +2,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { args, inside, modelFor, readOutput, regularFile, serviceScope, runAgy, sensitiveText } from './agy.mjs';
-import { posix, today, writeAtomic } from './lib.mjs';
+import { runGit, posix, today, writeAtomic } from './lib.mjs';
 
 const excluded = /(^|\/)(\.git|\.secrets|node_modules)(\/|$)/i;
 const decode = new TextDecoder('utf-8', { fatal: true });
@@ -18,7 +17,7 @@ function textOnly(bytes) {
 }
 
 function git(cwd, argv, env) {
-  const r = spawnSync('git', argv, { cwd, env, windowsHide: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const r = runGit(cwd, argv, { env, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
   if (r.status !== 0) throw new Error(`Git gagal saat ${argv.find((arg) => !arg.startsWith('-')) || 'menyiapkan salinan'}.`);
   return r.stdout;
 }

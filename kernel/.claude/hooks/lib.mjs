@@ -1,5 +1,6 @@
 // Harness 2.x: pustaka bersama hook dan CLI. Tanpa dependency; Node >= 22.
 import { readConfig } from './config-check.mjs';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -35,6 +36,12 @@ const NESTED = ['git', 'remap', 'tui', 'update', 'knowledge_check', 'learn', 'an
 export function isMain(metaUrl, argv1 = process.argv[1]) {
   if (!argv1) return false;
   try { const real = fs.realpathSync.native || fs.realpathSync; return real(fileURLToPath(metaUrl)) === real(argv1); } catch { return true; }
+}
+
+// Pemanggil menentukan sendiri apakah status gagal perlu menghentikan proses.
+export function runGit(cwd, args, { env, maxBuffer, windowsHide = false } = {}) {
+  const { status, stdout, stderr } = spawnSync('git', args, { cwd, env, windowsHide, encoding: 'utf8', ...(maxBuffer === undefined ? {} : { maxBuffer }) });
+  return { status, stdout, stderr };
 }
 
 export function readJson(file, fallback = null) {

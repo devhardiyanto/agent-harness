@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { SECRET_FILE, globToRegex, posix, today, writeAtomic } from './lib.mjs';
+import { runGit, SECRET_FILE, globToRegex, posix, today, writeAtomic } from './lib.mjs';
 
 export const SCHEMA = {
   type: 'object',
@@ -29,7 +29,7 @@ export const SCHEMA = {
   },
 };
 
-const git = (dir, args) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+const git = (dir, args) => runGit(dir, args, { maxBuffer: 64 * 1024 * 1024 });
 const skip = (rel) => SECRET_FILE.test(rel.toLowerCase()) || /(^|\/)(\.secrets|\.git)(\/|$)/i.test(rel);
 const secretContent = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:gh[pousr]_|github_pat_|sk-(?:proj-)?)[\w-]{20,}|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\bAIza[\w-]{35}\b|\b(?:password|passwd|[\w-]*(?:api[_-]?key|token|secret))[ \t]*[:=][ \t]*["'][^"'\r\n]{8,}["']/i;
 export const inside = (dir, file) => {

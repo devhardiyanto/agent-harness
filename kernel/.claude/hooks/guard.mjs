@@ -4,10 +4,9 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { userMdPath, charCount, threatReason, trimCandidates, describeCandidates } from './memory.mjs';
 import { isSplit, NODE_MAX } from './simpul.mjs';
-import { readStdinJson, projectRoot, loadConfig, globToRegex, posix, deny, SECRET_FILE, isMain } from './lib.mjs';
+import { runGit, readStdinJson, projectRoot, loadConfig, globToRegex, posix, deny, SECRET_FILE, isMain } from './lib.mjs';
 
 // Path dari perintah shell ke path OS: Git Bash `/c/x` → `C:/x`, `~` → home.
 export function nativePath(p, platform = process.platform) {
@@ -64,7 +63,7 @@ function gitCall(w, cwd, platform) {
 }
 
 function currentBranch(cwd) {
-  const r = spawnSync('git', ['symbolic-ref', '--short', '-q', 'HEAD'], { cwd, encoding: 'utf8' });
+  const r = runGit(cwd, ['symbolic-ref', '--short', '-q', 'HEAD']);
   return r.status === 0 ? r.stdout.trim() : null;
 }
 const isProtected = (cfg, b) => !!b && [cfg.root_branch, ...cfg.protected_branches].some((g) => globToRegex(g).test(b));

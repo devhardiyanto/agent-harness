@@ -2,8 +2,7 @@
 // Tanggal dari nama berkas; tanpa tanggal: commit git terakhir, lalu mtime. Folder di luar docs/ hanya disarankan dihapus.
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { posix, today } from './lib.mjs';
+import { runGit, posix, today } from './lib.mjs';
 
 const DATED = /^(\d{4}-\d{2}-\d{2})(?:_\d{6}_SESSION_|[_-])?(.*)$/i;
 const DATE_DIR = /^\d{4}-\d{2}-\d{2}$/;
@@ -18,7 +17,7 @@ export function cutoffDate(months, now = new Date()) {
 }
 
 function fileDate(root, rel) {
-  const r = spawnSync('git', ['log', '-1', '--format=%cs', '--', rel], { cwd: root, encoding: 'utf8' });
+  const r = runGit(root, ['log', '-1', '--format=%cs', '--', rel]);
   const d = r.status === 0 ? r.stdout.trim() : '';
   if (DATE_DIR.test(d)) return d;
   try { return today(fs.statSync(path.join(root, rel)).mtime); } catch { return today(); }

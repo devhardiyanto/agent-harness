@@ -1,11 +1,10 @@
 // Status pengetahuan per service: ada atau belum, umur terhadap baseline, dan catatan "menunggu merge".
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { readFm } from './topics.mjs';
-import { writeAtomic } from './lib.mjs';
+import { runGit, writeAtomic } from './lib.mjs';
 
-const git = (cwd, args) => { const r = spawnSync('git', args, { cwd, encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : null; };
+const git = (cwd, args) => { const r = runGit(cwd, args); return r.status === 0 ? r.stdout.trim() : null; };
 
 // Baseline = branch yang di-deploy: origin/HEAD, lalu production, main, master (remote dulu, lalu lokal).
 export function baselineRef(dir) {
@@ -37,7 +36,7 @@ export function serviceStatus(root, cfg, svc) {
     const n = git(dir, ['rev-list', '--count', `${fm.source_commit}..${row.base}`]);
     row.behind = n === null ? null : Number(n);
   }
-  row.pending = pendingEntries(text).map((p) => ({ ...p, merged: !!row.base && spawnSync('git', ['merge-base', '--is-ancestor', p.sha, row.base], { cwd: dir }).status === 0 }));
+  row.pending = pendingEntries(text).map((p) => ({ ...p, merged: !!row.base && runGit(dir, ['merge-base', '--is-ancestor', p.sha, row.base]).status === 0 }));
   const limit = Number(cfg.knowledge_check?.stale_commits) || 30;
   row.state = row.behind === null ? 'ada (umur tidak terbaca)' : row.behind > limit ? `usang (${row.behind} commit)` : 'segar';
   return row;

@@ -1,3 +1,5 @@
+import { readJson } from '../kernel/.claude/hooks/lib.mjs';
+export { readJson };
 // Helper bersama skrip installer (install.mjs, harness-update.mjs, update-all.mjs). Tanpa dependency.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -6,7 +8,6 @@ import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const readVer = () => fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim();
-export const readJson = (f, fallback = null) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return fallback; } };
 export const installedOf = (p) => readJson(path.join(p, '.claude', 'harness.version'))?.version || null;
 
 const semver = (v) => String(v || '').split('.').map((n) => parseInt(n, 10) || 0);
