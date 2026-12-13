@@ -6,18 +6,18 @@ const out = (r) => (r.stdout || '').trim();
 
 // ---------- 4. terapkan ----------
 const GITIGNORE = ['.harness-staging/', '.harness-backup-*/', '.harness/', '.claude/audit/', '.claude/state/', '.claude/worktrees/', '.claude/settings.local.json', 'CLAUDE.local.md'];
-function applyGitignore(target, isGit, ignored, sh) {
+function applyGitignore(target, isGit, ignored, sh, servicesDir) {
   const p = path.join(target, '.gitignore');
   const cur = fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '';
   const lines = new Set(cur.split(/\r?\n/).map((l) => l.trim()));
   const add = [...GITIGNORE];
   for (const n of ignored) add.push(`/${n}${fs.existsSync(path.join(target, n)) && fs.statSync(path.join(target, n)).isFile() ? '' : '/'}`);
-  if (fs.existsSync(path.join(target, 'source-code')) && !(isGit && out(sh('git', ['ls-files', '--', 'source-code']))) ) add.push('/source-code/');
+  if (fs.existsSync(path.join(target, servicesDir)) && !(isGit && out(sh('git', ['ls-files', '--', servicesDir]))) ) add.push(`/${servicesDir}/`);
   const missing = add.filter((l) => !lines.has(l));
   if (missing.length) fs.writeFileSync(p, cur.replace(/\n*$/, '\n') + `\n# harness\n${missing.join('\n')}\n`);
 }
 
-export function applyInstallation({ target, stage, stamp, version, isGit, update, inPlace,
+export function applyInstallation({ target, stage, stamp, servicesDir, version, isGit, update, inPlace,
   branchName, noCommit, commitMessage, existing, removable, preserve, hadV1, ignored, sh, die, checkTargetPath }) {
   const exists = (p) => fs.existsSync(path.join(target, p));
   function checkStage(dir) {
@@ -64,7 +64,7 @@ export function applyInstallation({ target, stage, stamp, version, isGit, update
       return false;
     } });
     for (const d of ['docs/knowledge', 'docs/topics']) fs.mkdirSync(path.join(target, d), { recursive: true });
-    applyGitignore(target, isGit, ignored, sh);
+    applyGitignore(target, isGit, ignored, sh, servicesDir);
     fs.rmSync(stage, { recursive: true, force: true });
     try { fs.rmdirSync(path.dirname(stage)); } catch { /* staging lain masih ada */ }
   } catch (e) {

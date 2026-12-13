@@ -235,6 +235,13 @@ check('target ringkasan dan perlindungan isi simpul', (bad) => {
   if (!/tanpa rujukan topik[^.]*jangan diubah/i.test(section)) bad('belajar 2b perlu melindungi isi tanpa rujukan topik');
 });
 
+// Panjang modul adalah panduan pemeliharaan, tanpa memblokir rilis.
+for (const file of ['install.mjs', ...walk('kernel'), ...walk('scripts'), ...walk('test')]) {
+  if (!file.endsWith('.mjs')) continue;
+  const lines = read(file).trimEnd().split(/\r?\n/).length;
+  if (lines > 300) console.warn(`INFO  ${file} mencapai ${lines} baris. Pertimbangkan pemisahan per tanggung jawab.`);
+}
+
 let failed = 0;
 for (const r of results) {
   console.log(`${r.errs.length ? 'GAGAL' : 'OK   '}  ${r.name}`);

@@ -11,8 +11,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { checkedConfig } from '../kernel/.claude/hooks/config-check.mjs';
 import { readProjects } from './projects.mjs';
-import { ROOT, readVer, readJson, tail, claude, isMainScript, installedOf } from './util.mjs';
+import { ROOT, readVer, tail, claude, isMainScript, installedOf } from './util.mjs';
 
 const argv = process.argv.slice(2);
 const flag = (n) => argv.includes(`--${n}`);
@@ -40,7 +41,8 @@ export function updateRoot(root, { dry = DRY, push = flag('push'), pull = !flag(
   if (!fs.existsSync(path.join(root, '.claude', 'harness.version'))) return stop('bukan root ber-harness (.claude/harness.version tidak ada)');
   const top = gout(root, ['rev-parse', '--show-toplevel']);
   if (!top) return stop('bukan repo git');
-  const cfg = readJson(path.join(root, 'harness.config.json')) || {};
+  let cfg;
+  try { cfg = checkedConfig(root); } catch (error) { return stop(error.message); }
   const branch = cfg.root_branch || 'main';
   rep.branch = branch;
   const cur = gout(root, ['symbolic-ref', '--short', '-q', 'HEAD']);
@@ -76,6 +78,7 @@ export function updateRoot(root, { dry = DRY, push = flag('push'), pull = !flag(
   } else step(hasOrigin ? `(dry run) fetch + pull origin/${branch}` : 'tidak ada remote origin: sinkronisasi dilewati');
   // 3. installer sendiri
   const before = installedOf(root) || '?';
+  if (!pull) step('--no-pull melewati pull installer saja; sinkronisasi root tetap berlaku');
   if (pull && !dry && !gout(ROOT, ['status', '--porcelain', '--untracked-files=no'])) { const r = g(ROOT, ['pull', '--ff-only']); step(r.status === 0 ? 'installer: pull --ff-only' : `installer: pull dilewati (${tail(r)})`); }
   const ver = readVer();
   rep.from = before; rep.to = ver;

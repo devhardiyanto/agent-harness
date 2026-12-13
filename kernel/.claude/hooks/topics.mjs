@@ -42,7 +42,7 @@ export function listTopics(root) {
       let st = fm.status;
       if (!st) { try { st = readFm(fs.readFileSync(path.join(dir, 'summary.md'), 'utf8')).status; } catch { /* tanpa summary */ } }
       const status = DONE_1X.has(st) ? 'closed' : st === 'open' || st === 'closed' ? st : fm.status || 'impor';
-      out.push({ date: day, slug: s.name, id: `${day}/${s.name}`, dir, rel: `${TOPICS_DIR}/${day}/${s.name}`, status, ref: fm.ref || '', title, mtime });
+      out.push({ date: day, closed: fm.closed || '', slug: s.name, id: `${day}/${s.name}`, dir, rel: `${TOPICS_DIR}/${day}/${s.name}`, status, ref: fm.ref || '', title, mtime });
     }
   }
   return out.sort((a, b) => (a.id < b.id ? 1 : -1));
@@ -74,8 +74,10 @@ export function findTopic(root, q, { exact = false } = {}) {
   const all = listTopics(root);
   const s = String(q || '').replace(/^docs\/topics\//, '').replace(/\/$/, '');
   if (!s) return null;
-  const direct = all.find((t) => t.id === s) || all.find((t) => t.slug === s);
-  if (direct || exact) return direct || null;
+  const id = all.find((t) => t.id === s);
+  if (id) return id;
+  const matches = all.filter((t) => t.slug === s);
+  if (matches.length || exact) return matches.length === 1 ? matches[0] : null;
   const partial = all.filter((t) => t.slug.includes(s));
   return partial.length === 1 ? partial[0] : null;
 }
@@ -133,11 +135,12 @@ export function closeTopic(root, q, { date = today() } = {}) {
   const f = path.join(t.dir, 'topic.md');
   let text = ''; try { text = fs.readFileSync(f, 'utf8'); } catch { text = `# ${t.title}\n`; }
   text = setFm(setFm(text, 'status', 'closed'), 'closed', date);
-  fs.writeFileSync(f, text);
+  writeAtomic(f, text);
   const idx = path.join(root, 'docs', 'memory', 'INDEX.md');
   fs.mkdirSync(path.dirname(idx), { recursive: true });
   let cur = ''; try { cur = fs.readFileSync(idx, 'utf8'); } catch { cur = '# Indeks topik selesai\n\n| ditutup | topik | judul |\n|---|---|---|\n'; }
-  if (!cur.includes(`| ${t.rel} |`)) writeAtomic(idx, `${cur.replace(/\n*$/, '\n')}| ${date} | ${t.rel} | ${t.title.replace(/\|/g, '/')} |\n`);
+  cur = cur.split('\n').filter((line) => line.split('|')[2]?.trim() !== t.rel).join('\n');
+  writeAtomic(idx, `${cur.replace(/\n*$/, '\n')}| ${date} | ${t.rel} | ${t.title.replace(/\|/g, '/')} |\n`);
   return { ok: true, topic: t, summary: fs.existsSync(path.join(t.dir, 'summary.md')) };
 }
 
@@ -271,6 +274,16 @@ export function findTopics(root, query, { limit = 5 } = {}) {
 export function useTopic(root, q) {
   const t = findTopic(root, q);
   if (!t) return { ok: false, reason: `topik "${q}" tidak ada di docs/topics (atau ambigu). Cari: harness.mjs topic find <kata>` };
-  if (t.status === 'closed') { const f = path.join(t.dir, 'topic.md'); fs.writeFileSync(f, setFm(fs.readFileSync(f, 'utf8'), 'status', 'open')); }
-  return { ok: true, topic: t, reopened: t.status === 'closed' };
+  if (t.status === 'closed') {
+    const f = path.join(t.dir, 'topic.md');
+    const text = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : `# ${t.title}\n`;
+    const open = setFm(text, 'status', 'open').replace(/^---\n[\s\S]*?\n---/, (fm) => fm.replace(/^closed:.*\n/gm, ''));
+    writeAtomic(f, open);
+    const idx = path.join(root, 'docs/memory/INDEX.md');
+    if (fs.existsSync(idx)) {
+      const rows = fs.readFileSync(idx, 'utf8').split('\n');
+      writeAtomic(idx, rows.filter((line) => line.split('|')[2]?.trim() !== t.rel).join('\n'));
+    }
+  }
+  return { ok: true, topic: { ...t, status: t.status === 'closed' ? 'open' : t.status, closed: '' }, reopened: t.status === 'closed' };
 }

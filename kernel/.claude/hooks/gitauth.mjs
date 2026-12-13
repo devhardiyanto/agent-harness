@@ -51,9 +51,16 @@ export function plan(root, cfg) {
       return { ...row, status: `SSH ${r.host}: helper tidak perlu` };
     }
     if (r.host !== host) return { ...row, status: `remote bukan ${host} (${r.host})` };
-    const cur = (git(dir, ['config', '--local', '--get', 'harness.account']).stdout || '').trim();
-    return { ...row, status: cur === row.account ? 'terpasang' : 'belum terpasang' };
+    return { ...row, status: helperInstalled(dir, host, row.account) ? 'terpasang' : 'belum terpasang' };
   });
+}
+
+function helperInstalled(dir, host, account) {
+  const cur = git(dir, ['config', '--local', '--get', 'harness.account']);
+  if (cur.status !== 0 || cur.stdout.trim() !== account) return false;
+  const helpers = git(dir, ['config', '--get-all', '-z', `credential.https://${host}.helper`]);
+  const values = helpers.stdout?.split('\0').slice(0, -1) || [];
+  return helpers.status === 0 && values.at(-2) === '' && values.at(-1) === helperFor(account);
 }
 
 export function tokenAvailable(account) {
@@ -69,11 +76,11 @@ export function apply(root, cfg) {
   return plan(root, cfg).map((r) => {
     if (r.status !== 'belum terpasang' && r.status !== 'terpasang') return r;
     if (!tokenAvailable(r.account)) return { ...r, status: `gh belum login sebagai ${r.account} (gh auth login)` };
-    git(r.dir, ['config', '--local', '--unset-all', key]);
-    // nilai kosong pertama menonaktifkan helper global (mis. manager/gh akun aktif) untuk host ini di repo ini saja
-    git(r.dir, ['config', '--local', '--add', key, '']);
-    const a = git(r.dir, ['config', '--local', '--add', key, helperFor(r.account)]);
-    git(r.dir, ['config', '--local', 'harness.account', r.account]);
-    return { ...r, status: a.status === 0 ? 'terpasang' : `gagal: ${(a.stderr || '').trim().slice(0, 120)}` };
+    // Reset daftar helper global untuk host ini, lalu periksa hasilnya sebelum melapor.
+    for (const args of [['--replace-all', key, ''], ['--add', key, helperFor(r.account)], ['harness.account', r.account]]) {
+      const result = git(r.dir, ['config', '--local', ...args]);
+      if (result.status !== 0) return { ...r, status: 'gagal memperbarui konfigurasi Git lokal' };
+    }
+    return { ...r, status: helperInstalled(r.dir, host, r.account) ? 'terpasang' : 'belum terpasang' };
   });
 }

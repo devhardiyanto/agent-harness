@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const DEFAULT_CONFIG = {
-  harness_version: '2.6.4',
+  harness_version: '2.6.5',
   project: '',
   root_branch: 'main',
   layout: 'multi-repo', // 'multi-repo' (services_dir berisi repo git) | 'single'
@@ -44,8 +44,7 @@ export function projectRoot(payload = {}) {
   return path.resolve(process.env.CLAUDE_PROJECT_DIR || payload.cwd || process.cwd());
 }
 
-export function loadConfig(root) {
-  const user = readJson(path.join(root, 'harness.config.json'), {}) || {};
+export function loadConfig(root, user = readJson(path.join(root, 'harness.config.json'), {}) || {}) {
   const cfg = { ...DEFAULT_CONFIG, ...user };
   for (const k of NESTED) cfg[k] = { ...DEFAULT_CONFIG[k], ...(user[k] || {}) };
   if (!Array.isArray(cfg.services)) cfg.services = [];

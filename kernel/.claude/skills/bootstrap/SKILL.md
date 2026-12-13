@@ -1,6 +1,6 @@
 ---
 name: bootstrap
-description: Membangun atau menyegarkan pengetahuan satu service di source-code/ ke docs/knowledge/<svc>/ (summary.md, patterns.md) dan docs/_map.md. Pakai saat user meminta ("bootstrap <svc>"), saat `harness.mjs knowledge <svc>` menyebut "belum ada", atau untuk memindahkan catatan "menunggu merge" yang sudah merged.
+description: Membangun atau menyegarkan pengetahuan satu service di services_dir ke docs/knowledge/<svc>/ (summary.md, patterns.md) dan docs/_map.md. Pakai saat user meminta ("bootstrap <svc>"), saat `harness.mjs knowledge <svc>` menyebut "belum ada", atau untuk memindahkan catatan "menunggu merge" yang sudah merged.
 argument-hint: "<service>"
 ---
 # Bootstrap knowledge
@@ -13,7 +13,7 @@ Masukan: `$ARGUMENTS` = satu nama service di `harness.config.json` → `services
 - **Konfirmasi merge**: `node .claude/hooks/harness.mjs knowledge <svc>`. Baris "menunggu merge" yang `merged: ya` → tulis faktanya ke bagian yang sesuai, hapus barisnya, perbarui `source_commit` dan `updated`. Yang belum merged dibiarkan.
 
 ## Langkah
-1. Baseline = branch deploy service (`production`, lalu `main`/`master`, atau `origin/HEAD`). Jangan checkout ulang repo user: baca lewat `git -C source-code/<svc> show <baseline>:<path>` dan `git -C source-code/<svc> ls-tree -r --name-only <baseline>`, atau minta `scout` melakukannya.
+1. Gunakan kolom baseline dari `node .claude/hooks/harness.mjs knowledge <svc>`, termasuk ketika summary belum ada. Bila kosong, catat UNKNOWN dan minta konfirmasi. Ambil `<services_dir>` dari konfigurasi project. Jangan checkout ulang repo user: baca lewat `git -C <services_dir>/<svc> show <baseline>:<path>` dan `git -C <services_dir>/<svc> ls-tree -r --name-only <baseline>`, atau minta `scout` melakukannya.
 2. Delegasikan pembacaan ke `scout` (satu panggilan per area: entry point, routing/endpoint, data/migrasi, konfigurasi + perintah). Sesi utama hanya merangkum.
 3. Tulis `docs/knowledge/<svc>/summary.md` (≤ 80 baris, akhiri dengan bagian `## Menunggu merge` kosong) dan `patterns.md` (≤ 150 baris) sesuai `.claude/rules/knowledge.md`. Frontmatter: `service`, `source_commit` (SHA baseline), `updated`.
 4. Perbarui baris service di `docs/_map.md` (stack, peran, branch default) dan relasi yang terbukti.

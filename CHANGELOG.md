@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.6.5
+- Installer, rule dan panduan delegasi mengikuti `services_dir`. CLI melaporkan konfigurasi rusak, memeriksa helper HTTPS dan menjelaskan cakupan `--no-pull`.
+- Slug ganda memerlukan tanggal. Buka ulang membersihkan indeks selesai. Growth mengikuti tanggal penutupan dan mengabaikan nilai koreksi kosong.
+- Bootstrap memakai baseline knowledge. Tanda `~` menunjukkan umur knowledge belum diketahui.
+- Review memvalidasi isi temuan. Perhatikan perubahan exit code pada laporan gagal (1) dan tidak tuntas (2). Gunakan `--legacy-exit` jika pemanggil masih membaca status langsung dari JSON.
+- Panduan reviewer mencakup commit, staged, unstaged dan file baru. Jalankan `npm run test:consistency` di repo installer untuk uji terfokus.
+
 ## 2.6.4
 - Installer mempertahankan `ops/` dan komponen lokal di folder lama. Benturan dengan file lokal dilaporkan sebelum staging.
 - Update memverifikasi commit dan laporan `doctor` sebelum push. Kegagalan commit, pemeriksaan atau push menghasilkan status gagal. `--all` tetap memproses root lain. Rollback berulang berhenti jika versi sudah berubah.

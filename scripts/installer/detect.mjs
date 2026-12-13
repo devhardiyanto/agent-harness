@@ -32,9 +32,9 @@ function detectCommands(dir) {
   if (fs.existsSync(path.join(dir, 'Makefile'))) cmds.push('make (lihat Makefile)');
   return cmds;
 }
-export function detectServices(target, sh) {
+export function detectServices(target, sh, servicesDir) {
   const out = (r) => (r.stdout || '').trim();
-  const dir = path.join(target, 'source-code');
+  const dir = path.join(target, servicesDir);
   if (!fs.existsSync(dir)) return { layout: 'single', services: [], skipped: [] };
   const services = []; const skipped = [];
   for (const d of fs.readdirSync(dir, { withFileTypes: true })) {

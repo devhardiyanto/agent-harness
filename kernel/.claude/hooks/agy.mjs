@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { SECRET_FILE, globToRegex, posix, today } from './lib.mjs';
+import { SECRET_FILE, globToRegex, posix, today, writeAtomic } from './lib.mjs';
 
 export const SCHEMA = {
   type: 'object',
@@ -199,10 +199,17 @@ export function args(cfg, schemaFile, text, mode = 'review') {
   ];
 }
 
+function validFindings(items) {
+  const severity = SCHEMA.properties.temuan.items.properties.severity.enum;
+  const text = (v) => typeof v === 'string' && v.trim().length > 0;
+  return Array.isArray(items) && items.every((item) => severity.includes(item?.severity)
+    && text(item.lokasi) && text(item.temuan) && (item.saran === undefined || typeof item.saran === 'string'));
+}
+
 // Temuan dari field response: JSON utuh, blok ```json, atau objek pertama di teks.
 export function parseFindings(response) {
   const tries = [response, (/```(?:json)?\s*([\s\S]*?)```/.exec(response || '') || [])[1], (/\{[\s\S]*\}/.exec(response || '') || [])[0]];
-  for (const t of tries) { try { const j = JSON.parse(t); if (j && Array.isArray(j.temuan)) return j.temuan; } catch { /* coba bentuk berikutnya */ } }
+  for (const t of tries) { try { const j = JSON.parse(t); if (j && validFindings(j.temuan)) return j.temuan; } catch { /* coba bentuk berikutnya */ } }
   return null;
 }
 
@@ -250,21 +257,24 @@ export function review(root, cfg, { topic, svc, base, mode = 'review', bin = pro
     const after = snapshot(ws);
     const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((k) => before[k] !== after[k]);
     const denied = Array.isArray(out?.denied_actions) ? out.denied_actions : [];
-    const structured = out?.structured_output?.temuan;
-    const findings = out && r.status === 0
-      ? (Array.isArray(structured) ? structured : parseFindings(out.response))
-      : null;
+    const failed = !out || r.status !== 0 || ['ERROR', 'FAILED', 'FAILURE'].includes(String(out.status).toUpperCase());
+    let findings = null;
+    if (!failed) {
+      const items = out.structured_output?.temuan;
+      if (out.structured_output == null) findings = parseFindings(out.response);
+      else if (validFindings(items)) findings = items;
+    }
     const temuan = findings?.map((item) => typeof item?.lokasi === 'string'
       ? { ...item, lokasi: item.lokasi.replace(/^kode[\\/]/, '') }
       : item) ?? null;
-    const status = !out || r.status !== 0 ? 'gagal' : temuan === null || denied.length || changed.length ? 'tidak tuntas' : 'tuntas';
+    const status = failed ? 'gagal' : temuan === null || denied.length || changed.length ? 'tidak tuntas' : 'tuntas';
     const rec = {
       tanggal: today(), service: svc, base: c.base, mode, model: modelFor(cfg, mode) || 'bawaan agy', status, temuan: temuan || [],
       ditolak_agy: denied.map((d) => d?.action).filter(Boolean), mencoba_menulis: changed, dilewati: c.skipped,
       ...(status !== 'tuntas' ? { keluaran: String((out && out.response) || r.stdout || r.stderr || '').slice(0, 2000) } : {}),
     };
     const file = path.join(topic.dir, `agy-${mode}-${svc}.json`);
-    fs.writeFileSync(file, `${JSON.stringify(rec, null, 2)}\n`);
+    writeAtomic(file, `${JSON.stringify(rec, null, 2)}\n`);
     return { ok: true, rec, file };
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });

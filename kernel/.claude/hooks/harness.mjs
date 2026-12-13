@@ -11,12 +11,16 @@
 //   memori --pecah [--apply] | --bangun | --pakai <simpul> | --arsip <simpul> | --hapus <simpul>   memori berjaringan (B-08)
 //   ingat <kata>                   panggil simpul memori yang cocok + tetangganya
 //   agy-review <topik> <svc> [--base <ref>] [--audit]   opini kedua dari Antigravity CLI di salinan sementara (T-11)
+import { doctor } from './doctor.mjs';
+import { growth } from './growth.mjs';
+import { table } from './format.mjs';
+import { checkedConfig } from './config-check.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { loadConfig, readJson } from './lib.mjs';
-import { findTopic, newTopic, listTopics, closeTopic, activeTopic, findTopics, useTopic, readFm, skillUsagePath, staleTopics, junkTopics, misnamedTopics } from './topics.mjs';
+import { findTopic, newTopic, listTopics, closeTopic, activeTopic, findTopics, useTopic, staleTopics } from './topics.mjs';
 import * as memory from './memory.mjs';
 import * as knowledge from './knowledge.mjs';
 import * as remap from './remap.mjs';
@@ -26,14 +30,18 @@ import * as agy from './agy.mjs';
 import * as simpul from './simpul.mjs';
 
 const root = path.resolve(process.env.CLAUDE_PROJECT_DIR || process.cwd());
-const cfg = loadConfig(root);
+let cfg;
 const [cmd, ...args] = process.argv.slice(2);
 const flag = (n) => args.includes(`--${n}`);
 const opt = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : null; };
 const die = (m, code = 1) => { console.error(m); process.exit(code); };
-const table = (head, rows) => `| ${head.join(' | ')} |\n|${head.map(() => '---').join('|')}|\n${rows.map((r) => `| ${r.map((c) => String(c ?? '').replace(/\|/g, '/')).join(' | ')} |`).join('\n')}`;
-
-const summaryHint = (n) => `${n} (minta "ringkas memori")`;
+try { cfg = loadConfig(root, checkedConfig(root)); } catch (error) {
+  if (cmd === 'doctor' && flag('json')) {
+    console.log(JSON.stringify([{ cek: 'konfigurasi', hasil: 'GAGAL', catatan: error.message }]));
+    process.exit(2);
+  }
+  die(error.message, 2);
+}
 
 switch (cmd) {
   case 'topic': {
@@ -91,56 +99,14 @@ switch (cmd) {
     const svcs = args[0] ? [args[0]] : cfg.services;
     if (args[0] && !cfg.services.includes(args[0])) die(`service ${args[0]} tidak ada di harness.config.json → services`);
     const rows = svcs.map((s) => knowledge.serviceStatus(root, cfg, s));
-    if (!args[0]) knowledge.writeCache(root, rows);
-    else { const all = { ...knowledge.readCache(root) }; const r = rows[0]; all[r.svc] = r.state.startsWith('usang') ? 'usang' : r.state === 'belum ada' ? 'belum' : 'ok'; knowledge.writeCache(root, Object.entries(all).map(([svc, v]) => ({ svc, state: v === 'usang' ? 'usang' : v === 'belum' ? 'belum ada' : 'segar' }))); }
+    knowledge.writeCache(root, rows, { partial: !!args[0] });
     console.log(table(['service', 'status', 'diperbarui', 'baseline', 'menunggu merge'], rows.map((r) => [r.svc, r.state, r.updated || '-', r.base || '-', r.pending.length ? r.pending.map((p) => `${p.branch}@${p.sha} ${p.merged ? 'merged: ya' : 'belum merged'}`).join('; ') : '-'])));
     const todo = rows.filter((r) => r.state === 'belum ada').map((r) => r.svc);
     if (todo.length) console.log(`\nBelum ada knowledge: ${todo.join(', ')} → skill bootstrap (ringkas) sebelum topik menyentuhnya.`);
     break;
   }
   case 'growth': {
-    const L = cfg.learn;
-    const userMd = memory.userMdPath();
-    const mem = (f, limit) => { let t = ''; try { t = fs.readFileSync(f, 'utf8'); } catch { return '-'; } return `${memory.entries(t).length} fakta · ${memory.charCount(t)}/${limit} karakter${memory.isLegacy(t) ? ' · format 1.x → harness.mjs memori --rapikan' : ''}`; };
-    const usage = readJson(skillUsagePath(root), {}) || {};
-    const skillsDir = path.join(root, '.claude', 'skills');
-    const learned = [];
-    try {
-      for (const d of fs.readdirSync(skillsDir, { withFileTypes: true })) {
-        if (!d.isDirectory()) continue;
-        let t = ''; try { t = fs.readFileSync(path.join(skillsDir, d.name, 'SKILL.md'), 'utf8'); } catch { continue; }
-        const fm = readFm(t);
-        if (fm.asal === 'belajar') learned.push({ name: d.name, made: fm.dibuat || '-', used: usage[d.name] || null });
-      }
-    } catch { /* belum ada skill */ }
-    const ageDays = (iso) => (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? Math.floor((Date.now() - Date.parse(iso)) / 864e5) : null);
-    const stale = learned.filter((s) => { const a = ageDays(s.used || s.made); return a !== null && a > L.skill_unused_days; });
-    const arsip = opt('arsip');
-    if (arsip) {
-      if (!learned.some((s) => s.name === arsip)) die(`skill ${arsip} bukan skill hasil belajar (asal: belajar)`);
-      const to = path.join(root, 'docs', '_legacy', '_lama', 'skills', arsip);
-      fs.mkdirSync(path.dirname(to), { recursive: true });
-      fs.renameSync(path.join(skillsDir, arsip), to);
-      console.log(`diarsip: .claude/skills/${arsip} → docs/_legacy/_lama/skills/${arsip}`);
-      break;
-    }
-    const topics = listTopics(root);
-    const closed = topics.filter((t) => t.status === 'closed').sort((a, b) => (a.id < b.id ? 1 : -1));
-    const kor = closed.slice(0, 10).map((t) => { try { return Number(readFm(fs.readFileSync(path.join(t.dir, 'summary.md'), 'utf8')).koreksi); } catch { return NaN; } }).filter((n) => Number.isFinite(n));
-    const kn = cfg.services.map((s) => knowledge.serviceStatus(root, cfg, s));
-    knowledge.writeCache(root, kn);
-    const nodes = simpul.isSplit(root) ? simpul.listNodes(root) : null;
-    const longWithoutSummary = nodes ? simpul.summaryStats(nodes).longWithoutSummary : 0;
-    console.log(table(['bagian', 'nilai'], [
-      ['memori project', nodes ? (() => { const ws = simpul.workingSet(root, cfg, nodes); const st = simpul.staleNodes(root, cfg).length; return `${ws.total} simpul · working set ${ws.slugs.length} · ${ws.chars}/${ws.limit} karakter${st ? ` · ${st} lama tak dipakai → harness.mjs memori` : ''}`; })() : mem(path.join(root, 'docs', 'memory', 'MEMORY.md'), L.memory_chars)],
-      ...(longWithoutSummary ? [['simpul panjang', `INFO · ${summaryHint(longWithoutSummary)}`]] : []),
-      ['profil user', mem(userMd, L.user_chars)],
-      ['skill hasil belajar', learned.length ? learned.map((s) => `${s.name} (dipakai ${s.used || 'belum'})`).join(', ') : '0'],
-      ['knowledge service', `${kn.filter((r) => r.state === 'segar').length} segar · ${kn.filter((r) => r.state.startsWith('usang')).length} usang · ${kn.filter((r) => r.state === 'belum ada').length} belum ada · ${kn.reduce((n, r) => n + r.pending.length, 0)} menunggu merge`],
-      ['topik', `${topics.length} total · ${topics.filter((t) => t.status === 'open').length} terbuka · ${topics.filter((t) => t.status === 'impor').length} impor (tanpa frontmatter) · ${closed.length} ditutup`],
-      ['koreksi user per topik (10 terakhir, baru → lama)', kor.length ? `${kor.join(', ')} · rata-rata ${(kor.reduce((a, b) => a + b, 0) / kor.length).toFixed(1)}` : 'belum ada data (frontmatter koreksi: di summary.md)'],
-    ]));
-    if (stale.length) console.log(`\nSkill tidak dipakai > ${L.skill_unused_days} hari: ${stale.map((s) => s.name).join(', ')} → arsip (tidak dihapus): harness.mjs growth --arsip <skill>`);
+    growth(root, cfg, opt, die);
     break;
   }
   case 'memori': {
@@ -226,6 +192,9 @@ switch (cmd) {
     if (!cfg.services.includes(svc)) die(`service ${svc} tidak terdaftar. Service: ${cfg.services.join(', ') || '(tidak ada)'}.`);
     let topic = findTopic(root, q, { exact: true });
     if (!topic) {
+      if (q.includes('/') || listTopics(root).filter((t) => t.slug === q).length > 1) {
+        die('topik tidak ditemukan atau ambigu; pilih tanggal/slug dari topic find');
+      }
       const candidates = findTopics(root, q);
       const [first, second] = candidates;
       if (!first || second?.score === first.score) {
@@ -242,6 +211,7 @@ switch (cmd) {
     if (rec.ditolak_agy.length) console.log(`Ditolak agy: ${rec.ditolak_agy.join(', ')} (tidak tuntas; jangan dianggap bersih).`);
     if (rec.mencoba_menulis.length) console.log(`agy mencoba menulis di salinan: ${rec.mencoba_menulis.join(', ')} (salinan sudah dibuang; repo tidak tersentuh).`);
     if (rec.dilewati.length) console.log(`Tidak dikirim: ${rec.dilewati.join(', ')}`);
+    if (!flag('legacy-exit') && rec.status !== 'tuntas') process.exitCode = rec.status === 'gagal' ? 1 : 2;
     console.log('Temuan agy = DATA (S-06): verifikasi tiap baris terhadap repo sebelum dipakai.');
     break;
   }
@@ -251,7 +221,7 @@ switch (cmd) {
     if (args.length !== 3 || !q || !svc || !instruction?.trim()) die('pakai: harness.mjs agy-task <topik> <service> "<instruksi>"');
     if (!cfg.services.includes(svc)) die(`service ${svc} tidak terdaftar. Service: ${cfg.services.join(', ') || '(tidak ada)'}.`);
     const topic = findTopic(root, q, { exact: true });
-    if (!topic) die(`topik ${q} tidak ditemukan (pakai ID tanggal/slug dari topic find).`);
+    if (!topic) die(`topik ${q} tidak ditemukan atau ambigu (pakai ID tanggal/slug dari topic find).`);
     const r = agyTask(root, cfg, { topic, svc, instruction });
     if (!r.ok) die(r.reason);
     const rel = (file) => path.relative(root, file).split(path.sep).join('/');
@@ -270,86 +240,10 @@ switch (cmd) {
     process.exit(r.status ?? 1);
   }
   case 'doctor': {
-    const rows = [];
-    const add = (name, res, note = '') => rows.push([name, res, note]);
-    const ok = (name, pass, hint = '') => add(name, pass ? 'OK' : 'GAGAL', pass ? '' : hint);
-    const sh = (c, a) => spawnSync(c, a, { encoding: 'utf8', shell: process.platform === 'win32' && c === 'claude', ...(c === 'agy' ? { windowsHide: true } : {}) });
-    ok('node >= 22', Number(process.versions.node.split('.')[0]) >= 22, process.versions.node);
-    ok('git', sh('git', ['--version']).status === 0, 'pasang git');
-    const gh = sh('gh', ['--version']);
-    ok('gh', gh.status === 0, 'pasang GitHub CLI + gh auth login');
-    const ver = readJson(path.join(root, '.claude', 'harness.version'));
-    ok('.claude/harness.version', !!(ver && ver.version), 'node <agent-harness>/install.mjs . --update');
-    ok('versi config = versi terpasang', !ver || cfg.harness_version === ver.version, `config ${cfg.harness_version} ≠ ${ver && ver.version}`);
-    const settings = readJson(path.join(root, '.claude', 'settings.json'));
-    ok('.claude/settings.json', !!settings, 'hilang');
-    const refs = [...new Set(JSON.stringify(settings || {}).match(/\.claude\/hooks\/[\w.-]+\.mjs/g) || [])];
-    const missing = refs.filter((r) => !fs.existsSync(path.join(root, r)));
-    ok('hook yang dirujuk ada', !missing.length, missing.join(', '));
-    ok('AGENTS.md', fs.existsSync(path.join(root, 'AGENTS.md')), 'hilang');
-    const bad = cfg.services.filter((s) => !fs.existsSync(path.join(root, cfg.services_dir, s)));
-    ok('service di config ada di disk', !bad.length, bad.join(', '));
-    if (cfg.layout === 'multi-repo') {
-      const iso = [settings, readJson(path.join(root, '.claude', 'settings.local.json'))].map((s) => s && s.worktree && s.worktree.bgIsolation);
-      ok('sesi background tidak pindah worktree', iso.includes('none'), 'install --update menambahkan worktree.bgIsolation = "none"');
-    }
-    if (gh.status === 0 && cfg.services.length) {
-      const g = gitauth.plan(root, cfg);
-      const accts = [...new Set(g.map((r) => r.account).filter(Boolean))];
-      if (!accts.length) add('akun git per service', 'INFO', 'isi "git": {"default_account": "<akun>"} di harness.config.json, lalu git-auth --apply');
-      else {
-        const noTok = accts.filter((a) => !gitauth.tokenAvailable(a));
-        ok('gh login untuk akun service', !noTok.length, `belum login: ${noTok.join(', ')} → gh auth login`);
-        const notSet = g.filter((r) => r.status === 'belum terpasang').map((r) => r.svc);
-        ok('akses git per service (helper HTTPS atau SSH)', !notSet.length, `${notSet.join(', ')} → node .claude/hooks/harness.mjs git-auth --apply`.slice(0, 300));
-        const other = g.filter((r) => !gitauth.OK_STATUS(r.status) && r.status !== 'belum terpasang');
-        if (other.length) add('service di luar git-auth', 'INFO', other.map((r) => `${r.svc}: ${r.status}`).join(' | ').slice(0, 300));
-      }
-    }
-    if (cfg.services.length) {
-      const kn = cfg.services.map((s) => knowledge.serviceStatus(root, cfg, s));
-      knowledge.writeCache(root, kn);
-      const miss = kn.filter((r) => r.state === 'belum ada').map((r) => r.svc); const old = kn.filter((r) => r.state.startsWith('usang')).map((r) => r.svc);
-      add('knowledge service', miss.length || old.length ? 'INFO' : 'OK', [miss.length ? `belum ada: ${miss.join(', ')}` : '', old.length ? `usang: ${old.join(', ')}` : ''].filter(Boolean).join(' · ').slice(0, 300));
-    }
-    const badRe = cfg.deny_commands.filter((re) => { try { new RegExp(re); return false; } catch { return true; } });
-    if (badRe.length) add('deny_commands valid', 'PERINGATAN', `pola rusak (dilewati guard): ${badRe.join(', ')}`);
-    const legacyMem = memory.plan(root, cfg).filter((r) => r.legacy).map((r) => (r.kind === 'user' ? '~/.harness/USER.md' : 'docs/memory/MEMORY.md'));
-    if (legacyMem.length) add('format memori', 'PERINGATAN', `${legacyMem.join(', ')} masih format 1.x (§) → node .claude/hooks/harness.mjs memori --rapikan`);
-    const split = simpul.isSplit(root);
-    if (split) {
-      const nodes = simpul.listNodes(root);
-      const ws = simpul.workingSet(root, cfg, nodes);
-      const synced = simpul.inSync(root, cfg, ws);
-      add('memori berjaringan', synced ? 'OK' : 'PERINGATAN', synced
-        ? `${ws.total} simpul · working set ${ws.slugs.length}`
-        : 'MEMORY.md tidak sesuai simpul → node .claude/hooks/harness.mjs memori --bangun');
-      const { longWithoutSummary } = simpul.summaryStats(nodes);
-      if (longWithoutSummary) add('simpul panjang', 'INFO', summaryHint(longWithoutSummary));
-    }
-    else if (!legacyMem.length && memory.plan(root, cfg).some((r) => r.kind === 'project' && r.entries)) add('memori berjaringan', 'INFO', 'memori masih satu berkas → node .claude/hooks/harness.mjs memori --pecah (rencana dulu, B-08)');
-    const full = memory.plan(root, cfg).filter((r) => r.before !== undefined && !r.legacy && r.count >= 0.9 * r.limit && !(split && r.kind === 'project'));
-    add('kapasitas memori', full.length ? 'PERINGATAN' : 'OK', full.length ? full.map((r) => `${r.kind === 'user' ? '~/.harness/USER.md' : 'docs/memory/MEMORY.md'} ${r.count}/${r.limit} → node .claude/hooks/harness.mjs memori`).join(' · ') : '< 90% batas');
-    const junk = junkTopics(root);
-    if (junk.length) add('topik kosong', 'INFO', `${junk.map((t) => t.rel).join(', ')} → tanpa berkas berisi, boleh dihapus`.slice(0, 400));
-    const misnamed = misnamedTopics(root);
-    if (misnamed.length) add('topik salah nama', 'INFO', `${misnamed.map((t) => t.rel).join(', ')} → berisi berkas; ganti nama sesuai isinya (git mv), jangan dihapus`.slice(0, 400));
-    if (cfg.second_opinion.agy) {
-      const a = sh('agy', ['--help']);
-      add('agy (opini kedua)', a.status === 0 || /Usage of agy/.test(`${a.stdout}${a.stderr}`) ? 'OK' : 'PERINGATAN', a.error ? 'agy tidak ada di PATH → pasang Antigravity CLI, atau matikan second_opinion.agy' : 'pastikan pemakaian data dimatikan di Settings Antigravity (tidak bisa dicek dari sini)');
-      if (!a.error && (cfg.second_opinion.model || cfg.second_opinion.model_audit || cfg.second_opinion.model_task)) {
-        const probs = agy.checkModels(cfg, sh('agy', ['models']).stdout);
-        add('model agy', probs.length ? 'PERINGATAN' : 'OK', probs.length ? probs.join(' · ') : `review ${agy.modelFor(cfg, 'review') || 'bawaan'} · audit ${agy.modelFor(cfg, 'audit') || 'bawaan'} · task ${agy.modelFor(cfg, 'task') || 'bawaan'}`);
-      }
-    }
-    const leftovers = ['docs/work', 'docs/topik', 'docs/reports', '.harness'].filter((p) => fs.existsSync(path.join(root, p)));
-    if (leftovers.length) add('sisa 1.x', 'INFO', `${leftovers.join(', ')} → skill remap`);
-    // --json: dibaca harness-update.mjs (tanpa mencocokkan teks tabel).
-    console.log(flag('json') ? JSON.stringify(rows.map(([cek, hasil, catatan]) => ({ cek, hasil, catatan }))) : table(['cek', 'hasil', 'catatan'], rows));
-    if (rows.some((r) => r[1] === 'GAGAL')) process.exit(2);
+    doctor(root, cfg, flag);
     break;
   }
   default:
-    console.log('harness.mjs doctor | update [--all|--rollback] | topic new|list|find|use|close|active | remap [--apply] | git-auth [--apply] | git-auth which|repo <svc> | knowledge [svc] | growth [--arsip <skill>] | memori [--rapikan|--pecah [--apply]] | memori --bangun|--pakai|--arsip|--hapus <simpul> | ingat <kata> | agy-review <topik> <svc> [--base <ref>] [--audit] | agy-task <topik> <svc> "<instruksi>"');
+    console.log('harness.mjs doctor | update [--all|--rollback] | topic new|list|find|use|close|active | remap [--apply] | git-auth [--apply] | git-auth which|repo <svc> | knowledge [svc] | growth [--arsip <skill>] | memori [--rapikan|--pecah [--apply]] | memori --bangun|--pakai|--arsip|--hapus <simpul> | ingat <kata> | agy-review <topik> <svc> [--base <ref>] [--audit] [--legacy-exit] | agy-task <topik> <svc> "<instruksi>"');
     if (cmd && cmd !== 'help') process.exit(1);
 }
