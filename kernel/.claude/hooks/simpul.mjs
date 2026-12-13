@@ -11,6 +11,7 @@ export const FACT_DIR = 'docs/memory/f';
 export const ARCHIVE_DIR = 'docs/memory/_arsip';
 export const NODE_MAX = 1000;
 export const NODE_TARGET = 400;
+export const SUMMARY_TARGET = 100;
 const SUMMARY_MAX = 160;
 
 export const WS_HEADER = '# Memori project\n\nWorking set: simpul terkuat dari `docs/memory/f/`, disusun `node .claude/hooks/harness.mjs memori --bangun`. Jangan diedit langsung; tambah atau ubah simpulnya (aturan B-08). Isi lengkap dan fakta lain: `node .claude/hooks/harness.mjs ingat <kata>` atau baca `docs/memory/f/<slug>.md`.\n\n';
@@ -68,7 +69,8 @@ function effectiveSummary({ ringkas, isi }) {
 export function summaryStats(nodes) {
   const missing = nodes.filter((n) => !n.ringkas);
   const long = nodes.filter((n) => charCount(n.isi) > NODE_TARGET);
-  return { missing, long, longWithoutSummary: long.filter((n) => !n.ringkas).length };
+  const longSummaries = nodes.filter((n) => charCount(n.ringkas) > SUMMARY_TARGET);
+  return { missing, long, longSummaries, longWithoutSummary: long.filter((n) => !n.ringkas).length };
 }
 
 export function workingSet(root, cfg, nodes = listNodes(root)) {

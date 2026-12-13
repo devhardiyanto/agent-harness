@@ -77,6 +77,19 @@ test('laporan simpul membatasi contoh dan doctor memberi INFO setelah bangun ula
   assert.match(doc, /simpul panjang \| INFO \| 6 \(minta "ringkas memori"\)/);
 });
 
+test('memori melaporkan ringkasan di atas 100 karakter tanpa memotongnya pada target', (t) => {
+  const { root, add, run } = fixture(t);
+  add('batas', { isi: 'Fakta.', ringkas: 'a'.repeat(100) });
+  add('kosong', { isi: 'b'.repeat(120) });
+  assert.match(run('memori').stdout, /ringkas > 100 karakter \| 0 \|/);
+  const ringkas = 'c'.repeat(101);
+  for (let i = 5; i >= 0; i--) add(`uji-${i}`, { isi: 'Fakta.', ringkas });
+  const report = run('memori');
+  assert.equal(report.status, 0, report.stderr);
+  assert.match(report.stdout, /ringkas > 100 karakter \| 6 · uji-0, uji-1, uji-2, uji-3, uji-4 \|/);
+  assert.ok(workingSet(root, DEFAULT_CONFIG).text.includes(`${ringkas} [[uji-0]]`));
+});
+
 test('guard memeriksa field ringkas seperti isi dan menjaga batas keras', (t) => {
   const { root } = fixture(t);
   const edit = (content) => evaluateEdit(root, {
