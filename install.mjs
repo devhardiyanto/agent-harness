@@ -19,6 +19,8 @@ import { checkPrerequisites } from './scripts/installer/prerequisites.mjs';
 import { applyInstallation } from './scripts/installer/apply.mjs';
 import { printReport, table } from './scripts/installer/report.mjs';
 import { renderStage } from './scripts/installer/staging.mjs';
+import { DEFAULT_CONFIG } from './kernel/.claude/hooks/lib.mjs';
+import { checkedConfig } from './kernel/.claude/hooks/config-check.mjs';
 import { cmpVer } from './scripts/util.mjs';
 import { userMdPath, HEADER } from './kernel/.claude/hooks/memory.mjs';
 
@@ -77,7 +79,7 @@ const OLD_PATHS = [
   'scripts/check-task-completion.sh', 'scripts/check-session-start.sh', 'scripts/check-merge-tracker-sync.sh',
   'scripts/check-git-gate.sh', 'scripts/check-dependency-gate.sh',
 ];
-const KEEP_PATHS = ['.claude/settings.local.json', '.mcp.json', 'CLAUDE.local.md', 'source-code', 'docs (file lain)', '.gitignore (ditambah)'];
+const KEEP_PATHS = ['.claude/settings.local.json', '.mcp.json', 'CLAUDE.local.md', 'docs (file lain)', '.gitignore (ditambah)'];
 
 function checkTargetPath(rel) {
   let current = target;
@@ -121,22 +123,21 @@ const hadV1 = exists('.claude/harness.version');
 // Dokumentasi/data user TIDAK PERNAH dibuang, juga pada root yang belum ber-harness v1 (docs/discussion bahkan tidak ada di daftar buang).
 const PRESERVE = ['docs/knowledge', 'docs/work', 'docs/topics', 'docs/sessions', 'docs/memory', 'docs/_legacy', 'docs/_map.md', 'docs/_archive', 'docs/_registry.md'];
 const installedVer = hadV1 ? (() => { try { return JSON.parse(fs.readFileSync(path.join(target, '.claude', 'harness.version'), 'utf8')).version || null; } catch { return null; } })() : null;
+let oldCfg;
+try { oldCfg = checkedConfig(target); } catch (error) { die(error.message); }
+const servicesDir = oldCfg.services_dir ?? DEFAULT_CONFIG.services_dir;
+if (IGNORE.includes(servicesDir.split('/')[0])) die('folder service tidak boleh diabaikan lewat --ignore');
+const det = detectServices(target, sh, servicesDir);
 if (UPDATE) {
   if (!hadV1) die('--update butuh harness terpasang (.claude/harness.version tidak ada). Jalankan tanpa --update untuk memasang.');
   if (installedVer && cmpVer(installedVer, VERSION) > 0 && !flag('force')) die(`terpasang ${installedVer} lebih baru dari installer ${VERSION}. Perbarui installer dulu (git pull), atau --force untuk menurunkan versi.`);
   if (installedVer && cmpVer(installedVer, VERSION) === 0 && !flag('force')) { log(`Sudah terbaru (${VERSION}). Tidak ada yang diubah. Pakai --force untuk memasang ulang berkas harness.`); process.exit(0); }
   log(`Pembaruan: ${installedVer || '(versi tidak terbaca)'} → ${VERSION}\n`);
 }
-const oldCfg = hadV1 ? (() => {
-  const f = path.join(target, 'harness.config.json');
-  if (!fs.existsSync(f)) return {};
-  try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { die(`harness.config.json tidak bisa dibaca (${e.message}). Perbaiki dulu; installer tidak menimpa config yang rusak.`); }
-})() : {};
-const det = detectServices(target, sh);
 // Update tidak boleh menghapus diam-diam service yang tercatat di config hanya karena foldernya tidak ada di mesin ini (klon sebagian, repo belum di-clone, salah branch).
 // Service yang hilang dari disk tetap di config dan rule svc-*.md-nya tetap; doctor melaporkannya, user yang memutuskan membuangnya.
 const keptSvc = hadV1 && Array.isArray(oldCfg.services) ? oldCfg.services.filter((n) => !det.services.some((s) => s.name === n)) : [];
-if (keptSvc.length) warnings.push(`service di config tidak ditemukan di source-code/ pada mesin ini, DIPERTAHANKAN: ${keptSvc.join(', ')}. Hapus manual dari harness.config.json bila memang sudah tidak ada.`);
+if (keptSvc.length) warnings.push(`service di config tidak ditemukan di ${servicesDir}/ pada mesin ini, DIPERTAHANKAN: ${keptSvc.join(', ')}. Hapus manual dari harness.config.json bila memang sudah tidak ada.`);
 // Hapus hanya berkas usang satu per satu. Jangan hapus seluruh folder lama.
 // Root ber-v1 (install ulang/--update): hanya berkas milik harness yang sudah usang yang dibuang; berkas buatan user di .claude/ dan semua dokumen tidak disentuh.
 const ownedNow = () => {
@@ -181,7 +182,7 @@ const LEFTOVER = ['scripts/executor', '.agents'].filter(exists);
 log(`\n## Deteksi\n- mode: **${mode}**${mode === 'existing' ? ' (harness lama ditemukan)' : ''}\n- git root project: ${isGit ? 'ya' : 'TIDAK (cadangan berupa salinan folder)'}\n- layout: ${det.layout}`);
 if (det.services.length) { log(''); table(['service', 'stack', 'branch', 'remote'], det.services.map((s) => [s.name, s.stack, s.branch, s.remote])); }
 if (det.skipped.length) log(`\nDilewati (bukan repo git): ${det.skipped.join(', ')}`);
-if (!det.services.length && !keptSvc.length) log('\nPeringatan: tidak ada source-code/<repo git>. Layout "single": semua file di luar docs/ dan .claude/ dianggap kode yang di-gate.');
+if (!det.services.length && !keptSvc.length) log(`\nPeringatan: tidak ada repo service di ${servicesDir}/. Layout single.`);
 
 log('\n## Rencana');
 table(['aksi', 'path'], [
@@ -189,7 +190,7 @@ table(['aksi', 'path'], [
   ...removable.map((p) => ['DIBUANG', p]),
   ...PRESERVE.filter(exists).map((p) => ['DIPERTAHANKAN', `${p} (data user${hadV1 ? '; hanya _TEMPLATE/README bawaan yang diperbarui' : '; tidak ditimpa'})`]),
   ...(exists('docs/discussion') ? [['DIPERTAHANKAN', 'docs/discussion (data user)']] : []),
-  ...KEEP_PATHS.filter((p) => !p.includes(' ') ? exists(p) : true).map((p) => ['DIPERTAHANKAN', p]),
+  ...[...KEEP_PATHS, servicesDir].filter((p) => !p.includes(' ') ? exists(p) : true).map((p) => ['DIPERTAHANKAN', p]),
   ...IGNORE.map((n) => ['DIABAIKAN (.gitignore; tidak di-commit, tidak disentuh)', n]),
   ['DIPASANG', 'AGENTS.md, CLAUDE.md, harness.config.json, .claude/{settings.json,hooks,rules,agents,skills}, docs/{_map.md,knowledge,topics,memory}'],
   ...LEFTOVER.map((p) => ['DIBIARKAN (sisa modul lama; tidak dipakai lagi sejak 1.4.0, hapus manual bila sudah tidak perlu)', p]),
@@ -215,14 +216,14 @@ for (const rel of [...removable, '.harness-staging', '.gitignore', '.claude/sett
 const slug = installerRepoSlug();
 let stage;
 try {
-  stage = renderStage({ target, kernel: KERNEL, version: VERSION, stamp, services: det.services, mode,
+  stage = renderStage({ target, kernel: KERNEL, version: VERSION, stamp, services: det.services, servicesDir, mode,
     update: UPDATE, slug, previous: { hadV1, config: oldCfg, version: installedVer },
     projectName: opt('project-name'), rootBranch: opt('root-branch'), owned: now, warnings });
 } catch (error) {
   die(error.message);
 }
 const { branch, tag, committed } = applyInstallation({
-  target, stage, stamp, version: VERSION, isGit, update: UPDATE, inPlace: IN_PLACE,
+  target, stage, stamp, servicesDir, version: VERSION, isGit, update: UPDATE, inPlace: IN_PLACE,
   branchName: opt('branch', UPDATE ? 'harness-update' : 'harness-v1'),
   noCommit: flag('no-commit'), commitMessage: opt('commit-message'),
   existing, removable, preserve: PRESERVE, hadV1, ignored: IGNORE, sh, die, checkTargetPath,

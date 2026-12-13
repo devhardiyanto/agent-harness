@@ -92,7 +92,7 @@ Installer mempertahankan `ops/` dan file tambahan pengguna dalam folder lama. Pe
 ### 3.3 Yang dilakukan installer
 
 1. Cek prasyarat (tidak memasang apa pun).
-2. Deteksi service dari `source-code/`.
+2. Deteksi service dari `services_dir` (bawaan `source-code/`). Gunakan direktori relatif seperti `apps` atau `src/apps`. Periksa konfigurasi dengan `doctor --json` sebelum update.
 3. Tag cadangan `harness-pre-v1-<waktu>` (tanpa git: `.harness-backup-<waktu>/`).
 4. Pasang kernel, commit **hanya path milik harness**.
 5. Daftarkan project di `~/.harness/projects.json`, buat `~/.harness/USER.md` bila belum ada.
@@ -239,11 +239,12 @@ Contoh: *"suruh be perbaiki validasi kupon"* → `nikola-be`. *"Iris, kenapa che
 |---|---|
 | model | nama dari `agy models`; level effort ikut nama (`-low`/`-medium`/`-high`/`-xhigh`). `model` untuk review, `model_audit` untuk `--audit` (kosong = pakai `model`; keduanya kosong = bawaan agy). Pakai keluarga Gemini: `lucia-rv`/`iris-au` sudah Claude, jadi model `claude-*` lewat agy tidak menambah sudut pandang (`doctor` memperingatkan, juga untuk nama yang tidak ada). Kuota Gemini dipakai bersama semua model Gemini (`agy usage`); `xhigh` paling boros |
 | kapan (T-11) | diff lintas service, perubahan keamanan atau migrasi, atau `iris-au` melapor `AKAR: belum pasti` |
-| cara | `node .claude/hooks/harness.mjs agy-review <topik atau kata> <svc> [--base <ref>] [--audit]`. Contoh `agy-review konfigurasi pesan api`. Kueri yang skornya seri menampilkan kandidat. Pakai ID `tanggal/slug` untuk memilih secara eksplisit. |
+| cara | `node .claude/hooks/harness.mjs agy-review <topik atau kata> <svc> [--base <ref>] [--audit]`. Contoh `agy-review konfigurasi pesan api`. Kueri yang skornya seri menampilkan kandidat. Jika slug muncul pada beberapa tanggal, pilih ID `tanggal/slug` untuk use, close, review dan task. Membuka lagi topik menghapus tanggal tutup dan baris indeks selesai. |
 | base | `--base` opsional. Harness mencoba ref yang diberikan, lalu padanannya di `origin/`. Tanpa `--base`, urutannya `main`, `origin/main`, lalu branch default dari `origin/HEAD` lokal. Base yang terpilih dicetak dan disimpan di laporan. |
 | isolasi | diff dan berkas yang berubah disalin ke folder sementara di luar root; agy bekerja di salinan itu lalu salinannya dibuang. Di headless agy menyetujui sendiri edit di folder kerjanya, tapi menolak perintah shell dan tulis di luar folder kerja (diuji di Windows, agy 1.5.13) |
 | tidak dikirim | berkas rahasia, symlink, file biner, dan perubahan yang memuat pola rahasia. Jika `topic.md` terdeteksi memuat rahasia, review dibatalkan |
 | pembatasan service | isi `second_opinion.allow_paths` dengan peta nama service ke glob relatif, mis. `{"api":["src/**","test/**"]}`. Service tanpa entri ditolak saat peta dipasang. Peta membatasi diff dan file, sedangkan `topic.md` tetap bagian dari review |
+| exit code | Untuk review aktif, 0 berarti tuntas, 1 gagal, 2 tidak tuntas. Fitur mati juga menghasilkan 2 tanpa laporan baru. Skrip lama dapat memakai `--legacy-exit` untuk mempertahankan exit 0 saat laporan berhasil ditulis, lalu wajib memeriksa status JSON. |
 | ukuran | `max_kb` membatasi total byte diff, isi file, dan `topic.md` |
 | hasil | `docs/topics/<topik>/agy-<review/audit>-<svc>.json` (status `tuntas`/`tidak tuntas`/`gagal`, temuan, aksi yang ditolak agy, berkas yang coba ditulis). `lucia-rv`/`iris-au` memverifikasi tiap temuan; yang tidak terbukti dibuang |
 | guard | `agy` langsung lewat Bash ditolak, kecuali `agy usage`, `agy models`, `agy --help` |
@@ -323,7 +324,7 @@ Cara kerja berulang jadi `.claude/skills/<nama>/SKILL.md` dengan frontmatter `as
 node .claude/hooks/harness.mjs growth
 ```
 
-Isi: ukuran memori, skill hasil belajar beserta pemakaian terakhir, status knowledge, koreksi per topik. Skill tidak dipakai > 60 hari disarankan diarsip:
+Koreksi dihitung dari 10 topik terakhir menurut tanggal penutupan. Nilai kosong dilewati. Laporan juga memuat ukuran memori, skill hasil belajar beserta pemakaian terakhir, status knowledge, koreksi per topik. Skill tidak dipakai > 60 hari disarankan diarsip:
 
 ```bash
 node .claude/hooks/harness.mjs growth --arsip <skill>
@@ -344,10 +345,11 @@ node .claude/hooks/harness.mjs knowledge [svc]
 | status | arti | tindakan agent |
 |---|---|---|
 | belum ada | `docs/knowledge/<svc>/summary.md` tidak ada | bootstrap ringkas dulu |
-| segar | baseline maju < `stale_commits` sejak `source_commit` | pakai |
-| usang | baseline maju ≥ `stale_commits` | sebut di jawaban, segarkan bagian yang dipakai |
+| segar | baseline maju ≤ `stale_commits` sejak `source_commit` | pakai |
+| usang | baseline maju > `stale_commits` | sebut di jawaban, segarkan bagian yang dipakai |
+| ada (umur tidak terbaca) | baseline atau commit acuan tidak dapat diverifikasi | periksa ref dan `source_commit` sebelum menggunakan fakta |
 
-Baseline = branch deploy service (`production`, lalu `main`/`master`, atau `origin/HEAD`).
+Bootstrap mengikuti kolom baseline dari `knowledge <svc>` walau summary belum tersedia. Prioritasnya `origin/HEAD` yang valid, kemudian production, main, master di origin, lalu lokal.
 
 ### 8.2 Bootstrap
 
@@ -392,6 +394,7 @@ Saat topik ditutup, perubahan yang belum merged dicatat di `summary.md` service:
 |---|---|
 | `?` setelah service | knowledge service belum ada |
 | `*` setelah service | knowledge service usang |
+| `~` setelah service | umur knowledge belum dapat diverifikasi |
 | `!` | 60–84% (kuning) |
 | `!!` | ≥ 85% (merah) |
 | `konteks ?` | belum ada respons API di sesi ini |
@@ -434,7 +437,7 @@ node .claude/hooks/harness.mjs git-auth --apply
 GH_TOKEN="$(gh auth token --user <akun>)" gh pr create -R <owner/repo> ...
 ```
 
-`git-auth which <svc>` mencetak akun, `git-auth repo <svc>` mencetak `owner/repo`. Jangan `gh auth switch` dan jangan logout akun.
+Untuk HTTPS, status terpasang memerlukan penanda akun dan urutan helper yang sesuai. `git-auth which <svc>` mencetak akun, `git-auth repo <svc>` mencetak `owner/repo`. Jangan `gh auth switch` dan jangan logout akun.
 
 ### 10.4 Commit dan PR atas nama kamu
 
@@ -523,6 +526,10 @@ Alurnya: pindah ke `main` bila bersih → `pull --ff-only` → update di tempat 
 Commit harus terverifikasi dan `doctor --json` harus menghasilkan laporan valid tanpa baris GAGAL sebelum push. Jika commit ditolak, periksa `git status`. Jika pemeriksaan gagal, periksa `doctor` dan commit lokal yang dilaporkan. Gunakan `update --rollback` bila perlu. Rollback berhenti jika pembaruan sudah dibatalkan atau versi berubah lagi. Jika push ditolak, periksa remote dan commit lokal sebelum push manual. Menjalankan update pada versi sama tidak mengulangi push.
 
 Dengan `--all`, kegagalan satu root tetap memberi kesempatan root lain diproses. Exit code akhir 1 berarti ada kegagalan. Tanpa remote, pembaruan tetap lokal.
+
+`--no-pull` hanya melewati pull installer. Root dengan origin tetap menjalankan fetch dan pull saat update nyata. Untuk pemeriksaan lokal gunakan `--dry-run`.
+
+Panduan [uji konsistensi dan review](docs/qa-2.6.5.md) mencakup persiapan sebelum update dan verifikasi sesudahnya.
 
 ### 13.2 Aturan update
 

@@ -10,7 +10,7 @@ const git = (cwd, args) => { const r = spawnSync('git', args, { cwd, encoding: '
 // Baseline = branch yang di-deploy: origin/HEAD, lalu production, main, master (remote dulu, lalu lokal).
 export function baselineRef(dir) {
   const head = git(dir, ['symbolic-ref', '-q', 'refs/remotes/origin/HEAD']);
-  if (head) return head.replace(/^refs\/remotes\//, '');
+  if (head && git(dir, ['rev-parse', '-q', '--verify', `${head}^{commit}`])) return head.replace(/^refs\/remotes\//, '');
   for (const b of ['origin/production', 'origin/main', 'origin/master', 'production', 'main', 'master']) if (git(dir, ['rev-parse', '-q', '--verify', `${b}^{commit}`])) return b;
   return null;
 }
@@ -29,10 +29,10 @@ export function serviceStatus(root, cfg, svc) {
   const dir = path.join(root, cfg.services_dir, svc);
   const f = summaryPath(root, svc);
   const row = { svc, state: 'belum ada', behind: null, updated: null, base: null, pending: [] };
+  row.base = fs.existsSync(path.join(dir, '.git')) ? baselineRef(dir) : null;
   let text = null; try { text = fs.readFileSync(f, 'utf8'); } catch { return row; }
   const fm = readFm(text);
   row.updated = fm.updated || null;
-  row.base = fs.existsSync(path.join(dir, '.git')) ? baselineRef(dir) : null;
   if (row.base && fm.source_commit) {
     const n = git(dir, ['rev-list', '--count', `${fm.source_commit}..${row.base}`]);
     row.behind = n === null ? null : Number(n);
@@ -44,11 +44,18 @@ export function serviceStatus(root, cfg, svc) {
 }
 
 // Hasil terakhir disimpan untuk status line, yang tidak boleh menjalankan git di tiap refresh.
-export function writeCache(root, rows) {
+export function cacheState(row) {
+  if (row.state === 'belum ada') return 'belum';
+  if (row.state === 'segar') return 'ok';
+  return row.state.startsWith('usang') ? 'usang' : 'unknown';
+}
+
+export function writeCache(root, rows, { partial = false } = {}) {
   try {
     const f = path.join(root, '.claude', 'state', 'knowledge.json');
     fs.mkdirSync(path.dirname(f), { recursive: true });
-    writeAtomic(f, JSON.stringify(Object.fromEntries(rows.map((r) => [r.svc, r.state.startsWith('usang') ? 'usang' : r.state === 'belum ada' ? 'belum' : 'ok']))));
+    const updates = Object.fromEntries(rows.map((r) => [r.svc, cacheState(r)]));
+    writeAtomic(f, JSON.stringify(partial ? { ...readCache(root), ...updates } : updates));
   } catch { /* cache saja */ }
 }
 export function readCache(root) {

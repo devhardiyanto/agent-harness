@@ -6,7 +6,7 @@ import { mergeSettings } from './settings.mjs';
 const DROP_1X = ['allow_paths', 'protected_paths', 'schema_paths', 'gate', 'checks', 'quick', 'amend', 'ship', 'context', 'knowledge', 'baseline', 'store',
   'align', 'stop_gate', 'session_item', 'orchestrator', 'handoff', 'intent', 'recap', 'memory', 'playbooks', 'pilot', 'tidy', 'item', 'bidang', 'growth', 'plane', 'executor'];
 
-export function renderStage({ target, kernel, version, stamp, services, mode, update, slug,
+export function renderStage({ target, kernel, version, stamp, services, servicesDir, mode, update, slug,
   previous, projectName, rootBranch, owned, warnings }) {
   const { hadV1, config: oldCfg, version: installedVer } = previous;
   const staging = path.join(target, '.harness-staging');
@@ -29,6 +29,7 @@ export function renderStage({ target, kernel, version, stamp, services, mode, up
     // 2.0.2: 'tenang' adalah bawaan lama, bukan pilihan user → ikut bawaan baru 'kapsul' sekali saat naik dari < 2.0.2.
     if (cfg.tui && cfg.tui.theme === 'tenang' && hadV1 && installedVer && cmpVer(installedVer, '2.0.2') < 0) cfg.tui.theme = 'kapsul';
     cfg.harness_version = version;
+    cfg.services_dir = servicesDir;
     cfg.project = projectName || (hadV1 && oldCfg.project) || path.basename(target);
     cfg.root_branch = rootBranch || (hadV1 && oldCfg.root_branch) || 'main';
     const oldServices = hadV1 && Array.isArray(oldCfg.services) ? oldCfg.services : [];
@@ -44,12 +45,20 @@ export function renderStage({ target, kernel, version, stamp, services, mode, up
     fs.writeFileSync(mapP, map);
     // rule per service
     for (const s of services) {
-      const body = `---\npaths:\n  - "source-code/${s.name}/**"\n---\n# Service: ${s.name}\n\n- Stack (terdeteksi installer, belum diverifikasi): ${s.stack}\n- Branch default: ${s.branch}\n` +
-        `- Sebelum mengedit: baca \`docs/knowledge/${s.name}/summary.md\` dan \`patterns.md\` bila ada; bila belum ada, minta user menjalankan \`/bootstrap ${s.name}\`.\n` +
+      const body = `---\npaths:\n  - "${servicesDir}/${s.name}/**"\n---\n# Service: ${s.name}\n\n- Stack (terdeteksi installer, belum diverifikasi): ${s.stack}\n- Branch default: ${s.branch}\n` +
+        `- Sebelum mengedit: baca \`docs/knowledge/${s.name}/summary.md\` dan \`patterns.md\` bila ada; bila belum ada, jalankan skill bootstrap ringkas sesuai B-05.\n` +
         `- Perintah terdeteksi: ${s.commands.length ? s.commands.map((c) => `\`${c}\``).join(', ') : 'UNKNOWN'}\n- Edit kode hanya oleh agent spesialis, dengan akun git service ini (\`.claude/rules/git.md\`).\n`;
       // svc-*.md hasil verifikasi/penyuntingan user (stack sebenarnya, baseline, perintah terbukti, aturan migrasi) tidak boleh kembali ke templat deteksi.
       const mine = path.join(target, '.claude', 'rules', `svc-${s.name}.md`);
-      fs.writeFileSync(path.join(stage, '.claude', 'rules', `svc-${s.name}.md`), hadV1 && fs.existsSync(mine) ? fs.readFileSync(mine) : body);
+      let rule = body;
+      if (hadV1 && fs.existsSync(mine)) {
+        const old = fs.readFileSync(mine, 'utf8');
+        // Hanya pindahkan pola templat bawaan di frontmatter.
+        const pattern = /^(---\r?\npaths:\r?\n  - ")source-code(\/[^"\r\n]+")(?=\r?\n---)/;
+        rule = old.replace(pattern, (match, prefix, suffix) =>
+          suffix === `/${s.name}/**"` ? prefix + servicesDir + suffix : match);
+      }
+      fs.writeFileSync(path.join(stage, '.claude', 'rules', `svc-${s.name}.md`), rule);
     }
     const setP = path.join(stage, '.claude', 'settings.json');
     const st = mergeSettings(JSON.parse(fs.readFileSync(setP, 'utf8')), { target, hadV1, layout: cfg.layout, warnings });

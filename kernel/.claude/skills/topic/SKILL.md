@@ -42,7 +42,7 @@ Jangan meminta user menyebut slug.
 2. `node .claude/hooks/harness.mjs topic close <tanggal/slug>` (status closed + baris di `docs/memory/INDEX.md`).
 3. Rangkuman sesi: jalankan skill `summarize` (keluaran ke `docs/sessions/YYYY-MM-DD/<slug-topik>.md`).
 4. Knowledge: untuk tiap service yang kodenya berubah di topik ini, tambahkan baris ke `## Menunggu merge` di `docs/knowledge/<svc>/summary.md`:
-   `- YYYY-MM-DD · <slug-topik> · <branch>@<sha7> · <apa yang berubah, satu kalimat>` (sha = `git -C source-code/<svc> rev-parse --short HEAD`). Service tanpa summary.md → skill `bootstrap <svc>` (ringkas) dulu.
+   `- YYYY-MM-DD · <slug-topik> · <branch>@<sha7> · <apa yang berubah, satu kalimat>` (sha = `git -C <services_dir>/<svc> rev-parse --short HEAD`). Service tanpa summary.md → skill `bootstrap <svc>` (ringkas) dulu.
 5. Jalankan skill `belajar`.
 6. Balasan terakhir (3 baris): path `summary.md` · hasil `belajar` · `siap /compact`.
 

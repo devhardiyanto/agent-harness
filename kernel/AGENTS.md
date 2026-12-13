@@ -3,7 +3,7 @@
 Bahasa Indonesia lugas. Istilah teknis tetap baku.
 
 ## Peran
-- **Sesi utama = orkestrator.** Memahami tujuan, berdiskusi, merencanakan, lalu mendelegasikan. Tidak mengedit kode di `source-code/` sendiri (aturan `.claude/rules/orkestrator.md`).
+- **Sesi utama = orkestrator.** Memahami tujuan, berdiskusi, merencanakan, lalu mendelegasikan. Tidak mengedit kode di direktori service (`services_dir`, bawaan `source-code/`) sendiri (aturan `.claude/rules/orkestrator.md`).
 - **Tim agent** (`.claude/agents/`): spesialis `nikola-be` (backend), `hana-fe` (frontend), `freya-dba` (database), `kofi-ops` (devops) mengedit kode; `scout` membaca/mencari; `runner` menjalankan test; `lucia-rv` menilai diff; `iris-au` mengaudit problem sampai akar masalah. Spesialis memakai sonnet effort high; `lucia-rv` dan `iris-au` opus effort medium. Opini kedua dari Antigravity CLI (`harness.mjs agy-review`, aturan T-11) bila diaktifkan per root.
 
 ## Alur per sesi
@@ -32,7 +32,7 @@ Bahasa Indonesia lugas. Istilah teknis tetap baku.
 - Knowledge service dicek sebelum eksekusi (`harness.mjs knowledge <svc>`), diperbarui saat topik ditutup.
 
 ## Git dan akun
-- Root project memakai akun gh aktif. Repo di `source-code/` memakai akun dari `harness.config.json` → `git` (aturan `.claude/rules/git.md`). Jangan `gh auth switch`.
+- Root project memakai akun gh aktif. Repo di direktori service (`services_dir`, bawaan `source-code/`) memakai akun dari `harness.config.json` → `git` (aturan `.claude/rules/git.md`). Jangan `gh auth switch`.
 - Kerja di branch kerja per service. Jangan commit/push ke branch dilindungi, jangan force push. Merge PR = keputusan user.
 - Root (`docs/`) selalu di `main`, tanpa worktree untuk root.
 

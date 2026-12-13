@@ -229,10 +229,9 @@ export function use(root, cfg, slug) {
 }
 
 // Lupa hanya dilaporkan: simpul di luar working set yang lama tak dipakai. Arsip lewat perintah, setelah user setuju.
-export function staleNodes(root, cfg, now = Date.now()) {
+export function staleNodes(root, cfg, now = Date.now(), nodes = listNodes(root), ws = workingSet(root, cfg, nodes)) {
   const days = Number(cfg.learn?.fact_unused_days) || 120;
-  const nodes = listNodes(root);
-  const inSet = new Set(workingSet(root, cfg, nodes).slugs);
+  const inSet = new Set(ws.slugs);
   return nodes.filter((n) => !inSet.has(n.slug) && /^\d{4}-\d{2}-\d{2}$/.test(n.dipakai) && (now - Date.parse(n.dipakai)) / 864e5 > days);
 }
 

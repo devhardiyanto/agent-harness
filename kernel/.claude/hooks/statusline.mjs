@@ -71,7 +71,10 @@ export function statusData(root, payload = {}, env = process.env) {
       const kc = readCache(root);
       // ? = knowledge belum ada, * = usang (dari hasil terakhir `harness.mjs knowledge`).
       const known = knownServices(root, cfg);
-      d.services = [...new Set([...planServices(t.dir), ...t.services])].filter((s) => !known.size || known.has(s)).map((s) => (kc[s] === 'belum' ? `${s}?` : kc[s] === 'usang' ? `${s}*` : s));
+      const markers = { belum: '?', usang: '*', unknown: '~' };
+      d.services = [...new Set([...planServices(t.dir), ...t.services])]
+        .filter((s) => !known.size || known.has(s))
+        .map((s) => s + (markers[kc[s]] || ''));
     }
   } catch { /* abaikan */ }
   const cw = payload.context_window || {};
