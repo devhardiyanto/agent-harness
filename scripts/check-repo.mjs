@@ -252,12 +252,18 @@ check('tindak lanjut verdict reviewer', (bad) => {
   }
 });
 
-// Panjang modul adalah panduan pemeliharaan, tanpa memblokir rilis.
-for (const file of ['install.mjs', ...walk('kernel'), ...walk('scripts'), ...walk('test')]) {
-  if (!file.endsWith('.mjs')) continue;
-  const lines = read(file).trimEnd().split(/\r?\n/).length;
-  if (lines > 300) console.warn(`INFO  ${file} mencapai ${lines} baris. Pertimbangkan pemisahan per tanggung jawab.`);
-}
+check('batas 300 baris per modul dan 200 karakter per baris', (bad) => {
+  for (const file of ['install.mjs', ...walk('kernel'), ...walk('scripts')]) {
+    if (!file.endsWith('.mjs')) continue;
+    const lines = read(file).split(/\r?\n/);
+    if (lines.at(-1) === '') lines.pop();
+    if (lines.length > 300) bad(`${file} mencapai ${lines.length} baris`);
+    lines.forEach((line, i) => {
+      const size = [...line].length;
+      if (size > 200) bad(`${file}:${i + 1} mencapai ${size} karakter`);
+    });
+  }
+});
 
 let failed = 0;
 for (const r of results) {

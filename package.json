@@ -1,12 +1,12 @@
 {
   "name": "agent-harness",
-  "version": "2.6.5",
+  "version": "2.6.6",
   "private": true,
   "description": "Installer harness untuk Claude Code",
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "test": "node --test --import ./test/setup.mjs test/*.test.mjs",
+    "test": "node --test test/*.test.mjs",
     "test:consistency": "node --test test/consistency.test.mjs",
     "check": "node scripts/check-repo.mjs"
   },
