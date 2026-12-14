@@ -57,7 +57,11 @@ export function updateRoot(root, { dry = DRY, push = flag('push'), pull = !flag(
     if (lastVersionChange !== sha) return stop('update terakhir sudah dibatalkan atau versi berubah lagi; periksa riwayat sebelum rollback');
     const subj = gout(root, ['log', '-n', '1', '--format=%s', sha]);
     if (dry) { step(`(dry run) git revert ${sha.slice(0, 8)} "${subj}"`); rep.ok = true; return rep; }
-    const r = g(root, ['-c', 'user.name=' + (gout(root, ['config', 'user.name']) || 'harness-installer'), '-c', 'user.email=' + (gout(root, ['config', 'user.email']) || 'harness@localhost'), 'revert', '--no-edit', sha]);
+    const r = g(root, [
+      '-c', 'user.name=' + (gout(root, ['config', 'user.name']) || 'harness-installer'),
+      '-c', 'user.email=' + (gout(root, ['config', 'user.email']) || 'harness@localhost'),
+      'revert', '--no-edit', sha,
+    ]);
     if (r.status !== 0) { g(root, ['revert', '--abort']); return stop(`git revert gagal: ${tail(r)}`); }
     step(`revert ${sha.slice(0, 8)} "${subj}"`); rep.ok = true; rep.note = 'tidak di-push; push manual bila perlu'; return rep;
   }
@@ -79,11 +83,17 @@ export function updateRoot(root, { dry = DRY, push = flag('push'), pull = !flag(
   // 3. installer sendiri
   const before = installedOf(root) || '?';
   if (!pull) step('--no-pull melewati pull installer saja; sinkronisasi root tetap berlaku');
-  if (pull && !dry && !gout(ROOT, ['status', '--porcelain', '--untracked-files=no'])) { const r = g(ROOT, ['pull', '--ff-only']); step(r.status === 0 ? 'installer: pull --ff-only' : `installer: pull dilewati (${tail(r)})`); }
+  if (pull && !dry && !gout(ROOT, ['status', '--porcelain', '--untracked-files=no'])) {
+    const r = g(ROOT, ['pull', '--ff-only']);
+    step(r.status === 0 ? 'installer: pull --ff-only' : `installer: pull dilewati (${tail(r)})`);
+  }
   const ver = readVer();
   rep.from = before; rep.to = ver;
   const previousHead = gout(root, ['rev-parse', '--verify', 'HEAD']);
-  const ins = spawnSync(process.execPath, [path.join(ROOT, 'install.mjs'), root, '--update', '--in-place', '--yes', '--commit-message', `chore(harness): update to v${ver}`, ...(dry ? ['--dry-run'] : [])], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const ins = spawnSync(process.execPath, [
+    path.join(ROOT, 'install.mjs'), root, '--update', '--in-place', '--yes',
+    '--commit-message', `chore(harness): update to v${ver}`, ...(dry ? ['--dry-run'] : []),
+  ], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (ins.status !== 0) return stop(`installer gagal: ${tail(ins)}`);
   // Sudah terbaru = versi terpasang sama dengan installer (installer keluar tanpa mengubah apa pun).
   const upToDate = before === ver;
@@ -122,7 +132,9 @@ export function updatePlugin() {
   if (v.error || v.status !== 0) return 'plugin: claude tidak ditemukan di PATH; skill tidak diperbarui (jalankan: node scripts/update-all.mjs --setup-plugin)';
   claude(['plugin', 'marketplace', 'update', 'harness-marketplace']);
   const u = claude(['plugin', 'update', 'harness@harness-marketplace', '--scope', 'user']);
-  return u.status === 0 ? 'plugin harness (global): diperbarui; berlaku di sesi berikutnya atau /reload-plugins' : `plugin harness (global): gagal (${tail(u)}); belum terpasang? node scripts/update-all.mjs --setup-plugin`;
+  return u.status === 0
+    ? 'plugin harness (global): diperbarui; berlaku di sesi berikutnya atau /reload-plugins'
+    : `plugin harness (global): gagal (${tail(u)}); belum terpasang? node scripts/update-all.mjs --setup-plugin`;
 }
 
 function show(r) {

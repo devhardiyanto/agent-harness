@@ -58,7 +58,12 @@ export function staleTopics(root, days = 7, now = Date.now()) {
 }
 
 // Folder topik tanpa berkas berisi (kosong, hanya dotfile, atau subfolder kosong) = sampah.
-const hasFiles = (dir) => { try { return fs.readdirSync(dir, { withFileTypes: true }).some((e) => !e.name.startsWith('.') && (e.isFile() || (e.isDirectory() && hasFiles(path.join(dir, e.name))))); } catch { return false; } };
+function hasFiles(dir) {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true }).some((e) =>
+      !e.name.startsWith('.') && (e.isFile() || (e.isDirectory() && hasFiles(path.join(dir, e.name)))));
+  } catch { return false; }
+}
 export function junkTopics(root) {
   return listTopics(root).filter((t) => !hasFiles(t.dir));
 }
@@ -173,7 +178,14 @@ export function findTopics(root, query, { limit = 5 } = {}) {
   try {
     for (const d of fs.readdirSync(leg, { withFileTypes: true })) {
       if (!d.isDirectory() || !DATE_DIR.test(d.name)) continue;
-      for (const s of fs.readdirSync(path.join(leg, d.name), { withFileTypes: true })) if (s.isDirectory()) cands.push({ date: d.name, slug: s.name, id: `${d.name}/${s.name}`, dir: path.join(leg, d.name, s.name), rel: `docs/_legacy/${d.name}/${s.name}`, status: 'legacy', title: s.name, where: 'legacy' });
+      for (const s of fs.readdirSync(path.join(leg, d.name), { withFileTypes: true })) {
+        if (!s.isDirectory()) continue;
+        const id = `${d.name}/${s.name}`;
+        cands.push({
+          date: d.name, slug: s.name, id, dir: path.join(leg, d.name, s.name),
+          rel: `docs/_legacy/${id}`, status: 'legacy', title: s.name, where: 'legacy',
+        });
+      }
     }
   } catch { /* belum ada legacy */ }
   const scored = cands.map((t) => {

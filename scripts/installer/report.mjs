@@ -20,6 +20,7 @@ export function printReport({ mode, services, tag, isGit, stamp, branch, committ
   log('3. Akun git service: isi "git": {"default_account": "<akun>"} di harness.config.json, lalu  node .claude/hooks/harness.mjs git-auth --apply');
   log('4. Data 1.x (docs/work, sesi lama): di sesi claude ketik  /remap');
   log('5. Pakai: jelaskan tujuan sesi di pesan pertama; agent membuat topik di docs/topics/.');
-  if (leftovers.length || legacyBlocks.length) log(`\nCatatan: sisa modul lama (${[...leftovers, ...legacyBlocks.map((k) => `config.${k}`)].join(', ')}) dibiarkan apa adanya. Executor dan dispatch sudah dibuang di harness ini; hapus sendiri bila tidak diperlukan.`);
+  if (leftovers.length || legacyBlocks.length) log(`\nCatatan: sisa modul lama (${[...leftovers, ...legacyBlocks.map((k) => `config.${k}`)].join(', ')}) dibiarkan apa adanya.`
+    + ` Executor dan dispatch sudah dibuang di harness ini; hapus sendiri bila tidak diperlukan.`);
   if (tag) log(`\nKembali ke harness lama kapan saja:  git switch -c lama ${tag}`);
 }

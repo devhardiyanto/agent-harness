@@ -39,7 +39,11 @@ check('JSON valid', (bad) => {
 // 2. versi konsisten
 check('versi konsisten (VERSION, package.json, config kernel, plugin.json, lib.mjs)', (bad) => {
   const v = read('VERSION').trim();
-  const vals = { 'package.json': json('package.json').version, 'kernel/harness.config.json': json('kernel/harness.config.json').harness_version, 'plugin/.claude-plugin/plugin.json': json('plugin/.claude-plugin/plugin.json').version };
+  const vals = {
+    'package.json': json('package.json').version,
+    'kernel/harness.config.json': json('kernel/harness.config.json').harness_version,
+    'plugin/.claude-plugin/plugin.json': json('plugin/.claude-plugin/plugin.json').version,
+  };
   if (!/^\d+\.\d+\.\d+$/.test(v)) bad(`VERSION bukan semver: "${v}"`);
   vals['kernel/.claude/hooks/lib.mjs'] = (/harness_version:\s*'([^']+)'/.exec(read('kernel/.claude/hooks/lib.mjs')) || [])[1];
   for (const [f, x] of Object.entries(vals)) if (x !== v) bad(`${f} = ${x}, VERSION = ${v}`);
@@ -49,7 +53,7 @@ check('versi konsisten (VERSION, package.json, config kernel, plugin.json, lib.m
 const skillDirs = fs.existsSync(path.join(ROOT, 'plugin/skills')) ? fs.readdirSync(path.join(ROOT, 'plugin/skills'), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name) : [];
 check('skill: SKILL.md valid dan namanya sama dengan folder', (bad) => {
   if (!skillDirs.length) bad('plugin/skills kosong');
-  if (skillDirs.length > 14) bad(`terlalu banyak skill (${skillDirs.length}); batas 14 (1.7.0: +align, +update)`);
+  if (skillDirs.length > 14) bad(`terlalu banyak skill (${skillDirs.length}); batas 14`);
   for (const d of skillDirs) {
     const f = `plugin/skills/${d}/SKILL.md`;
     if (!has(f)) { bad(`${f} tidak ada`); continue; }
@@ -96,7 +100,11 @@ check('hook di settings.json ada dan sintaks Node valid', (bad) => {
 
 // 7. kernel lengkap untuk installer, dan template work item lengkap
 check('kernel lengkap (hook, skill topik/remap/summarize/bootstrap)', (bad) => {
-  for (const f of ['AGENTS.md', 'CLAUDE.md', 'harness.config.json', '.claude/settings.json', '.claude/hooks/guard.mjs', '.claude/hooks/lib.mjs', '.claude/hooks/harness.mjs', '.claude/hooks/statusline.mjs', 'docs/_map.md', '.claude/skills/topic/SKILL.md', '.claude/skills/belajar/SKILL.md', '.claude/hooks/knowledge.mjs', '.claude/hooks/memory.mjs', '.claude/skills/remap/SKILL.md', '.claude/skills/summarize/SKILL.md', '.claude/skills/bootstrap/SKILL.md']) {
+  for (const f of [
+    'AGENTS.md', 'CLAUDE.md', 'harness.config.json', '.claude/settings.json', '.claude/hooks/guard.mjs', '.claude/hooks/lib.mjs',
+    '.claude/hooks/harness.mjs', '.claude/hooks/statusline.mjs', 'docs/_map.md', '.claude/skills/topic/SKILL.md', '.claude/skills/belajar/SKILL.md',
+    '.claude/hooks/knowledge.mjs', '.claude/hooks/memory.mjs', '.claude/skills/remap/SKILL.md', '.claude/skills/summarize/SKILL.md', '.claude/skills/bootstrap/SKILL.md',
+  ]) {
     if (!has(`kernel/${f}`)) bad(`kernel/${f} tidak ada`);
   }
   for (const f of walk('kernel/.claude/rules')) if (!read(f).trim()) bad(`${f} kosong`);
@@ -143,7 +151,7 @@ check('hook settings.json memakai exec form (command: node + args)', (bad) => {
   }
   // 2.0 (K4): hanya guard keamanan. Hook alur (Stop, UserPromptSubmit, SessionStart, ...) tidak boleh kembali.
   if (!(st.hooks || {}).PreToolUse) bad('hook PreToolUse (guard) tidak terpasang');
-  for (const ev of Object.keys(st.hooks || {})) if (ev !== 'PreToolUse') bad(`hook ${ev} terpasang; 2.0 hanya memakai PreToolUse (guard)`);
+  for (const ev of Object.keys(st.hooks || {})) if (ev !== 'PreToolUse') bad(`hook ${ev} terpasang; kernel hanya memakai PreToolUse (guard)`);
 });
 
 // 11. agent: frontmatter lengkap, model dikenal; scout/runner Haiku, lucia-rv/iris-au Opus; effort: sonnet high, opus medium (2.2.6)
@@ -174,7 +182,9 @@ check('salinan antislop bersih dan berlisensi', (bad) => {
     const t = read(f);
     if (/\bnpx\s|\bcurl\s+(-|https?:)|\bwget\s|pip install|npm i(nstall)?\s/.test(t)) bad(`${f}: memuat perintah unduh/pasang`);
     if (/^allowed-tools:.*Bash\(/m.test(t)) bad(`${f}: allowed-tools memuat Bash(...)`);
-    for (const u of t.match(/https?:\/\/[^\s)`'"<>]+/g) || []) if (!HOSTS.test(u) && !/^https?:\/\/(localhost|example\.)/.test(u) && !/^http:\/\/$/.test(u)) bad(`${f}: URL di luar host rujukan: ${u}`);
+    for (const u of t.match(/https?:\/\/[^\s)`'"<>]+/g) || []) {
+      if (!HOSTS.test(u) && !/^https?:\/\/(localhost|example\.)/.test(u) && !/^http:\/\/$/.test(u)) bad(`${f}: URL di luar host rujukan: ${u}`);
+    }
   }
   if (!fs.existsSync(path.join(ROOT, 'kernel/.claude/skills/antislop/LICENSE'))) bad('kernel/.claude/skills/antislop/LICENSE tidak ada');
   if (!/antislop[\s\S]*MIT[\s\S]*35b54dc/i.test(fs.existsSync(path.join(ROOT, 'THIRD_PARTY.md')) ? read('THIRD_PARTY.md') : '')) bad('THIRD_PARTY.md tidak mencatat antislop (MIT, commit)');

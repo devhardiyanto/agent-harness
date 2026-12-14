@@ -9,7 +9,12 @@ const DATE_DIR = /^\d{4}-\d{2}-\d{2}$/;
 const clean = (s) => String(s).toLowerCase().replace(/\.[a-z0-9]+$/i, '').replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'tanpa-nama';
 // Berkas titik (.gitkeep, .DS_Store) bukan pekerjaan; dulu .gitkeep terbaca sebagai lampiran topik "tanpa-nama".
 const ls = (dir) => { try { return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => !e.name.startsWith('.')); } catch { return []; } };
-const onlyDotfiles = (dir) => { try { return fs.readdirSync(dir, { withFileTypes: true }).every((e) => (e.isDirectory() ? onlyDotfiles(path.join(dir, e.name)) : e.name.startsWith('.'))); } catch { return false; } };
+function onlyDotfiles(dir) {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true }).every((e) =>
+      e.isDirectory() ? onlyDotfiles(path.join(dir, e.name)) : e.name.startsWith('.'));
+  } catch { return false; }
+}
 
 export function cutoffDate(months, now = new Date()) {
   const d = new Date(now.getFullYear(), now.getMonth() - months, now.getDate());
@@ -70,8 +75,11 @@ export function collect(root) {
     for (const e of ls(D(rel))) {
       const r = `${rel}/${e.name}`;
       if (e.isDirectory()) {
-        if (rel === 'docs/sessions' && DATE_DIR.test(e.name)) { for (const f of ls(D(r))) if (f.isFile()) units.push({ src: `${r}/${f.name}`, kind: 'session-new', name: f.name, date: e.name, slug: clean(f.name) }); }
-        else walkSessions(r);
+        if (rel === 'docs/sessions' && DATE_DIR.test(e.name)) {
+          for (const f of ls(D(r))) {
+            if (f.isFile()) units.push({ src: `${r}/${f.name}`, kind: 'session-new', name: f.name, date: e.name, slug: clean(f.name) });
+          }
+        } else walkSessions(r);
       } else if (e.name === 'README.md') add(r, 'lama');
       else add(r, 'session');
     }
@@ -208,7 +216,8 @@ export function apply(root, p) {
       const file = docPath(root, 'docs/_legacy/INDEX.md');
       const existing = stat(file);
       if (existing && !existing.isFile()) throw new Error('INDEX.md bukan file biasa');
-      const cur = existing ? fs.readFileSync(file, 'utf8') : '# Legacy\n\nPekerjaan lama (dipindah skill remap). Dibaca saat dirujuk; tidak dimuat otomatis.\n\n| tanggal | lokasi | asal |\n|---|---|---|\n';
+      const cur = existing ? fs.readFileSync(file, 'utf8')
+        : '# Legacy\n\nPekerjaan lama (dipindah skill remap). Dibaca saat dirujuk; tidak dimuat otomatis.\n\n| tanggal | lokasi | asal |\n|---|---|---|\n';
       const rows = leg.map((m) => `| ${m.date} | ${m.to} | ${m.src} |`).filter((r) => !cur.includes(r));
       ensureDir(path.dirname(file), undo);
       const index = path.join(lock, 'index');

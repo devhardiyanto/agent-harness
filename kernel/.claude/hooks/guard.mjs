@@ -130,18 +130,19 @@ export function checkSecrets(cmd) {
     const w = words(st.replace(/\u0000S/g, 'X'));
     if (st.includes('\u0000S')) {
       if (!HTTP_CLIENT.test(w[0] || '')) return `secret ~/.secrets hanya boleh dipakai di dalam curl/wget, bukan di ${w[0] || 'perintah ini'}. ${how}`;
-      if (w.some((a) => a === '--verbose' || a === '--debug' || /^--trace/.test(a) || /^-[a-zA-Z]*v[a-zA-Z]*$/.test(a))) return `curl -v/--verbose/--trace mencetak header, termasuk secret. Hapus flag itu.`;
+      const verbose = w.some((a) => a === '--verbose' || a === '--debug' || /^--trace/.test(a) || /^-[a-zA-Z]*v[a-zA-Z]*$/.test(a));
+      if (verbose) return `curl -v/--verbose/--trace mencetak header, termasuk secret. Hapus flag itu.`;
     }
     if (SECRETS_DIR.test(st.replace(/\u0000S/g, '')) && !['ls', 'test', '['].includes(w[0])) return `membaca, mencetak, atau menulis ~/.secrets dilarang. ${how}`;
   }
   return null;
 }
 
+const fail = (reason) => ({ ok: false, reason });
 export function evaluateBash(root, cfg, payload, { platform = process.platform } = {}) {
   const cmd = String(payload.tool_input?.command || '');
   let cwd = payload.cwd || root;
   const flat = cmd.replace(/\s+/g, ' ');
-  const fail = (reason) => ({ ok: false, reason });
 
   for (const re of cfg.deny_commands) {
     let rx; try { rx = new RegExp(re, 'i'); } catch { continue; } // pola rusak dilewati (doctor melaporkannya)
@@ -158,7 +159,9 @@ export function evaluateBash(root, cfg, payload, { platform = process.platform }
       const rec = flags.some((a) => a === '--recursive' || a === '--force' || shortFlag(a, 'r') || shortFlag(a, 'R') || shortFlag(a, 'f'));
       if (rec && w.slice(1).some((a) => DANGER_RM.has(a))) return fail('rm rekursif pada root/home/parent/wildcard dilarang.');
     }
-    if (/(^|\s)(>>?|tee(\s+-a)?|sed\s+-i\S*)\s*\S*/.test(seg) && w.some((a) => MEMORY_PATH.test(a.replace(/^>+/, '')))) return fail('memori ditulis lewat Edit/Write (dicek batas dan isinya), bukan lewat shell.');
+    if (/(^|\s)(>>?|tee(\s+-a)?|sed\s+-i\S*)\s*\S*/.test(seg) && w.some((a) => MEMORY_PATH.test(a.replace(/^>+/, '')))) {
+      return fail('memori ditulis lewat Edit/Write (dicek batas dan isinya), bukan lewat shell.');
+    }
     const g = gitCall(w, cwd, platform);
     if (g) { const why = checkGit(g, cfg, root, w); if (why) return fail(why); }
   }
@@ -183,7 +186,8 @@ export function evaluateBash(root, cfg, payload, { platform = process.platform }
     .replace(/\b[A-Za-z_]\w*=(["']?)\$\(\s*gh\s+auth\s+token[^)]*\)\1/g, '')
     .replace(/\bgh\s+auth\s+token\b[^|;&>]*(?:&>|(?<![0-9])1?>)\s*(?:\/dev\/null|nul)\b/gi, '');
   if (/\b(printenv|env)\s*(\||$|;)/.test(flat) || /\bcat\s+\/proc\/\S*environ/.test(flat) || /\bgh\s+auth\s+token\b/.test(tok) || /\b(echo|printf)\b[^|;&]*\$\{?(GH_TOKEN|GITHUB_TOKEN)\b/.test(flat)) {
-    return fail('mencetak environment atau token dilarang. Token gh hanya boleh jadi nilai variabel, mis. GH_TOKEN="$(gh auth token --user <akun>)" gh pr create ..., atau dibuang: gh auth token --user <akun> >/dev/null && echo ADA');
+    return fail('mencetak environment atau token dilarang. Token gh hanya boleh jadi nilai variabel, mis.'
+      + ' GH_TOKEN="$(gh auth token --user <akun>)" gh pr create ..., atau dibuang: gh auth token --user <akun> >/dev/null && echo ADA');
   }
   return { ok: true };
 }
@@ -223,36 +227,41 @@ export function evaluateEdit(root, payload, cfg = loadConfig(root), env = proces
     canonicalRoot = canonicalPath(root);
     abs = canonicalPath(path.resolve(root, raw));
   } catch {
-    return { ok: false, reason: 'path tujuan tidak dapat diperiksa.' };
+    return fail('path tujuan tidak dapat diperiksa.');
   }
   for (const file of [raw, abs]) {
     const f = posix(file);
-    if (SECRET_FILE.test(f) || /(^|\/)\.secrets(\/|$)/.test(f)) return { ok: false, reason: 'menulis berkas rahasia dilarang.' };
+    if (SECRET_FILE.test(f) || /(^|\/)\.secrets(\/|$)/.test(f)) return fail('menulis berkas rahasia dilarang.');
   }
   const rel = posix(path.relative(canonicalRoot, abs));
   const userMd = userMdPath(env);
   const isMemory = same(abs, path.join(canonicalRoot, 'docs', 'memory', 'MEMORY.md')) || same(abs, userMd);
   const isSkill = /^\.claude\/skills\/[^/]+\//.test(rel);
   const isNode = /^docs\/memory\/f\/[^/]+\.md$/.test(rel);
-  if (isMemory && !same(abs, userMd) && isSplit(root)) return { ok: false, reason: 'MEMORY.md disusun dari simpul (memori berjaringan, B-08): tulis atau ubah docs/memory/f/<slug>.md, lalu node .claude/hooks/harness.mjs memori --bangun.' };
+  if (isMemory && !same(abs, userMd) && isSplit(root)) {
+    return fail('MEMORY.md disusun dari simpul (memori berjaringan, B-08): tulis atau ubah docs/memory/f/<slug>.md, lalu node .claude/hooks/harness.mjs memori --bangun.');
+  }
   if (isSkill) {
     let owned = [];
     try { owned = JSON.parse(fs.readFileSync(path.join(root, '.claude', 'harness.manifest.json'), 'utf8')).files || []; } catch { /* belum terpasang */ }
     const dir = rel.split('/').slice(0, 3).join('/') + '/';
-    if (owned.some((o) => o.startsWith(dir))) return { ok: false, reason: `${dir} adalah skill bawaan harness (ditimpa saat update). Buat skill baru dengan nama lain di .claude/skills/.` };
+    if (owned.some((o) => o.startsWith(dir))) return fail(`${dir} adalah skill bawaan harness (ditimpa saat update). Buat skill baru dengan nama lain di .claude/skills/.`);
   }
   if (!isMemory && !isSkill && !isNode) return { ok: true };
   const text = newText(payload);
   const why = threatReason(text);
-  if (why) return { ok: false, reason: `isi ditolak (${why}): memori dan skill dimuat ke sesi berikutnya. Tulis ulang tanpa itu.` };
-  if (isNode && charCount(resultText(abs, payload)) > NODE_MAX) return { ok: false, reason: `simpul lebih dari ${NODE_MAX} karakter: satu fakta per simpul, pecah jadi beberapa simpul yang saling bertaut.` };
+  if (why) return fail(`isi ditolak (${why}): memori dan skill dimuat ke sesi berikutnya. Tulis ulang tanpa itu.`);
+  if (isNode && charCount(resultText(abs, payload)) > NODE_MAX) {
+    return fail(`simpul lebih dari ${NODE_MAX} karakter: satu fakta per simpul, pecah jadi beberapa simpul yang saling bertaut.`);
+  }
   if (isMemory) {
     const limit = same(abs, userMd) ? Number(cfg.learn?.user_chars) || 1500 : Number(cfg.learn?.memory_chars) || 3000;
     const next = resultText(abs, payload);
     const len = charCount(next);
     if (len > limit) {
       const where = same(abs, userMd) ? 'gabungkan yang mirip' : 'pindahkan fakta bertanggal atau khusus satu service ke docs/knowledge/<svc>/ atau topiknya, gabungkan yang mirip';
-      return { ok: false, reason: `${path.basename(abs)} akan jadi ${len}/${limit} karakter (lebih ${len - limit}). Jangan memotong kalimat sampai muat: ${where}. Kandidat: ${describeCandidates(trimCandidates(next))}.` };
+      const candidates = describeCandidates(trimCandidates(next));
+      return fail(`${path.basename(abs)} akan jadi ${len}/${limit} karakter (lebih ${len - limit}). Jangan memotong kalimat sampai muat: ${where}. Kandidat: ${candidates}.`);
     }
   }
   return { ok: true };

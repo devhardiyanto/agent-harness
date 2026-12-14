@@ -14,7 +14,9 @@ export const NODE_TARGET = 400;
 export const SUMMARY_TARGET = 100;
 const SUMMARY_MAX = 160;
 
-export const WS_HEADER = '# Memori project\n\nWorking set: simpul terkuat dari `docs/memory/f/`, disusun `node .claude/hooks/harness.mjs memori --bangun`. Jangan diedit langsung; tambah atau ubah simpulnya (aturan B-08). Isi lengkap dan fakta lain: `node .claude/hooks/harness.mjs ingat <kata>` atau baca `docs/memory/f/<slug>.md`.\n\n';
+export const WS_HEADER = '# Memori project\n\nWorking set: simpul terkuat dari `docs/memory/f/`, disusun `node .claude/hooks/harness.mjs memori --bangun`. '
+  + 'Jangan diedit langsung; tambah atau ubah simpulnya (aturan B-08). '
+  + 'Isi lengkap dan fakta lain: `node .claude/hooks/harness.mjs ingat <kata>` atau baca `docs/memory/f/<slug>.md`.\n\n';
 
 export const factDir = (root) => path.join(root, FACT_DIR);
 export const isSplit = (root) => fs.existsSync(factDir(root));
@@ -37,7 +39,9 @@ const oneLine = (s) => String(s).replace(/\s+/g, ' ').trim();
 
 export function nodeText({ tag = [], asal = '', kuat = 1, dipakai = today(), ringkas = '', isi, links = [] }) {
   const summary = oneLine(ringkas);
-  return `---\ntag: [${tag.join(', ')}]\nasal: ${asal}\nkuat: ${kuat}\ndipakai: ${dipakai}\n${summary ? `ringkas: ${summary}\n` : ''}---\n${isi.trim()}\n${links.length ? `\nTerkait: ${links.map((l) => `[[${l}]]`).join(', ')}\n` : ''}`;
+  const related = links.length ? `\nTerkait: ${links.map((l) => `[[${l}]]`).join(', ')}\n` : '';
+  return `---\ntag: [${tag.join(', ')}]\nasal: ${asal}\nkuat: ${kuat}\ndipakai: ${dipakai}\n`
+    + `${summary ? `ringkas: ${summary}\n` : ''}---\n${isi.trim()}\n${related}`;
 }
 
 // Periksa berkas asli beserta metadata, termasuk perubahan di luar Edit/Write.
@@ -102,8 +106,11 @@ export function build(root, cfg) {
   return ws;
 }
 
-export function inSync(root, cfg, ws = workingSet(root, cfg)) {
-  let cur = ''; try { cur = fs.readFileSync(projectMdPath(root), 'utf8'); } catch { /* belum ada */ }
+function currentMemory(root) {
+  try { return fs.readFileSync(projectMdPath(root), 'utf8'); } catch { return ''; }
+}
+
+export function inSync(root, cfg, ws = workingSet(root, cfg), cur = currentMemory(root)) {
   return cur.replace(/\r\n/g, '\n') === ws.text;
 }
 

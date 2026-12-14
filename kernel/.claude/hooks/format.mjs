@@ -1,3 +1,8 @@
-export const table = (head, rows) => `| ${head.join(' | ')} |\n|${head.map(() => '---').join('|')}|\n${rows.map((r) => `| ${r.map((c) => String(c ?? '').replace(/\|/g, '/')).join(' | ')} |`).join('\n')}`;
+export function table(head, rows) {
+  const header = `| ${head.join(' | ')} |\n|${head.map(() => '---').join('|')}|`;
+  const cell = (value) => String(value ?? '').replace(/\|/g, '/');
+  const body = rows.map((row) => `| ${row.map(cell).join(' | ')} |`).join('\n');
+  return `${header}\n${body}`;
+}
 
 export const summaryHint = (n) => `${n} (minta "ringkas memori")`;

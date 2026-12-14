@@ -131,14 +131,22 @@ if (IGNORE.includes(servicesDir.split('/')[0])) die('folder service tidak boleh 
 const det = detectServices(target, sh, servicesDir);
 if (UPDATE) {
   if (!hadV1) die('--update butuh harness terpasang (.claude/harness.version tidak ada). Jalankan tanpa --update untuk memasang.');
-  if (installedVer && cmpVer(installedVer, VERSION) > 0 && !flag('force')) die(`terpasang ${installedVer} lebih baru dari installer ${VERSION}. Perbarui installer dulu (git pull), atau --force untuk menurunkan versi.`);
-  if (installedVer && cmpVer(installedVer, VERSION) === 0 && !flag('force')) { log(`Sudah terbaru (${VERSION}). Tidak ada yang diubah. Pakai --force untuk memasang ulang berkas harness.`); process.exit(0); }
+  if (installedVer && cmpVer(installedVer, VERSION) > 0 && !flag('force')) {
+    die(`terpasang ${installedVer} lebih baru dari installer ${VERSION}. Perbarui installer dulu (git pull), atau --force untuk menurunkan versi.`);
+  }
+  if (installedVer && cmpVer(installedVer, VERSION) === 0 && !flag('force')) {
+    log(`Sudah terbaru (${VERSION}). Tidak ada yang diubah. Pakai --force untuk memasang ulang berkas harness.`);
+    process.exit(0);
+  }
   log(`Pembaruan: ${installedVer || '(versi tidak terbaca)'} → ${VERSION}\n`);
 }
 // Update tidak boleh menghapus diam-diam service yang tercatat di config hanya karena foldernya tidak ada di mesin ini (klon sebagian, repo belum di-clone, salah branch).
 // Service yang hilang dari disk tetap di config dan rule svc-*.md-nya tetap; doctor melaporkannya, user yang memutuskan membuangnya.
 const keptSvc = hadV1 && Array.isArray(oldCfg.services) ? oldCfg.services.filter((n) => !det.services.some((s) => s.name === n)) : [];
-if (keptSvc.length) warnings.push(`service di config tidak ditemukan di ${servicesDir}/ pada mesin ini, DIPERTAHANKAN: ${keptSvc.join(', ')}. Hapus manual dari harness.config.json bila memang sudah tidak ada.`);
+if (keptSvc.length) {
+  warnings.push(`service di config tidak ditemukan di ${servicesDir}/ pada mesin ini, DIPERTAHANKAN: ${keptSvc.join(', ')}.`
+    + ` Hapus manual dari harness.config.json bila memang sudah tidak ada.`);
+}
 // Hapus hanya berkas usang satu per satu. Jangan hapus seluruh folder lama.
 // Root ber-v1 (install ulang/--update): hanya berkas milik harness yang sudah usang yang dibuang; berkas buatan user di .claude/ dan semua dokumen tidak disentuh.
 const ownedNow = () => {
@@ -180,7 +188,8 @@ try {
 // sisa modul yang sudah dibuang: dideteksi, dilaporkan, TIDAK disentuh
 const LEFTOVER = ['scripts/executor', '.agents'].filter(exists);
 
-log(`\n## Deteksi\n- mode: **${mode}**${mode === 'existing' ? ' (harness lama ditemukan)' : ''}\n- git root project: ${isGit ? 'ya' : 'TIDAK (cadangan berupa salinan folder)'}\n- layout: ${det.layout}`);
+log(`\n## Deteksi\n- mode: **${mode}**${mode === 'existing' ? ' (harness lama ditemukan)' : ''}`
+  + `\n- git root project: ${isGit ? 'ya' : 'TIDAK (cadangan berupa salinan folder)'}\n- layout: ${det.layout}`);
 if (det.services.length) { log(''); table(['service', 'stack', 'branch', 'remote'], det.services.map((s) => [s.name, s.stack, s.branch, s.remote])); }
 if (det.skipped.length) log(`\nDilewati (bukan repo git): ${det.skipped.join(', ')}`);
 if (!det.services.length && !keptSvc.length) log(`\nPeringatan: tidak ada repo service di ${servicesDir}/. Layout single.`);
@@ -194,12 +203,16 @@ table(['aksi', 'path'], [
   ...[...KEEP_PATHS, servicesDir].filter((p) => !p.includes(' ') ? exists(p) : true).map((p) => ['DIPERTAHANKAN', p]),
   ...IGNORE.map((n) => ['DIABAIKAN (.gitignore; tidak di-commit, tidak disentuh)', n]),
   ['DIPASANG', 'AGENTS.md, CLAUDE.md, harness.config.json, .claude/{settings.json,hooks,rules,agents,skills}, docs/{_map.md,knowledge,topics,memory}'],
-  ...LEFTOVER.map((p) => ['DIBIARKAN (sisa modul lama; tidak dipakai lagi sejak 1.4.0, hapus manual bila sudah tidak perlu)', p]),
+  ...LEFTOVER.map((p) => ['DIBIARKAN (sisa modul lama, hapus manual bila sudah tidak perlu)', p]),
 ]);
-log(`\nCadangan: ${isGit ? `tag git harness-pre-${UPDATE ? 'update' : 'v1'}-${stamp} di HEAD, ${IN_PLACE ? ', tetap di branch aktif (--in-place)' : `, lalu branch ${opt('branch', UPDATE ? 'harness-update' : 'harness-v1')}`}` : `salinan di .harness-backup-${stamp}/`}`);
+const branchName = opt('branch', UPDATE ? 'harness-update' : 'harness-v1');
+const branchHint = IN_PLACE ? 'tetap di branch aktif (--in-place)' : `lalu branch ${branchName}`;
+const backup = isGit ? `tag git harness-pre-${UPDATE ? 'update' : 'v1'}-${stamp} di HEAD, ${branchHint}` : `salinan di .harness-backup-${stamp}/`;
+log(`\nCadangan: ${backup}`);
 
 const dirtyTracked = () => (isGit ? String(sh('git', ['status', '--porcelain', '--untracked-files=no']).stdout || '').trimEnd() : '');
-const DIRTY_HELP = 'Saran: commit dulu (mis. git add -A && git commit -m "wip: docs"), supaya tag cadangan mencakup semuanya. --allow-dirty juga aman bila berkas itu data yang dipertahankan (docs/work, docs/knowledge): perubahan itu tidak disentuh, hanya tidak tercakup tag cadangan.';
+const DIRTY_HELP = 'Saran: commit dulu (mis. git add -A && git commit -m "wip: docs"), supaya tag cadangan mencakup semuanya.'
+  + ' --allow-dirty juga aman bila berkas itu data yang dipertahankan (docs/work, docs/knowledge): perubahan itu tidak disentuh, hanya tidak tercakup tag cadangan.';
 if (DRY) {
   const d = flag('allow-dirty') ? '' : dirtyTracked();
   if (d) log(`\nPERINGATAN: pemasangan nyata akan berhenti, ada perubahan tracked yang belum di-commit:\n${d}\n${DIRTY_HELP}`);
@@ -211,9 +224,21 @@ if (isGit && !flag('allow-dirty')) {
   const dirty = dirtyTracked();
   if (dirty) die(`ada perubahan tracked yang belum di-commit:\n${dirty}\n${DIRTY_HELP}`);
 }
-if (!(await confirm(UPDATE ? `\nPerbarui berkas harness ${installedVer || '?'} → ${VERSION}? Data (docs/topics, docs/work, docs/knowledge, docs/sessions, docs/memory, _map.md, config) dipertahankan. (y/N): ` : mode === 'existing' ? `\nHarness lama ${removable.length ? `akan diganti; ${removable.length} berkas lama DIBUANG (lihat Rencana)` : 'akan diganti di tempat; tidak ada berkas yang dibuang'}. Data user dipertahankan. Ketik "ganti" untuk lanjut: ` : '\nPasang harness v1? (y/N): '))) die('dibatalkan oleh user.');
+let prompt = `\nPasang harness ${VERSION}? (y/N): `;
+if (UPDATE) {
+  prompt = `\nPerbarui berkas harness ${installedVer || '?'} → ${VERSION}? `
+    + 'Data (docs/topics, docs/work, docs/knowledge, docs/sessions, docs/memory, _map.md, config) dipertahankan. (y/N): ';
+} else if (mode === 'existing') {
+  const action = removable.length ? `akan diganti; ${removable.length} berkas lama DIBUANG (lihat Rencana)`
+    : 'akan diganti di tempat; tidak ada berkas yang dibuang';
+  prompt = `\nHarness lama ${action}. Data user dipertahankan. Ketik "ganti" untuk lanjut: `;
+}
+if (!(await confirm(prompt))) die('dibatalkan oleh user.');
 
-for (const rel of [...removable, '.harness-staging', '.gitignore', '.claude/settings.json', 'harness.config.json', 'docs/_map.md', ...det.services.map((s) => `.claude/rules/svc-${s.name}.md`)]) checkTargetPath(rel);
+for (const rel of [
+  ...removable, '.harness-staging', '.gitignore', '.claude/settings.json', 'harness.config.json', 'docs/_map.md',
+  ...det.services.map((s) => `.claude/rules/svc-${s.name}.md`),
+]) checkTargetPath(rel);
 const slug = installerRepoSlug();
 let stage;
 try {
@@ -225,7 +250,7 @@ try {
 }
 const { branch, tag, committed } = applyInstallation({
   target, stage, stamp, servicesDir, version: VERSION, isGit, update: UPDATE, inPlace: IN_PLACE,
-  branchName: opt('branch', UPDATE ? 'harness-update' : 'harness-v1'),
+  branchName,
   noCommit: flag('no-commit'), commitMessage: opt('commit-message'),
   existing, removable, preserve: PRESERVE, hadV1, ignored: IGNORE, sh, die, checkTargetPath,
 });

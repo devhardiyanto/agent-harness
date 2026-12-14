@@ -85,7 +85,7 @@ export function applyInstallation({ target, stage, stamp, servicesDir, version, 
       ? sh('git', ['--literal-pathspecs', 'add', '-A', '--', ...stagePaths])
       : { status: 1, stderr: excluded.stderr || 'tidak ada path yang dapat di-commit' };
     const nm = out(sh('git', ['config', 'user.name'])) ? [] : ['-c', 'user.name=harness-installer', '-c', 'user.email=harness@localhost'];
-    const message = commitMessage || (update ? `chore(harness): perbarui ke ${version}` : `chore(harness): ganti ke harness v1 (${version})`);
+    const message = commitMessage || (update ? `chore(harness): perbarui ke ${version}` : `chore(harness): pasang harness ${version}`);
     const c = added.status === 0
       ? sh('git', [...nm, '--literal-pathspecs', 'commit', '--only', '-q', '-m', message, '--', ...stagePaths])
       : added;

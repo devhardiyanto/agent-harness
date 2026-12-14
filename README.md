@@ -349,6 +349,8 @@ node .claude/hooks/harness.mjs knowledge [svc]
 | usang | baseline maju > `stale_commits` | sebut di jawaban, segarkan bagian yang dipakai |
 | ada (umur tidak terbaca) | baseline atau commit acuan tidak dapat diverifikasi | periksa ref dan `source_commit` sebelum menggunakan fakta |
 
+Saat memeriksa service, `doctor` dan `growth` memperbarui cache `.claude/state/knowledge.json` untuk status line. Keduanya membiarkan isi dokumen knowledge tetap utuh.
+
 Bootstrap mengikuti kolom baseline dari `knowledge <svc>` walau summary belum tersedia. Prioritasnya `origin/HEAD` yang valid, kemudian production, main, master di origin, lalu lokal.
 
 ### 8.2 Bootstrap

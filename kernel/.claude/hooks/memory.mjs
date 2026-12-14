@@ -6,8 +6,10 @@ import path from 'node:path';
 import { writeAtomic } from './lib.mjs';
 
 export const HEADER = {
-  project: '# Memori project\n\nFakta awet project (konvensi, jebakan, keputusan lintas topik). Satu baris per fakta, diawali "- ". Ditulis agent lewat skill `belajar` ("ingat: …", "lupakan …"); batas 3.000 karakter.\n\n',
-  user: '# Profil user\n\nCara kerja dan preferensi user (bahasa, gaya jawab, format). Satu baris per fakta, diawali "- ". Ditulis agent lewat skill `belajar` ("ingat user: …"); batas 1.500 karakter.\n\n',
+  project: '# Memori project\n\nFakta awet project (konvensi, jebakan, keputusan lintas topik). '
+    + 'Satu baris per fakta, diawali "- ". Ditulis agent lewat skill `belajar` ("ingat: …", "lupakan …"); batas 3.000 karakter.\n\n',
+  user: '# Profil user\n\nCara kerja dan preferensi user (bahasa, gaya jawab, format). '
+    + 'Satu baris per fakta, diawali "- ". Ditulis agent lewat skill `belajar` ("ingat user: …"); batas 1.500 karakter.\n\n',
 };
 
 export const userMdPath = (env = process.env) => path.join(env.HARNESS_HOME || path.join(os.homedir(), '.harness'), 'USER.md');
@@ -64,7 +66,10 @@ export function plan(root, cfg, env = process.env) {
     let cur; try { cur = fs.readFileSync(file, 'utf8'); } catch { rows.push({ kind, file, state: 'tidak ada' }); continue; }
     const legacy = isLegacy(cur);
     const next = tidy(cur, kind);
-    rows.push({ kind, file, state: legacy ? 'format 1.x (§)' : 'format 2.x', entries: next.list.length, before: cur.length, after: next.text.length, count: charCount(cur), limit, legacy, next: next.text, text: cur });
+    rows.push({
+      kind, file, state: legacy ? 'format 1.x (§)' : 'format 2.x', entries: next.list.length,
+      before: cur.length, after: next.text.length, count: charCount(cur), limit, legacy, next: next.text, text: cur,
+    });
   }
   return rows;
 }

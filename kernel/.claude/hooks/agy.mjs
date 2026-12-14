@@ -31,7 +31,13 @@ export const SCHEMA = {
 
 const git = (dir, args) => runGit(dir, args, { maxBuffer: 64 * 1024 * 1024 });
 const skip = (rel) => SECRET_FILE.test(rel.toLowerCase()) || /(^|\/)(\.secrets|\.git)(\/|$)/i.test(rel);
-const secretContent = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:gh[pousr]_|github_pat_|sk-(?:proj-)?)[\w-]{20,}|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\bAIza[\w-]{35}\b|\b(?:password|passwd|[\w-]*(?:api[_-]?key|token|secret))[ \t]*[:=][ \t]*["'][^"'\r\n]{8,}["']/i;
+const secretPatterns = [
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----/i,
+  /\b(?:gh[pousr]_|github_pat_|sk-(?:proj-)?)[\w-]{20,}/i,
+  /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/i,
+  /\bAIza[\w-]{35}\b/i,
+  /\b(?:password|passwd|[\w-]*(?:api[_-]?key|token|secret))[ \t]*[:=][ \t]*["'][^"'\r\n]{8,}["']/i,
+];
 export const inside = (dir, file) => {
   const rel = path.relative(dir, file);
   return rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
@@ -76,7 +82,7 @@ export function serviceScope(root, cfg, svc) {
   };
 }
 
-export const sensitiveText = (text) => text.includes('\0') || secretContent.test(text);
+export const sensitiveText = (text) => text.includes('\0') || secretPatterns.some((pattern) => pattern.test(text));
 
 // NUL dan pathspec literal menjaga nama file Git tetap utuh, termasuk spasi.
 export function collect(root, cfg, svc, base, { maxKb = 400 } = {}) {
