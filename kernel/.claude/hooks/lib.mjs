@@ -1,11 +1,13 @@
 // Harness 2.x: pustaka bersama hook dan CLI. Tanpa dependency; Node >= 22.
+import { readConfig } from './config-check.mjs';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const DEFAULT_CONFIG = {
-  harness_version: '2.6.5',
+  harness_version: '2.6.6',
   project: '',
   root_branch: 'main',
   layout: 'multi-repo', // 'multi-repo' (services_dir berisi repo git) | 'single'
@@ -36,6 +38,12 @@ export function isMain(metaUrl, argv1 = process.argv[1]) {
   try { const real = fs.realpathSync.native || fs.realpathSync; return real(fileURLToPath(metaUrl)) === real(argv1); } catch { return true; }
 }
 
+// Pemanggil menentukan sendiri apakah status gagal perlu menghentikan proses.
+export function runGit(cwd, args, { env, maxBuffer, windowsHide = false } = {}) {
+  const { status, stdout, stderr } = spawnSync('git', args, { cwd, env, windowsHide, encoding: 'utf8', ...(maxBuffer === undefined ? {} : { maxBuffer }) });
+  return { status, stdout, stderr };
+}
+
 export function readJson(file, fallback = null) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
 }
@@ -44,8 +52,15 @@ export function projectRoot(payload = {}) {
   return path.resolve(process.env.CLAUDE_PROJECT_DIR || payload.cwd || process.cwd());
 }
 
-export function loadConfig(root, user = readJson(path.join(root, 'harness.config.json'), {}) || {}) {
+export function loadConfig(root, user) {
+  let configError = false;
+  if (user === undefined) {
+    try { user = readConfig(root); }
+    catch { user = {}; configError = true; }
+  }
   const cfg = { ...DEFAULT_CONFIG, ...user };
+  if (configError) cfg.configError = true;
+  else delete cfg.configError; // Penanda internal, bukan opsi pengguna.
   for (const k of NESTED) cfg[k] = { ...DEFAULT_CONFIG[k], ...(user[k] || {}) };
   if (!Array.isArray(cfg.services)) cfg.services = [];
   if (!Array.isArray(cfg.protected_branches)) cfg.protected_branches = DEFAULT_CONFIG.protected_branches;

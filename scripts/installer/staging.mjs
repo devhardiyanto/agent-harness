@@ -47,7 +47,8 @@ export function renderStage({ target, kernel, version, stamp, services, services
     for (const s of services) {
       const body = `---\npaths:\n  - "${servicesDir}/${s.name}/**"\n---\n# Service: ${s.name}\n\n- Stack (terdeteksi installer, belum diverifikasi): ${s.stack}\n- Branch default: ${s.branch}\n` +
         `- Sebelum mengedit: baca \`docs/knowledge/${s.name}/summary.md\` dan \`patterns.md\` bila ada; bila belum ada, jalankan skill bootstrap ringkas sesuai B-05.\n` +
-        `- Perintah terdeteksi: ${s.commands.length ? s.commands.map((c) => `\`${c}\``).join(', ') : 'UNKNOWN'}\n- Edit kode hanya oleh agent spesialis, dengan akun git service ini (\`.claude/rules/git.md\`).\n`;
+        `- Perintah terdeteksi: ${s.commands.length ? s.commands.map((c) => `\`${c}\``).join(', ') : 'UNKNOWN'}\n` +
+        `- Edit kode hanya oleh agent spesialis, dengan akun git service ini (\`.claude/rules/git.md\`).\n`;
       // svc-*.md hasil verifikasi/penyuntingan user (stack sebenarnya, baseline, perintah terbukti, aturan migrasi) tidak boleh kembali ke templat deteksi.
       const mine = path.join(target, '.claude', 'rules', `svc-${s.name}.md`);
       let rule = body;
@@ -63,8 +64,13 @@ export function renderStage({ target, kernel, version, stamp, services, services
     const setP = path.join(stage, '.claude', 'settings.json');
     const st = mergeSettings(JSON.parse(fs.readFileSync(setP, 'utf8')), { target, hadV1, layout: cfg.layout, warnings });
     fs.writeFileSync(setP, JSON.stringify(st, null, 2) + '\n');
-    fs.writeFileSync(path.join(stage, '.claude', 'harness.manifest.json'), JSON.stringify({ version: version, files: [...owned].filter((f) => !/harness\.(version|manifest)/.test(f)).sort() }, null, 2) + '\n');
-    fs.writeFileSync(path.join(stage, '.claude', 'harness.version'), JSON.stringify({ version: version, installed_at: new Date().toISOString(), installer_repo: slug, mode: update ? 'update' : mode, ...(update && installedVer ? { previous: installedVer } : {}) }, null, 2) + '\n');
+    fs.writeFileSync(path.join(stage, '.claude', 'harness.manifest.json'), JSON.stringify({
+      version, files: [...owned].filter((f) => !/harness\.(version|manifest)/.test(f)).sort(),
+    }, null, 2) + '\n');
+    fs.writeFileSync(path.join(stage, '.claude', 'harness.version'), JSON.stringify({
+      version, installed_at: new Date().toISOString(), installer_repo: slug, mode: update ? 'update' : mode,
+      ...(update && installedVer ? { previous: installedVer } : {}),
+    }, null, 2) + '\n');
     // verifikasi staging
     for (const f of ['AGENTS.md', 'CLAUDE.md', 'harness.config.json', '.claude/settings.json', '.claude/hooks/guard.mjs', '.claude/hooks/lib.mjs', 'docs/_map.md']) {
       if (!fs.existsSync(path.join(stage, f))) throw new Error(`staging tidak lengkap: ${f}`);

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.6.6
+- Review yang belum lengkap meminta satu pemeriksaan ulang. Temuan umum dengan lokasi kosong tampil sebagai `(umum)`.
+- Guard memperingatkan saat konfigurasi rusak. CLI menjelaskan tipe pengaturan yang diharapkan.
+- Memori melewati simpul yang melanggar batas atau aturan isi tanpa mengubah berkas asli. Laporan membaca tiap simpul sekali.
+- Topik mempertahankan akhir baris saat ditutup dan dibuka kembali. Growth menolak benturan nama arsip.
+
 ## 2.6.5
 - Installer, rule dan panduan delegasi mengikuti `services_dir`. CLI melaporkan konfigurasi rusak, memeriksa helper HTTPS dan menjelaskan cakupan `--no-pull`.
 - Slug ganda memerlukan tanggal. Buka ulang membersihkan indeks selesai. Growth mengikuti tanggal penutupan dan mengabaikan nilai koreksi kosong.

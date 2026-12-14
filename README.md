@@ -122,6 +122,8 @@ node .claude/hooks/harness.mjs doctor
 
 ### 4.2 `harness.config.json`
 
+Jika JSON rusak, status line menampilkan `config rusak`. Guard tetap menjalankan aturan bawaan dan memperingatkan sekali per sesi jika ID sesi dan penyimpanan state tersedia. Aturan khusus kembali berlaku setelah konfigurasi diperbaiki. Jalankan `node .claude/hooks/harness.mjs doctor` untuk memeriksanya.
+
 | kunci | bawaan | arti |
 |---|---|---|
 | `project` | `""` | nama project |
@@ -292,6 +294,7 @@ Pemicu langsung: *"ingat: …"* (memori project), *"ingat user: …"* (profil), 
 
 | hal | perilaku |
 |---|---|
+| validasi saat membaca | `memori --bangun` dan `ingat` melewati simpul di atas 1.000 karakter termasuk metadata atau yang isinya ditolak guard. `memori`, `memori --bangun` dan `doctor` menyebut slug dan alasannya. Berkas sumber tetap utuh. Setelah memperbaiki simpul, jalankan `memori --bangun` lagi. |
 | integritas simpul | `memori --pecah` menolak simpul di atas 1.000 karakter termasuk metadata sebelum publikasi. Pisahkan fakta panjang secara manual. `--pakai` hanya mengubah `kuat` dan `dipakai`, mempertahankan metadata tambahan dan isi asli |
 | simpul | `docs/memory/f/<slug>.md`: frontmatter `tag`, `asal` (topik asal), `kuat`, `dipakai`, dan opsional `ringkas:` satu kalimat (target ≤ 100 karakter, subjek → aturan atau aksi). Target isi satu fakta ≤ 400 karakter. Simpan bukti panjang di topik; `Terkait: [[simpul]], [[knowledge:<svc>]], [[topik:<tanggal>/<slug>]]` |
 | working set | `MEMORY.md` disusun `memori --bangun` dari simpul terkuat (lalu yang paling baru dipakai) sampai batas `learn.memory_chars`. Tiap baris berisi ringkasan maksimal 160 karakter dan `[[slug]]`. Jika `ringkas:` kosong, dipakai kalimat pertama atau baris pertama isi. Tetap dimuat tiap sesi; jangan diedit langsung (guard menolak) |
@@ -348,6 +351,8 @@ node .claude/hooks/harness.mjs knowledge [svc]
 | segar | baseline maju ≤ `stale_commits` sejak `source_commit` | pakai |
 | usang | baseline maju > `stale_commits` | sebut di jawaban, segarkan bagian yang dipakai |
 | ada (umur tidak terbaca) | baseline atau commit acuan tidak dapat diverifikasi | periksa ref dan `source_commit` sebelum menggunakan fakta |
+
+Saat memeriksa service, `doctor` dan `growth` memperbarui cache `.claude/state/knowledge.json` untuk status line. Keduanya membiarkan isi dokumen knowledge tetap utuh.
 
 Bootstrap mengikuti kolom baseline dari `knowledge <svc>` walau summary belum tersedia. Prioritasnya `origin/HEAD` yang valid, kemudian production, main, master di origin, lalu lokal.
 

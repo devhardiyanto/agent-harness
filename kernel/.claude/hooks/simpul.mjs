@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { slugify, today, writeAtomic } from './lib.mjs';
-import { charCount, entries, isLegacy, projectMdPath } from './memory.mjs';
+import { charCount, entries, isLegacy, projectMdPath, threatReason } from './memory.mjs';
 import { listTopics } from './topics.mjs';
 
 export const FACT_DIR = 'docs/memory/f';
@@ -14,7 +14,9 @@ export const NODE_TARGET = 400;
 export const SUMMARY_TARGET = 100;
 const SUMMARY_MAX = 160;
 
-export const WS_HEADER = '# Memori project\n\nWorking set: simpul terkuat dari `docs/memory/f/`, disusun `node .claude/hooks/harness.mjs memori --bangun`. Jangan diedit langsung; tambah atau ubah simpulnya (aturan B-08). Isi lengkap dan fakta lain: `node .claude/hooks/harness.mjs ingat <kata>` atau baca `docs/memory/f/<slug>.md`.\n\n';
+export const WS_HEADER = '# Memori project\n\nWorking set: simpul terkuat dari `docs/memory/f/`, disusun `node .claude/hooks/harness.mjs memori --bangun`. '
+  + 'Jangan diedit langsung; tambah atau ubah simpulnya (aturan B-08). '
+  + 'Isi lengkap dan fakta lain: `node .claude/hooks/harness.mjs ingat <kata>` atau baca `docs/memory/f/<slug>.md`.\n\n';
 
 export const factDir = (root) => path.join(root, FACT_DIR);
 export const isSplit = (root) => fs.existsSync(factDir(root));
@@ -37,7 +39,15 @@ const oneLine = (s) => String(s).replace(/\s+/g, ' ').trim();
 
 export function nodeText({ tag = [], asal = '', kuat = 1, dipakai = today(), ringkas = '', isi, links = [] }) {
   const summary = oneLine(ringkas);
-  return `---\ntag: [${tag.join(', ')}]\nasal: ${asal}\nkuat: ${kuat}\ndipakai: ${dipakai}\n${summary ? `ringkas: ${summary}\n` : ''}---\n${isi.trim()}\n${links.length ? `\nTerkait: ${links.map((l) => `[[${l}]]`).join(', ')}\n` : ''}`;
+  const related = links.length ? `\nTerkait: ${links.map((l) => `[[${l}]]`).join(', ')}\n` : '';
+  return `---\ntag: [${tag.join(', ')}]\nasal: ${asal}\nkuat: ${kuat}\ndipakai: ${dipakai}\n`
+    + `${summary ? `ringkas: ${summary}\n` : ''}---\n${isi.trim()}\n${related}`;
+}
+
+// Periksa berkas asli beserta metadata, termasuk perubahan di luar Edit/Write.
+function nodeIssue(text) {
+  if (charCount(text) > NODE_MAX) return `lebih dari ${NODE_MAX} karakter`;
+  return threatReason(text);
 }
 
 export function listNodes(root, dir = FACT_DIR) {
@@ -48,7 +58,10 @@ export function listNodes(root, dir = FACT_DIR) {
   }
   return entries.filter((entry) => entry.isFile() && entry.name.endsWith('.md')).map(({ name }) => {
     const file = path.join(base, name);
-    return { ...parseNode(fs.readFileSync(file, 'utf8'), name.slice(0, -3)), file };
+    const text = fs.readFileSync(file, 'utf8');
+    const slug = name.slice(0, -3);
+    const issue = nodeIssue(text);
+    return issue ? { slug, file, issue } : { ...parseNode(text, slug), file };
   });
 }
 
@@ -66,7 +79,8 @@ function effectiveSummary({ ringkas, isi }) {
   return `${(words || prefix).replace(/[\uD800-\uDBFF]$/, '')}…`;
 }
 
-export function summaryStats(nodes) {
+export function summaryStats(all) {
+  const nodes = all.filter((n) => !n.issue);
   const missing = nodes.filter((n) => !n.ringkas);
   const long = nodes.filter((n) => charCount(n.isi) > NODE_TARGET);
   const longSummaries = nodes.filter((n) => charCount(n.ringkas) > SUMMARY_TARGET);
@@ -76,13 +90,14 @@ export function summaryStats(nodes) {
 export function workingSet(root, cfg, nodes = listNodes(root)) {
   const limit = Number(cfg.learn?.memory_chars) || 3000;
   let text = WS_HEADER; const slugs = [];
-  for (const n of [...nodes].sort(rank)) {
+  const issues = nodes.filter((n) => n.issue).map((n) => `${n.slug} (${n.issue})`);
+  for (const n of nodes.filter((n) => !n.issue).sort(rank)) {
     const line = `- ${effectiveSummary(n)} [[${n.slug}]]\n`;
     // Ringkasan atau slug yang panjang bisa tidak muat, tetapi baris yang lebih pendek masih bisa mengisi sisa ruang.
     if (charCount(text + line) > limit) continue;
     text += line; slugs.push(n.slug);
   }
-  return { text, slugs, total: nodes.length, chars: charCount(text), limit };
+  return { text, slugs, issues, total: nodes.length, chars: charCount(text), limit };
 }
 
 export function build(root, cfg) {
@@ -91,8 +106,11 @@ export function build(root, cfg) {
   return ws;
 }
 
-export function inSync(root, cfg, ws = workingSet(root, cfg)) {
-  let cur = ''; try { cur = fs.readFileSync(projectMdPath(root), 'utf8'); } catch { /* belum ada */ }
+function currentMemory(root) {
+  try { return fs.readFileSync(projectMdPath(root), 'utf8'); } catch { return ''; }
+}
+
+export function inSync(root, cfg, ws = workingSet(root, cfg), cur = currentMemory(root)) {
   return cur.replace(/\r\n/g, '\n') === ws.text;
 }
 
@@ -162,7 +180,7 @@ const words = (q) => String(q || '').toLowerCase().split(/[^\p{L}\p{N}_-]+/u).fi
 // Panggil simpul: tag (3), nama (2), isi (1) per kata; lalu tetangga satu lompatan (tautan keluar dan masuk).
 export function recall(root, query, { limit = 5 } = {}) {
   const ws = words(query);
-  const nodes = listNodes(root);
+  const nodes = listNodes(root).filter((n) => !n.issue);
   if (!ws.length) return { hits: [], neighbours: [], pointers: [] };
   const hits = nodes.map((n) => {
     const low = n.isi.toLowerCase();
@@ -232,7 +250,7 @@ export function use(root, cfg, slug) {
 export function staleNodes(root, cfg, now = Date.now(), nodes = listNodes(root), ws = workingSet(root, cfg, nodes)) {
   const days = Number(cfg.learn?.fact_unused_days) || 120;
   const inSet = new Set(ws.slugs);
-  return nodes.filter((n) => !inSet.has(n.slug) && /^\d{4}-\d{2}-\d{2}$/.test(n.dipakai) && (now - Date.parse(n.dipakai)) / 864e5 > days);
+  return nodes.filter((n) => !n.issue && !inSet.has(n.slug) && /^\d{4}-\d{2}-\d{2}$/.test(n.dipakai) && (now - Date.parse(n.dipakai)) / 864e5 > days);
 }
 
 export function archive(root, cfg, slug) {

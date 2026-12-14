@@ -59,12 +59,12 @@ function knownServices(root, cfg) {
   return out;
 }
 
-export function statusData(root, payload = {}, env = process.env) {
+export function statusData(root, payload = {}, env = process.env, cfg = loadConfig(root)) {
   const d = { root: path.basename(root), topic: null, model: null, effort: null, ctx: null, limits: [], lines: null, ponytail: ponytailMode(env) };
   if (payload.model) d.model = String(payload.model.display_name || payload.model.id || '').trim() || null;
   if (payload.effort && payload.effort.level) d.effort = String(payload.effort.level);
+  if (cfg.configError) d.configError = true;
   try {
-    const cfg = loadConfig(root);
     const t = sessionTopic(root, payload, cfg.services_dir);
     if (t) {
       d.topic = t.slug;
@@ -112,7 +112,8 @@ function segments(d) {
   if (d.model) l1.push({ t: d.effort ? `${d.model} · ${d.effort}` : d.model, k: 'dim', p: 4 });
   if (d.ponytail) l1.push({ t: `ponytail:${d.ponytail}`, k: 'dim', p: 5 });
   const l2 = [];
-  if (d.error) l2.push({ t: 'status line galat: lihat .claude/state/statusline.log', k: 'ctx-bad', p: 1 });
+  if (d.configError) l2.push({ t: 'config rusak', k: 'ctx-bad', pill: true, p: 1 });
+  else if (d.error) l2.push({ t: 'status line galat: lihat .claude/state/statusline.log', k: 'ctx-bad', p: 1 });
   else if (d.ctx) {
     const lv = level(d.ctx.pct);
     l2.push({ t: `konteks ${d.ctx.pct}%${mark(lv)}`, k: `ctx-${lv}`, pill: true, p: 1 });
@@ -220,7 +221,7 @@ async function main() {
     const theme = process.env.NO_COLOR ? 'mono' : cfg.tui.theme;
     const cols = Number(process.stdout.columns) || Number(process.env.COLUMNS) || 0;
     const max = cols ? Math.max(20, Math.min(cfg.tui.max_width, cols - 4)) : cfg.tui.max_width;
-    return render(statusData(root, payload), { theme, max, background: cfg.tui.background });
+    return render(statusData(root, payload, process.env, cfg), { theme, max, background: cfg.tui.background });
   });
   process.stdout.write(r.out);
   logRun(root, Date.now() - t0, r.err);

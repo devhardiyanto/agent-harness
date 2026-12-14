@@ -16,7 +16,11 @@ const flag = (n) => argv.includes(`--${n}`);
 const vals = (n) => { const i = argv.indexOf(`--${n}`); if (i < 0) return []; const o = []; for (const a of argv.slice(i + 1)) { if (a.startsWith('--')) break; o.push(a); } return o; };
 const PLUGIN = 'harness@harness-marketplace';
 
-for (const p of vals('add')) { const ok = fs.existsSync(p); console.log(ok ? (addProject(p) ? `+ ${path.resolve(p)}` : `= ${path.resolve(p)} (sudah terdaftar)`) : `! ${p} tidak ada`); if (ok && !installedOf(path.resolve(p))) console.log('  catatan: belum ada .claude/harness.version (pasang dulu dengan install.mjs)'); }
+for (const p of vals('add')) {
+  const ok = fs.existsSync(p);
+  console.log(ok ? (addProject(p) ? `+ ${path.resolve(p)}` : `= ${path.resolve(p)} (sudah terdaftar)`) : `! ${p} tidak ada`);
+  if (ok && !installedOf(path.resolve(p))) console.log('  catatan: belum ada .claude/harness.version (pasang dulu dengan install.mjs)');
+}
 for (const p of vals('remove')) console.log(removeProject(p) ? `- ${path.resolve(p)}` : `= ${p} tidak terdaftar`);
 if (flag('add') || flag('remove')) process.exit(0);
 

@@ -1,9 +1,11 @@
 // Satu folder per topik: docs/topics/YYYY-MM-DD/<slug>/{topic.md, plan.md, summary.md, lampiran/}. Status di frontmatter topic.md.
 import fs from 'node:fs';
 import path from 'node:path';
-import { DEFAULT_CONFIG, loadConfig, slugify, today, writeAtomic } from './lib.mjs';
+import { TOPICS_DIR } from './topic-session.mjs';
+import { table } from './format.mjs';
+import { slugify, today, writeAtomic } from './lib.mjs';
 
-export const TOPICS_DIR = 'docs/topics';
+export { TOPICS_DIR, sessionTopic, skillUsagePath } from './topic-session.mjs';
 const DONE_1X = new Set(['closed', 'promoted', 'merged', 'done']);
 const DATE_DIR = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -15,11 +17,12 @@ export function readFm(text) {
 }
 export function setFm(text, key, value) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
-  if (!m) return `---\n${key}: ${value}\n---\n${text}`;
+  const eol = text.match(/\r?\n/)?.[0] || '\n';
+  if (!m) return ['---', `${key}: ${value}`, '---', text].join(eol);
   const lines = m[1].split(/\r?\n/);
   const i = lines.findIndex((l) => l.startsWith(`${key}:`));
   if (i >= 0) lines[i] = `${key}: ${value}`; else lines.push(`${key}: ${value}`);
-  return text.replace(m[0], () => `---\n${lines.join('\n')}\n---`);
+  return ['---', ...lines, '---'].join(eol) + text.slice(m[0].length);
 }
 
 export function listTopics(root) {
@@ -55,7 +58,12 @@ export function staleTopics(root, days = 7, now = Date.now()) {
 }
 
 // Folder topik tanpa berkas berisi (kosong, hanya dotfile, atau subfolder kosong) = sampah.
-const hasFiles = (dir) => { try { return fs.readdirSync(dir, { withFileTypes: true }).some((e) => !e.name.startsWith('.') && (e.isFile() || (e.isDirectory() && hasFiles(path.join(dir, e.name))))); } catch { return false; } };
+function hasFiles(dir) {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true }).some((e) =>
+      !e.name.startsWith('.') && (e.isFile() || (e.isDirectory() && hasFiles(path.join(dir, e.name)))));
+  } catch { return false; }
+}
 export function junkTopics(root) {
   return listTopics(root).filter((t) => !hasFiles(t.dir));
 }
@@ -144,92 +152,6 @@ export function closeTopic(root, q, { date = today() } = {}) {
   return { ok: true, topic: t, summary: fs.existsSync(path.join(t.dir, 'summary.md')) };
 }
 
-// Topik sesi = path topik terakhir di input tool atau keluaran topic new/use; teks chat tidak dihitung.
-// Dibaca bertahap (≤ READ_MAX per refresh, mulai dari ekor untuk sesi besar) agar status line tidak dibatalkan karena lambat.
-const TOPIC_PATH = /docs[\\/]+topics[\\/]+(\d{4}-\d{2}-\d{2})[\\/]+([a-z0-9][a-z0-9_-]*)/gi;
-const READ_MAX = 1024 * 1024;
-function topicsIn(text) { const out = []; for (const m of String(text).matchAll(TOPIC_PATH)) out.push(`${m[1]}/${m[2].toLowerCase()}`); return out; }
-function evidence(line, svcPath) {
-  const found = { topics: [], svcs: [], skills: [] };
-  if (!line.includes('topics') && !line.includes('"tool_use"') && !line.includes('"Skill"') && !line.includes('command-name')) return found;
-  let j; try { j = JSON.parse(line); } catch { return found; }
-  const mc = j && j.message && j.message.content;
-  const content = Array.isArray(mc) ? mc : typeof mc === 'string' ? [{ type: 'text', text: mc }] : [];
-  for (const c of content) {
-    if (c && c.type === 'tool_use' && c.name === 'Skill' && c.input && c.input.skill) found.skills.push(String(c.input.skill));
-    if (c && c.type === 'text' && typeof c.text === 'string') for (const m of c.text.matchAll(/<command-name>\/?([\w:.-]+)<\/command-name>/g)) found.skills.push(m[1]);
-    if (c && c.type === 'tool_use') {
-      const inp = JSON.stringify(c.input || {});
-      found.topics.push(...topicsIn(inp));
-      for (const m of inp.matchAll(svcPath)) found.svcs.push(m[1]);
-    } else if (c && c.type === 'tool_result') {
-      const t = Array.isArray(c.content) ? c.content.map((x) => (x && x.text) || '').join('\n') : String(c.content || '');
-      for (const l of t.split(/\r?\n/)) if (/^(dibuat|sudah ada|dipakai): /.test(l)) found.topics.push(...topicsIn(l));
-    }
-  }
-  return found;
-}
-// Tanggal terakhir tiap skill dipakai, untuk laporan growth (skill usang).
-export const skillUsagePath = (root) => path.join(root, '.claude', 'state', 'skill-usage.json');
-function recordSkillUse(root, names, date = today()) {
-  const f = skillUsagePath(root);
-  let u = {}; try { u = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { /* belum ada */ }
-  for (const n of names) u[n.replace(/^.*:/, '')] = date;
-  try { writeAtomic(f, JSON.stringify(u)); } catch { /* cache saja */ }
-}
-function servicePathPattern(dir) {
-  const parts = dir.split(/[\\/]+/).filter((part) => part && part !== '.');
-  const prefix = parts.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\\\/]+');
-  return prefix ? new RegExp(`(?:^|[^\\w.-])${prefix}[\\\\/]+([A-Za-z0-9][\\w.-]*)`, 'g') : /(?!)/g;
-}
-export function sessionTopic(root, payload = {}, servicesDir = loadConfig(root).services_dir) {
-  const tp = payload.transcript_path;
-  const sid = String(payload.session_id || '').replace(/[^\w-]/g, '');
-  if (!tp || !sid) return null;
-  const stateDir = path.join(root, '.claude', 'state');
-  const sf = path.join(stateDir, `topic-${sid}.json`);
-  let st = { offset: -1, id: null, svcs: [] };
-  try { st = { ...st, ...JSON.parse(fs.readFileSync(sf, 'utf8')) }; } catch { /* belum ada */ }
-  const serviceDir = typeof servicesDir === 'string' && servicesDir.trim() ? servicesDir : DEFAULT_CONFIG.services_dir;
-  if ((st.servicesDir ?? DEFAULT_CONFIG.services_dir) !== serviceDir) st = { offset: -1, id: null, svcs: [] };
-  let size = 0; try { size = fs.statSync(tp).size; } catch { return null; }
-  if (st.offset < 0) { st.offset = Math.max(0, size - READ_MAX); st.lead = st.offset > 0; } // pertama kali: sesi besar mulai dari ekor
-  else if (st.lead === undefined) st.lead = false;
-  if (size < st.offset) st = { offset: 0, id: null, svcs: [] }; // transcript baru/terpotong
-  st.servicesDir = serviceDir;
-  if (size > st.offset) {
-    const svcPath = servicePathPattern(serviceDir);
-    const fd = fs.openSync(tp, 'r');
-    try {
-      const len = Math.min(size - st.offset, READ_MAX);
-      const buf = Buffer.alloc(len);
-      fs.readSync(fd, buf, 0, len, st.offset);
-      // Batas baris dicari di byte, bukan teks: ekor bisa terpotong di tengah karakter UTF-8.
-      const skip = st.lead ? buf.indexOf(10) + 1 : 0;
-      const end = buf.lastIndexOf(10);
-      if (end >= skip && (!st.lead || skip > 0)) {
-        const svcs = new Set(st.svcs || []);
-        const used = new Set();
-        for (const line of buf.subarray(skip, end).toString('utf8').split('\n')) {
-          const f = evidence(line, svcPath);
-          if (f.topics.length) { st.id = f.topics[f.topics.length - 1]; svcs.clear(); }
-          for (const sv of f.svcs) svcs.add(sv);
-          for (const sk of f.skills) used.add(sk);
-        }
-        if (used.size) recordSkillUse(root, [...used]);
-        st.svcs = [...svcs];
-        st.offset += end + 1;
-        st.lead = false;
-        try { writeAtomic(sf, JSON.stringify(st)); } catch { /* cache saja */ }
-      } else if (len === READ_MAX) { st.offset += len; st.lead = buf[len - 1] !== 10; try { writeAtomic(sf, JSON.stringify(st)); } catch { /* abaikan */ } } // satu baris > READ_MAX
-    } finally { fs.closeSync(fd); }
-  }
-  if (!st.id) return null;
-  const [date, slug] = st.id.split('/');
-  const dir = path.join(root, TOPICS_DIR, date, slug);
-  return fs.existsSync(dir) ? { date, slug, id: st.id, dir, services: st.svcs || [] } : null;
-}
-
 // Kolom "service" di tabel tugas plan.md.
 export function planServices(dir) {
   let t = ''; try { t = fs.readFileSync(path.join(dir, 'plan.md'), 'utf8'); } catch { return []; }
@@ -256,7 +178,14 @@ export function findTopics(root, query, { limit = 5 } = {}) {
   try {
     for (const d of fs.readdirSync(leg, { withFileTypes: true })) {
       if (!d.isDirectory() || !DATE_DIR.test(d.name)) continue;
-      for (const s of fs.readdirSync(path.join(leg, d.name), { withFileTypes: true })) if (s.isDirectory()) cands.push({ date: d.name, slug: s.name, id: `${d.name}/${s.name}`, dir: path.join(leg, d.name, s.name), rel: `docs/_legacy/${d.name}/${s.name}`, status: 'legacy', title: s.name, where: 'legacy' });
+      for (const s of fs.readdirSync(path.join(leg, d.name), { withFileTypes: true })) {
+        if (!s.isDirectory()) continue;
+        const id = `${d.name}/${s.name}`;
+        cands.push({
+          date: d.name, slug: s.name, id, dir: path.join(leg, d.name, s.name),
+          rel: `docs/_legacy/${id}`, status: 'legacy', title: s.name, where: 'legacy',
+        });
+      }
     }
   } catch { /* belum ada legacy */ }
   const scored = cands.map((t) => {
@@ -277,7 +206,7 @@ export function useTopic(root, q) {
   if (t.status === 'closed') {
     const f = path.join(t.dir, 'topic.md');
     const text = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : `# ${t.title}\n`;
-    const open = setFm(text, 'status', 'open').replace(/^---\n[\s\S]*?\n---/, (fm) => fm.replace(/^closed:.*\n/gm, ''));
+    const open = setFm(text, 'status', 'open').replace(/^---\r?\n[\s\S]*?\r?\n---/, (fm) => fm.replace(/^closed:.*\r?\n/gm, ''));
     writeAtomic(f, open);
     const idx = path.join(root, 'docs/memory/INDEX.md');
     if (fs.existsSync(idx)) {
@@ -286,4 +215,20 @@ export function useTopic(root, q) {
     }
   }
   return { ok: true, topic: { ...t, status: t.status === 'closed' ? 'open' : t.status, closed: '' }, reopened: t.status === 'closed' };
+}
+
+// Hanya agy-review boleh mencari berdasarkan kata. Draf patch memerlukan ID atau slug unik.
+export function resolveTopic(root, q, { fuzzy = false } = {}) {
+  const topic = findTopic(root, q, { exact: true });
+  if (topic || !fuzzy) return { topic };
+  if (q.includes('/') || listTopics(root).filter((t) => t.slug === q).length > 1) {
+    return { reason: 'topik tidak ditemukan atau ambigu; pilih tanggal/slug dari topic find' };
+  }
+  const candidates = findTopics(root, q);
+  const [first, second] = candidates;
+  if (!first || second?.score === first.score) {
+    const rows = candidates.map((t) => [t.score, `${t.rel}/`, t.status, t.title]);
+    return { reason: `${first ? 'topik ambigu; pilih tanggal/slug yang tepat' : 'tidak ada topik yang cocok'}: ${q}\n${table(['skor', 'lokasi', 'status', 'judul'], rows)}` };
+  }
+  return { topic: first };
 }

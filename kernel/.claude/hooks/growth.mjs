@@ -33,6 +33,7 @@ export function growth(root, cfg, opt, die) {
   if (arsip) {
     if (!learned.some((s) => s.name === arsip)) die(`skill ${arsip} bukan skill hasil belajar (asal: belajar)`);
     const to = path.join(root, 'docs', '_legacy', '_lama', 'skills', arsip);
+    if (fs.lstatSync(to, { throwIfNoEntry: false })) return die(`arsip skill ${arsip} sudah ada. Periksa arsip sebelum mencoba lagi.`);
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.renameSync(path.join(skillsDir, arsip), to);
     console.log(`diarsip: .claude/skills/${arsip} → docs/_legacy/_lama/skills/${arsip}`);
@@ -62,14 +63,19 @@ export function growth(root, cfg, opt, die) {
   const counts = { ok: 0, usang: 0, belum: 0, unknown: 0 };
   for (const row of kn) counts[knowledge.cacheState(row)]++;
   const pending = kn.reduce((n, r) => n + r.pending.length, 0);
+  const open = topics.filter((t) => t.status === 'open').length;
+  const imported = topics.filter((t) => t.status === 'impor').length;
+  const corrections = kor.length
+    ? `${kor.join(', ')} · rata-rata ${(kor.reduce((a, b) => a + b, 0) / kor.length).toFixed(1)}`
+    : 'belum ada data (frontmatter koreksi: di summary.md)';
   console.log(table(['bagian', 'nilai'], [
     ['memori project', projectMemory],
     ...(longWithoutSummary ? [['simpul panjang', `INFO · ${summaryHint(longWithoutSummary)}`]] : []),
     ['profil user', mem(userMd, L.user_chars)],
     ['skill hasil belajar', learned.length ? learned.map((s) => `${s.name} (dipakai ${s.used || 'belum'})`).join(', ') : '0'],
     ['knowledge service', `${counts.ok} segar · ${counts.usang} usang · ${counts.belum} belum ada · ${counts.unknown} umur tidak terbaca · ${pending} menunggu merge`],
-    ['topik', `${topics.length} total · ${topics.filter((t) => t.status === 'open').length} terbuka · ${topics.filter((t) => t.status === 'impor').length} impor (tanpa frontmatter) · ${closed.length} ditutup`],
-    ['koreksi user per topik (10 terakhir, baru → lama)', kor.length ? `${kor.join(', ')} · rata-rata ${(kor.reduce((a, b) => a + b, 0) / kor.length).toFixed(1)}` : 'belum ada data (frontmatter koreksi: di summary.md)'],
+    ['topik', `${topics.length} total · ${open} terbuka · ${imported} impor (tanpa frontmatter) · ${closed.length} ditutup`],
+    ['koreksi user per topik (10 terakhir, baru → lama)', corrections],
   ]));
   if (stale.length) console.log(`\nSkill tidak dipakai > ${L.skill_unused_days} hari: ${stale.map((s) => s.name).join(', ')} → arsip (tidak dihapus): harness.mjs growth --arsip <skill>`);
 }

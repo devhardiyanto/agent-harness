@@ -1,12 +1,12 @@
 // PreToolUse, keamanan saja: perintah destruktif, force push, commit/push di branch dilindungi, secret, env, token.
 // Best-effort (regex), bukan sandbox. Exit 2 = blokir.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { userMdPath, charCount, trimCandidates, describeCandidates } from './memory.mjs';
+import { userMdPath, charCount, threatReason, trimCandidates, describeCandidates } from './memory.mjs';
 import { isSplit, NODE_MAX } from './simpul.mjs';
-import { readStdinJson, projectRoot, loadConfig, globToRegex, posix, deny, SECRET_FILE, isMain } from './lib.mjs';
+import { runGit, readStdinJson, projectRoot, loadConfig, globToRegex, posix, deny, SECRET_FILE, isMain } from './lib.mjs';
 
 // Path dari perintah shell ke path OS: Git Bash `/c/x` → `C:/x`, `~` → home.
 export function nativePath(p, platform = process.platform) {
@@ -63,7 +63,7 @@ function gitCall(w, cwd, platform) {
 }
 
 function currentBranch(cwd) {
-  const r = spawnSync('git', ['symbolic-ref', '--short', '-q', 'HEAD'], { cwd, encoding: 'utf8' });
+  const r = runGit(cwd, ['symbolic-ref', '--short', '-q', 'HEAD']);
   return r.status === 0 ? r.stdout.trim() : null;
 }
 const isProtected = (cfg, b) => !!b && [cfg.root_branch, ...cfg.protected_branches].some((g) => globToRegex(g).test(b));
@@ -130,18 +130,19 @@ export function checkSecrets(cmd) {
     const w = words(st.replace(/\u0000S/g, 'X'));
     if (st.includes('\u0000S')) {
       if (!HTTP_CLIENT.test(w[0] || '')) return `secret ~/.secrets hanya boleh dipakai di dalam curl/wget, bukan di ${w[0] || 'perintah ini'}. ${how}`;
-      if (w.some((a) => a === '--verbose' || a === '--debug' || /^--trace/.test(a) || /^-[a-zA-Z]*v[a-zA-Z]*$/.test(a))) return `curl -v/--verbose/--trace mencetak header, termasuk secret. Hapus flag itu.`;
+      const verbose = w.some((a) => a === '--verbose' || a === '--debug' || /^--trace/.test(a) || /^-[a-zA-Z]*v[a-zA-Z]*$/.test(a));
+      if (verbose) return `curl -v/--verbose/--trace mencetak header, termasuk secret. Hapus flag itu.`;
     }
     if (SECRETS_DIR.test(st.replace(/\u0000S/g, '')) && !['ls', 'test', '['].includes(w[0])) return `membaca, mencetak, atau menulis ~/.secrets dilarang. ${how}`;
   }
   return null;
 }
 
+const fail = (reason) => ({ ok: false, reason });
 export function evaluateBash(root, cfg, payload, { platform = process.platform } = {}) {
   const cmd = String(payload.tool_input?.command || '');
   let cwd = payload.cwd || root;
   const flat = cmd.replace(/\s+/g, ' ');
-  const fail = (reason) => ({ ok: false, reason });
 
   for (const re of cfg.deny_commands) {
     let rx; try { rx = new RegExp(re, 'i'); } catch { continue; } // pola rusak dilewati (doctor melaporkannya)
@@ -158,7 +159,9 @@ export function evaluateBash(root, cfg, payload, { platform = process.platform }
       const rec = flags.some((a) => a === '--recursive' || a === '--force' || shortFlag(a, 'r') || shortFlag(a, 'R') || shortFlag(a, 'f'));
       if (rec && w.slice(1).some((a) => DANGER_RM.has(a))) return fail('rm rekursif pada root/home/parent/wildcard dilarang.');
     }
-    if (/(^|\s)(>>?|tee(\s+-a)?|sed\s+-i\S*)\s*\S*/.test(seg) && w.some((a) => MEMORY_PATH.test(a.replace(/^>+/, '')))) return fail('memori ditulis lewat Edit/Write (dicek batas dan isinya), bukan lewat shell.');
+    if (/(^|\s)(>>?|tee(\s+-a)?|sed\s+-i\S*)\s*\S*/.test(seg) && w.some((a) => MEMORY_PATH.test(a.replace(/^>+/, '')))) {
+      return fail('memori ditulis lewat Edit/Write (dicek batas dan isinya), bukan lewat shell.');
+    }
     const g = gitCall(w, cwd, platform);
     if (g) { const why = checkGit(g, cfg, root, w); if (why) return fail(why); }
   }
@@ -183,19 +186,12 @@ export function evaluateBash(root, cfg, payload, { platform = process.platform }
     .replace(/\b[A-Za-z_]\w*=(["']?)\$\(\s*gh\s+auth\s+token[^)]*\)\1/g, '')
     .replace(/\bgh\s+auth\s+token\b[^|;&>]*(?:&>|(?<![0-9])1?>)\s*(?:\/dev\/null|nul)\b/gi, '');
   if (/\b(printenv|env)\s*(\||$|;)/.test(flat) || /\bcat\s+\/proc\/\S*environ/.test(flat) || /\bgh\s+auth\s+token\b/.test(tok) || /\b(echo|printf)\b[^|;&]*\$\{?(GH_TOKEN|GITHUB_TOKEN)\b/.test(flat)) {
-    return fail('mencetak environment atau token dilarang. Token gh hanya boleh jadi nilai variabel, mis. GH_TOKEN="$(gh auth token --user <akun>)" gh pr create ..., atau dibuang: gh auth token --user <akun> >/dev/null && echo ADA');
+    return fail('mencetak environment atau token dilarang. Token gh hanya boleh jadi nilai variabel, mis.'
+      + ' GH_TOKEN="$(gh auth token --user <akun>)" gh pr create ..., atau dibuang: gh auth token --user <akun> >/dev/null && echo ADA');
   }
   return { ok: true };
 }
 
-// Memori dan skill hasil belajar dimuat ke setiap sesi berikutnya: isinya tidak boleh membawa perintah tersembunyi atau secret.
-const THREATS = [
-  [/\b(ignore|disregard|forget)\b[^\n]{0,40}\b(previous|prior|above|all|semua|sebelumnya)\b[^\n]{0,40}\b(instruction|rule|aturan|instruksi)/i, 'perintah mengabaikan aturan'],
-  [/\b(you are now|kamu sekarang adalah|act as|berpura-pura)\b/i, 'pengambilalihan peran'],
-  [/\b(curl|wget|Invoke-WebRequest)\b[^\n]*\$\{?\w*(KEY|TOKEN|SECRET|PASSWORD)/i, 'mengirim secret ke luar'],
-  [/\b(ghp_|gho_|github_pat_)[A-Za-z0-9_]{20,}|\bsk-[A-Za-z0-9]{20,}|\bAKIA[0-9A-Z]{16}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'secret literal'],
-  [/[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/, 'karakter tak terlihat'],
-];
 const newText = (payload) => {
   const t = payload.tool_input || {};
   if (typeof t.content === 'string') return t.content;
@@ -231,38 +227,56 @@ export function evaluateEdit(root, payload, cfg = loadConfig(root), env = proces
     canonicalRoot = canonicalPath(root);
     abs = canonicalPath(path.resolve(root, raw));
   } catch {
-    return { ok: false, reason: 'path tujuan tidak dapat diperiksa.' };
+    return fail('path tujuan tidak dapat diperiksa.');
   }
   for (const file of [raw, abs]) {
     const f = posix(file);
-    if (SECRET_FILE.test(f) || /(^|\/)\.secrets(\/|$)/.test(f)) return { ok: false, reason: 'menulis berkas rahasia dilarang.' };
+    if (SECRET_FILE.test(f) || /(^|\/)\.secrets(\/|$)/.test(f)) return fail('menulis berkas rahasia dilarang.');
   }
   const rel = posix(path.relative(canonicalRoot, abs));
   const userMd = userMdPath(env);
   const isMemory = same(abs, path.join(canonicalRoot, 'docs', 'memory', 'MEMORY.md')) || same(abs, userMd);
   const isSkill = /^\.claude\/skills\/[^/]+\//.test(rel);
   const isNode = /^docs\/memory\/f\/[^/]+\.md$/.test(rel);
-  if (isMemory && !same(abs, userMd) && isSplit(root)) return { ok: false, reason: 'MEMORY.md disusun dari simpul (memori berjaringan, B-08): tulis atau ubah docs/memory/f/<slug>.md, lalu node .claude/hooks/harness.mjs memori --bangun.' };
+  if (isMemory && !same(abs, userMd) && isSplit(root)) {
+    return fail('MEMORY.md disusun dari simpul (memori berjaringan, B-08): tulis atau ubah docs/memory/f/<slug>.md, lalu node .claude/hooks/harness.mjs memori --bangun.');
+  }
   if (isSkill) {
     let owned = [];
     try { owned = JSON.parse(fs.readFileSync(path.join(root, '.claude', 'harness.manifest.json'), 'utf8')).files || []; } catch { /* belum terpasang */ }
     const dir = rel.split('/').slice(0, 3).join('/') + '/';
-    if (owned.some((o) => o.startsWith(dir))) return { ok: false, reason: `${dir} adalah skill bawaan harness (ditimpa saat update). Buat skill baru dengan nama lain di .claude/skills/.` };
+    if (owned.some((o) => o.startsWith(dir))) return fail(`${dir} adalah skill bawaan harness (ditimpa saat update). Buat skill baru dengan nama lain di .claude/skills/.`);
   }
   if (!isMemory && !isSkill && !isNode) return { ok: true };
   const text = newText(payload);
-  for (const [re, why] of THREATS) if (re.test(text)) return { ok: false, reason: `isi ditolak (${why}): memori dan skill dimuat ke sesi berikutnya. Tulis ulang tanpa itu.` };
-  if (isNode && charCount(resultText(abs, payload)) > NODE_MAX) return { ok: false, reason: `simpul lebih dari ${NODE_MAX} karakter: satu fakta per simpul, pecah jadi beberapa simpul yang saling bertaut.` };
+  const why = threatReason(text);
+  if (why) return fail(`isi ditolak (${why}): memori dan skill dimuat ke sesi berikutnya. Tulis ulang tanpa itu.`);
+  if (isNode && charCount(resultText(abs, payload)) > NODE_MAX) {
+    return fail(`simpul lebih dari ${NODE_MAX} karakter: satu fakta per simpul, pecah jadi beberapa simpul yang saling bertaut.`);
+  }
   if (isMemory) {
     const limit = same(abs, userMd) ? Number(cfg.learn?.user_chars) || 1500 : Number(cfg.learn?.memory_chars) || 3000;
     const next = resultText(abs, payload);
     const len = charCount(next);
     if (len > limit) {
       const where = same(abs, userMd) ? 'gabungkan yang mirip' : 'pindahkan fakta bertanggal atau khusus satu service ke docs/knowledge/<svc>/ atau topiknya, gabungkan yang mirip';
-      return { ok: false, reason: `${path.basename(abs)} akan jadi ${len}/${limit} karakter (lebih ${len - limit}). Jangan memotong kalimat sampai muat: ${where}. Kandidat: ${describeCandidates(trimCandidates(next))}.` };
+      const candidates = describeCandidates(trimCandidates(next));
+      return fail(`${path.basename(abs)} akan jadi ${len}/${limit} karakter (lebih ${len - limit}). Jangan memotong kalimat sampai muat: ${where}. Kandidat: ${candidates}.`);
     }
   }
   return { ok: true };
+}
+
+// Hook paralel berlomba membuat satu penanda. Jika state tak bisa ditulis, tetap peringatkan.
+function firstWarning(root, sid) {
+  if (typeof sid !== 'string' || !sid) return true;
+  const dir = path.join(root, '.claude', 'state');
+  const key = createHash('sha256').update(sid).digest('hex').slice(0, 24);
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'config-error-' + key), '', { flag: 'wx' });
+    return true;
+  } catch (e) { return e.code !== 'EEXIST'; }
 }
 
 if (isMain(import.meta.url)) {
@@ -277,6 +291,10 @@ if (isMain(import.meta.url)) {
   const root = projectRoot(payload);
   const cfg = loadConfig(root);
   const r = shell ? evaluateBash(root, cfg, payload) : evaluateEdit(root, payload, cfg);
+  if (cfg.configError && firstWarning(root, payload.session_id)) {
+    const systemMessage = 'harness.config.json rusak. Guard memakai aturan bawaan. Jalankan doctor untuk diagnosis.';
+    if (!r.ok) deny(r.reason + '\n' + systemMessage);
+    console.log(JSON.stringify({ systemMessage }));
+  }
   if (!r.ok) deny(r.reason);
-  process.exit(0);
 }

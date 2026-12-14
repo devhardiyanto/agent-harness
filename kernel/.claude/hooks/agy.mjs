@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { SECRET_FILE, globToRegex, posix, today, writeAtomic } from './lib.mjs';
+import { runGit, SECRET_FILE, globToRegex, posix, today, writeAtomic } from './lib.mjs';
 
 export const SCHEMA = {
   type: 'object',
@@ -29,9 +29,15 @@ export const SCHEMA = {
   },
 };
 
-const git = (dir, args) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+const git = (dir, args) => runGit(dir, args, { maxBuffer: 64 * 1024 * 1024 });
 const skip = (rel) => SECRET_FILE.test(rel.toLowerCase()) || /(^|\/)(\.secrets|\.git)(\/|$)/i.test(rel);
-const secretContent = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:gh[pousr]_|github_pat_|sk-(?:proj-)?)[\w-]{20,}|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\bAIza[\w-]{35}\b|\b(?:password|passwd|[\w-]*(?:api[_-]?key|token|secret))[ \t]*[:=][ \t]*["'][^"'\r\n]{8,}["']/i;
+const secretPatterns = [
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----/i,
+  /\b(?:gh[pousr]_|github_pat_|sk-(?:proj-)?)[\w-]{20,}/i,
+  /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/i,
+  /\bAIza[\w-]{35}\b/i,
+  /\b(?:password|passwd|[\w-]*(?:api[_-]?key|token|secret))[ \t]*[:=][ \t]*["'][^"'\r\n]{8,}["']/i,
+];
 export const inside = (dir, file) => {
   const rel = path.relative(dir, file);
   return rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
@@ -76,7 +82,7 @@ export function serviceScope(root, cfg, svc) {
   };
 }
 
-export const sensitiveText = (text) => text.includes('\0') || secretContent.test(text);
+export const sensitiveText = (text) => text.includes('\0') || secretPatterns.some((pattern) => pattern.test(text));
 
 // NUL dan pathspec literal menjaga nama file Git tetap utuh, termasuk spasi.
 export function collect(root, cfg, svc, base, { maxKb = 400 } = {}) {
@@ -199,17 +205,29 @@ export function args(cfg, schemaFile, text, mode = 'review') {
   ];
 }
 
-function validFindings(items) {
+function normalizeFindings(items) {
+  if (!Array.isArray(items)) return null;
   const severity = SCHEMA.properties.temuan.items.properties.severity.enum;
-  const text = (v) => typeof v === 'string' && v.trim().length > 0;
-  return Array.isArray(items) && items.every((item) => severity.includes(item?.severity)
-    && text(item.lokasi) && text(item.temuan) && (item.saran === undefined || typeof item.saran === 'string'));
+  const normalized = [];
+  for (const item of items) {
+    if (!severity.includes(item?.severity) || typeof item.lokasi !== 'string'
+      || typeof item.temuan !== 'string' || !item.temuan.trim()
+      || (item.saran !== undefined && typeof item.saran !== 'string')) return null;
+    normalized.push(item.lokasi.trim() ? item : { ...item, lokasi: '(umum)' });
+  }
+  return normalized;
 }
 
 // Temuan dari field response: JSON utuh, blok ```json, atau objek pertama di teks.
 export function parseFindings(response) {
   const tries = [response, (/```(?:json)?\s*([\s\S]*?)```/.exec(response || '') || [])[1], (/\{[\s\S]*\}/.exec(response || '') || [])[0]];
-  for (const t of tries) { try { const j = JSON.parse(t); if (j && validFindings(j.temuan)) return j.temuan; } catch { /* coba bentuk berikutnya */ } }
+  for (const t of tries) {
+    if (!t) continue;
+    try {
+      const items = normalizeFindings(JSON.parse(t)?.temuan);
+      if (items) return items;
+    } catch { /* coba bentuk berikutnya */ }
+  }
   return null;
 }
 
@@ -260,13 +278,11 @@ export function review(root, cfg, { topic, svc, base, mode = 'review', bin = pro
     const failed = !out || r.status !== 0 || ['ERROR', 'FAILED', 'FAILURE'].includes(String(out.status).toUpperCase());
     let findings = null;
     if (!failed) {
-      const items = out.structured_output?.temuan;
-      if (out.structured_output == null) findings = parseFindings(out.response);
-      else if (validFindings(items)) findings = items;
+      findings = out.structured_output == null
+        ? parseFindings(out.response)
+        : normalizeFindings(out.structured_output.temuan);
     }
-    const temuan = findings?.map((item) => typeof item?.lokasi === 'string'
-      ? { ...item, lokasi: item.lokasi.replace(/^kode[\\/]/, '') }
-      : item) ?? null;
+    const temuan = findings?.map((item) => ({ ...item, lokasi: item.lokasi.replace(/^kode[\\/]/, '') })) ?? null;
     const status = failed ? 'gagal' : temuan === null || denied.length || changed.length ? 'tidak tuntas' : 'tuntas';
     const rec = {
       tanggal: today(), service: svc, base: c.base, mode, model: modelFor(cfg, mode) || 'bawaan agy', status, temuan: temuan || [],

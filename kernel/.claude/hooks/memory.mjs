@@ -6,8 +6,10 @@ import path from 'node:path';
 import { writeAtomic } from './lib.mjs';
 
 export const HEADER = {
-  project: '# Memori project\n\nFakta awet project (konvensi, jebakan, keputusan lintas topik). Satu baris per fakta, diawali "- ". Ditulis agent lewat skill `belajar` ("ingat: …", "lupakan …"); batas 3.000 karakter.\n\n',
-  user: '# Profil user\n\nCara kerja dan preferensi user (bahasa, gaya jawab, format). Satu baris per fakta, diawali "- ". Ditulis agent lewat skill `belajar` ("ingat user: …"); batas 1.500 karakter.\n\n',
+  project: '# Memori project\n\nFakta awet project (konvensi, jebakan, keputusan lintas topik). '
+    + 'Satu baris per fakta, diawali "- ". Ditulis agent lewat skill `belajar` ("ingat: …", "lupakan …"); batas 3.000 karakter.\n\n',
+  user: '# Profil user\n\nCara kerja dan preferensi user (bahasa, gaya jawab, format). '
+    + 'Satu baris per fakta, diawali "- ". Ditulis agent lewat skill `belajar` ("ingat user: …"); batas 1.500 karakter.\n\n',
 };
 
 export const userMdPath = (env = process.env) => path.join(env.HARNESS_HOME || path.join(os.homedir(), '.harness'), 'USER.md');
@@ -15,6 +17,19 @@ export const projectMdPath = (root) => path.join(root, 'docs', 'memory', 'MEMORY
 
 // Satu cara hitung untuk guard, growth, doctor, dan memori: baris baru Windows (\r\n) dihitung satu karakter.
 export const charCount = (text) => String(text || '').replace(/\r\n/g, '\n').length;
+
+// Memori dan skill hasil belajar dimuat ke setiap sesi berikutnya: isinya tidak boleh membawa perintah tersembunyi atau secret.
+const THREATS = [
+  [/\b(ignore|disregard|forget)\b[^\n]{0,40}\b(previous|prior|above|all|semua|sebelumnya)\b[^\n]{0,40}\b(instruction|rule|aturan|instruksi)/i, 'perintah mengabaikan aturan'],
+  [/\b(you are now|kamu sekarang adalah|act as|berpura-pura)\b/i, 'pengambilalihan peran'],
+  [/\b(curl|wget|Invoke-WebRequest)\b[^\n]*\$\{?\w*(KEY|TOKEN|SECRET|PASSWORD)/i, 'mengirim secret ke luar'],
+  [/\b(ghp_|gho_|github_pat_)[A-Za-z0-9_]{20,}|\bsk-[A-Za-z0-9]{20,}|\bAKIA[0-9A-Z]{16}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'secret literal'],
+  [/[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/, 'karakter tak terlihat'],
+];
+
+export function threatReason(text) {
+  return THREATS.find(([pattern]) => pattern.test(text))?.[1];
+}
 
 // Kandidat dipindah/dipangkas saat memori penuh: baris bertanggal dulu (riwayat, bukan fakta awet), lalu yang terpanjang.
 export function trimCandidates(text, n = 3) {
@@ -51,7 +66,10 @@ export function plan(root, cfg, env = process.env) {
     let cur; try { cur = fs.readFileSync(file, 'utf8'); } catch { rows.push({ kind, file, state: 'tidak ada' }); continue; }
     const legacy = isLegacy(cur);
     const next = tidy(cur, kind);
-    rows.push({ kind, file, state: legacy ? 'format 1.x (§)' : 'format 2.x', entries: next.list.length, before: cur.length, after: next.text.length, count: charCount(cur), limit, legacy, next: next.text, text: cur });
+    rows.push({
+      kind, file, state: legacy ? 'format 1.x (§)' : 'format 2.x', entries: next.list.length,
+      before: cur.length, after: next.text.length, count: charCount(cur), limit, legacy, next: next.text, text: cur,
+    });
   }
   return rows;
 }
