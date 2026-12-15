@@ -51,6 +51,7 @@ Mulai di `release-2.6.4`. Gunakan repo sementara, remote Git lokal dan data sint
 
 ### L · Memori dan knowledge
 
+- Catat pemakaian simpul tanpa bergantung pada kepatuhan agent (temuan U4): harness mencatat simpul yang muncul di hasil `ingat` atau dibaca dari `docs/memory/f/`, lalu `belajar` saat topik ditutup menawarkan `memori --pakai` untuk simpul itu sekaligus. Tolak atau laporkan simpul baru dengan ringkasan > 100 atau isi > 400 karakter saat ditulis.
 - Tambahkan `memori --audit` hanya-baca. Laporkan simpul terlalu panjang, tautan rusak, rujukan topik hilang dan kapasitas working set. Bandingkan isi pohon berkas sebelum dan sesudah audit.
 - Usulan prioritas baseline untuk review adalah `--base` eksplisit, pilihan per service, lalu fallback terdokumentasi. Knowledge mengikuti branch deploy. Uji repo dengan `main`, `production` dan `origin/HEAD` berbeda. Tampilkan ref dan SHA yang dipakai serta alasan pemilihan. Pertahankan perilaku lama jika konfigurasi baru tidak dipilih atau jelaskan migrasinya.
 - Uji bootstrap ringkas sebelum menyentuh service baru. Catat sumber, commit, perintah yang terverifikasi dan bagian yang belum diketahui. Uji pembaruan setelah merge. Keputusan format D1 tetap terbuka.
@@ -73,6 +74,16 @@ Uji perhitungan memakai data sintetis yang diketahui hasilnya, termasuk nol samp
 | # | hal |
 |---|---|
 | U4 | `memori --pecah` di root nyata (astra, event, yhpa), lalu `ingat` dan `belajar` menulis simpul selama beberapa topik |
+
+Hasil sementara U4 (2026-12-15, harness 2.6.6, panduan `docs/qa-u4.md`):
+
+| Hal | Hasil |
+|---|---|
+| Kondisi awal | astra 43 simpul (working set 20), event 20 (14), yhpa 10 (10). Tidak ada simpul bermasalah setelah validasi 2.6.6 |
+| Tambah fakta oleh `belajar` | Berjalan: simpul bertambah sejak migrasi (astra 14 → 43, yhpa 5 → 10). Target belum selalu dipatuhi: ringkasan > 100 karakter (astra 2, yhpa 5) dan isi > 400 (astra 2, yhpa 1) |
+| Panggil lintas sesi | Fakta di luar working set ditemukan dan dijawab benar (2 kasus astra). Satu kasus tidak bisa dinilai karena fakta yang sama ada di `.claude/rules` |
+| Pencatatan pemakaian | Gagal: `memori --pakai` tidak dijalankan pada 2 kasus, sehingga `kuat` dan `dipakai` tidak berubah dan simpul yang berguna tidak naik ke working set |
+| Sisa | Skenario "ringkas memori" di event, "topik selesai" dengan `belajar`, dan root kedua |
 
 Untuk U4, catat versi, jumlah simpul dan karakter sebelum/sesudah per root. Jika memori sudah dipecah, jangan ulangi migrasi. Uji tambah fakta, panggil di sesi berikutnya, periksa pemakaian yang benar dan jalankan "ringkas memori". Tinjau `git diff -- docs/memory/f` sebelum commit, khususnya dua simpul tanpa rujukan topik. Isi keduanya harus tetap utuh tanpa persetujuan pemindahan. Simpan bukti rinci di root masing-masing.
 
