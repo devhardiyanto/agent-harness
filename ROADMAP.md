@@ -83,7 +83,8 @@ Hasil sementara U4 (2026-12-15, harness 2.6.6, panduan `docs/qa-u4.md`):
 | Tambah fakta oleh `belajar` | Berjalan: simpul bertambah sejak migrasi (astra 14 → 43, yhpa 5 → 10). Target belum selalu dipatuhi: ringkasan > 100 karakter (astra 2, yhpa 5) dan isi > 400 (astra 2, yhpa 1) |
 | Panggil lintas sesi | Fakta di luar working set ditemukan dan dijawab benar (2 kasus astra). Satu kasus tidak bisa dinilai karena fakta yang sama ada di `.claude/rules` |
 | Pencatatan pemakaian | Gagal: `memori --pakai` tidak dijalankan pada 2 kasus, sehingga `kuat` dan `dipakai` tidak berubah dan simpul yang berguna tidak naik ke working set |
-| Sisa | Skenario "ringkas memori" di event, "topik selesai" dengan `belajar`, dan root kedua |
+| Ringkas memori (event) | Lulus: ringkasan ditambahkan dulu ke 20 simpul, isi hanya dipadatkan untuk simpul bertautan topik, simpul tanpa tautan dilewati dan ditanyakan ke user, fakta yang tidak ada di topik tetap di simpul. Working set 14 → 19 simpul (2889/3000), 0 simpul di atas 400 karakter. Catatan: agent kembali menulis tiga skrip Node ad-hoc untuk mengubah simpul, bukan lewat Edit atau perintah harness |
+| Sisa | "Topik selesai" dengan `belajar`, dan panggil lintas sesi di root kedua (event) |
 
 Untuk U4, catat versi, jumlah simpul dan karakter sebelum/sesudah per root. Jika memori sudah dipecah, jangan ulangi migrasi. Uji tambah fakta, panggil di sesi berikutnya, periksa pemakaian yang benar dan jalankan "ringkas memori". Tinjau `git diff -- docs/memory/f` sebelum commit, khususnya dua simpul tanpa rujukan topik. Isi keduanya harus tetap utuh tanpa persetujuan pemindahan. Simpan bukti rinci di root masing-masing.
 
