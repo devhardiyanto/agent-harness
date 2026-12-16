@@ -12,9 +12,9 @@ Sisa pekerjaan harness 2.x. Yang sudah rilis tercatat di `CHANGELOG.md`; rencana
 | J | 2.6.5 · patch | Samakan perilaku konfigurasi, topik, review dan laporan. |
 | U4 | Uji lapangan setelah J | Buktikan fakta tetap utuh dan berguna lintas sesi sebelum refaktor. |
 | K | 2.6.6 · patch | Sederhanakan kode tanpa mengubah antarmuka atau hasil. |
-| L | 2.7.0 · minor | Tambahkan audit memori dan pilihan baseline knowledge per service. |
-| M | 2.8.0 · minor | Ukur hasil delegasi, review dan penggunaan memori di `growth`. |
-| N | Evaluasi setelah M | Jalankan benchmark. Target 2.9.0 hanya jika ada fitur kompatibel yang siap dirilis. |
+| L | 2.7.0 · minor (temuan U4) · 2.8.0 (sisanya) | Tutup celah memori dan review dari U4; tambahkan audit memori dan pilihan baseline knowledge per service. |
+| M | 2.9.0 · minor | Ukur hasil delegasi, review dan penggunaan memori di `growth`. |
+| N | Evaluasi setelah M | Jalankan benchmark. Target 2.10.0 hanya jika ada fitur kompatibel yang siap dirilis. |
 
 Patch memperbaiki perilaku yang dijanjikan. Minor menambah kemampuan yang kompatibel. Perubahan kontrak publik yang memutus kompatibilitas perlu migrasi atau rilis mayor. Perubahan roadmap dan hasil eksperimen saja tidak menaikkan versi.
 
@@ -51,9 +51,18 @@ Mulai di `release-2.6.4`. Gunakan repo sementara, remote Git lokal dan data sint
 
 ### L · Memori dan knowledge
 
-- Guard tulis simpul lewat shell (temuan U4): tolak juga redirect ke path relatif saat cwd di dalam `docs/memory/f`, termasuk lewat fungsi shell dan skrip interpreter (Python/Node heredoc yang menyebut `docs/memory/f`); simpul hasil migrasi mempertahankan tanggal asal untuk `dipakai`, bukan hari ini.
-- Satu sistem memori (temuan U4): aturan B-06/B-08 menyebut tegas bahwa memori bawaan Claude Code tidak dipakai; `doctor` melaporkan berkas di `~/.claude/projects/<root>/memory/`; sediakan langkah migrasi isinya ke `USER.md` (preferensi user) atau simpul (fakta project), lalu pertimbangkan mematikan memori bawaan lewat pengaturan proyek.
-- Catat pemakaian simpul tanpa bergantung pada kepatuhan agent (temuan U4): harness mencatat simpul yang muncul di hasil `ingat` atau dibaca dari `docs/memory/f/`, lalu `belajar` saat topik ditutup menawarkan `memori --pakai` untuk simpul itu sekaligus. Tolak atau laporkan simpul baru dengan ringkasan > 100 atau isi > 400 karakter saat ditulis.
+Selesai di 2.7.0 (temuan U4):
+
+- Guard menolak tulis memori lewat shell: redirect, `tee`, `sed -i`, `cp`/`mv`/`rm`, fungsi shell dengan path relatif dari dalam `docs/memory/f`, dan skrip Python/Node yang menulis sambil menyebut path memori.
+- Guard menolak simpul baru atau yang bertambah panjang melewati `ringkas:` 100 atau isi 400 karakter. Simpul lama boleh dipadatkan bertahap.
+- Satu sistem memori (B-09): guard menolak tulis ke memori bawaan Claude Code, `doctor` memperingatkan berkas tersisa. Belum: mematikan fitur itu lewat pengaturan (nama setelannya belum terverifikasi).
+- Pemakaian simpul: `ingat` mencatat simpul teratas, `topic close` menaikkan `kuat` sekali. Simpul hasil migrasi memakai tanggal berkas asal (aturan B-08).
+- Review sebelum push (T-07): prompt `lucia-rv` hanya objektif, kriteria dan diff; `clean` berarti tanpa BLOCKER dan MAJOR; guard menolak push branch kerja service tanpa `harness.mjs review <svc> --clean` untuk HEAD itu.
+- Skill `topic`: buka ulang sebelum menulis ke topik yang sudah ditutup; baris "menunggu merge" yang sudah merged diperbarui saat tutup.
+
+Sisa untuk 2.8.0:
+
+- Batasi paralelisme bootstrap (mis. ≤ 4 scout) dan larang scout menulis berkas sementara.
 - Tambahkan `memori --audit` hanya-baca. Laporkan simpul terlalu panjang, tautan rusak, rujukan topik hilang dan kapasitas working set. Bandingkan isi pohon berkas sebelum dan sesudah audit.
 - Usulan prioritas baseline untuk review adalah `--base` eksplisit, pilihan per service, lalu fallback terdokumentasi. Knowledge mengikuti branch deploy. Uji repo dengan `main`, `production` dan `origin/HEAD` berbeda. Tampilkan ref dan SHA yang dipakai serta alasan pemilihan. Pertahankan perilaku lama jika konfigurasi baru tidak dipilih atau jelaskan migrasinya.
 - Uji bootstrap ringkas sebelum menyentuh service baru. Catat sumber, commit, perintah yang terverifikasi dan bagian yang belum diketahui. Uji pembaruan setelah merge. Keputusan format D1 tetap terbuka.

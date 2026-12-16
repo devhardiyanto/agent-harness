@@ -10,6 +10,7 @@
 //   memori [--rapikan [--apply]]   status memori; rapikan format 1.x (§) ke baris "- "
 //   memori --pecah [--apply] | --bangun | --pakai <simpul> | --arsip <simpul> | --hapus <simpul>   memori berjaringan (B-08)
 //   ingat <kata>                   panggil simpul memori yang cocok + tetangganya
+//   review <svc|path repo> --clean  catat VERDICT: clean lucia-rv untuk HEAD repo (syarat push, T-07)
 //   agy-review <topik> <svc> [--base <ref>] [--audit]   opini kedua dari Antigravity CLI di salinan sementara (T-11)
 import { doctor } from './doctor.mjs';
 import { growth } from './growth.mjs';
@@ -28,6 +29,8 @@ import * as gitauth from './gitauth.mjs';
 import { task as agyTask } from './agy-task.mjs';
 import * as agy from './agy.mjs';
 import * as simpul from './simpul.mjs';
+import { noteRecall, applyRecalls } from './simpul-pakai.mjs';
+import * as review from './review.mjs';
 
 const root = path.resolve(process.env.CLAUDE_PROJECT_DIR || process.cwd());
 let cfg;
@@ -62,6 +65,8 @@ switch (cmd) {
       const r = closeTopic(root, args[1]);
       if (!r.ok) die(r.reason);
       console.log(`ditutup: ${r.topic.rel}/${r.summary ? '' : '  (summary.md belum ada: tulis dulu)'}`);
+      const used = simpul.isSplit(root) ? applyRecalls(root, cfg) : [];
+      if (used.length) console.log(`memori dipakai (kuat +1, dari ingat): ${used.join(', ')}`);
     } else if (sub === 'find') {
       const r = findTopics(root, args.slice(1).join(' '));
       console.log(r.length ? table(['skor', 'lokasi', 'status', 'judul'], r.map((t) => [t.score, `${t.rel}/`, t.status, t.title])) : 'tidak ada topik yang cocok');
@@ -212,10 +217,19 @@ switch (cmd) {
     if (!simpul.isSplit(root)) { console.log('memori belum dipecah: semua fakta project sudah dimuat dari MEMORY.md. Lanjut urutan B-04 (skill, knowledge, topic find).'); break; }
     const r = simpul.recall(root, q);
     if (!r.hits.length) { console.log('tidak ada simpul yang cocok → lanjut urutan B-04 (skill, knowledge, topic find)'); break; }
+    noteRecall(root, r.hits);
     console.log(table(['skor', 'simpul', 'kuat', 'isi'], r.hits.map((n) => [n.score, n.slug, n.kuat, n.isi.replace(/\s*\n\s*/g, ' ')])));
     if (r.neighbours.length) console.log(`\nTetangga:\n${table(['simpul', 'lewat', 'isi'], r.neighbours.map((n) => [n.slug, n.via, n.isi.replace(/\s*\n\s*/g, ' ')]))}`);
     if (r.pointers.length) console.log(`\nRujukan: ${r.pointers.map(simpul.pointerPath).join(', ')}`);
-    console.log('\nSimpul yang terbukti menjawab: node .claude/hooks/harness.mjs memori --pakai <simpul>');
+    console.log('\nSimpul teratas dicatat dan dikuatkan saat topik ditutup. Simpul lain yang terbukti menjawab: memori --pakai <simpul>');
+    break;
+  }
+  case 'review': {
+    const target = args.find((a) => !a.startsWith('--'));
+    if (!target || !flag('clean')) die('pakai: harness.mjs review <service atau path repo> --clean (setelah lucia-rv VERDICT: clean, T-07)');
+    const r = review.record(root, cfg, target);
+    if (!r.ok) die(r.reason);
+    console.log(`review clean dicatat: ${r.repo} ${r.branch}@${r.sha.slice(0, 8)} · push branch ini diizinkan sampai ada commit baru`);
     break;
   }
   case 'agy-review': {
@@ -277,6 +291,6 @@ switch (cmd) {
     console.log('harness.mjs doctor | update [--all|--rollback] | topic new|list|find|use|close|active'
       + ' | remap [--apply] | git-auth [--apply] | git-auth which|repo <svc> | knowledge [svc] | growth [--arsip <skill>] | memori [--rapikan|--pecah [--apply]]'
       + ' | memori --bangun|--pakai|--arsip|--hapus <simpul> | ingat <kata> | agy-review <topik> <svc> [--base <ref>] [--audit] [--legacy-exit]'
-      + ' | agy-task <topik> <svc> "<instruksi>"');
+      + ' | agy-task <topik> <svc> "<instruksi>" | review <svc> --clean');
     if (cmd && cmd !== 'help') process.exit(EXIT.FAIL);
 }

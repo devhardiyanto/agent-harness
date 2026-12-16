@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.7.0
+- Guard menolak tulis memori lewat shell, fungsi shell dengan path relatif, dan skrip Python/Node. Memakai Edit/Write tetap diperiksa batas dan isinya.
+- Guard menolak simpul baru atau yang bertambah panjang melewati `ringkas:` 100 atau isi 400 karakter. Simpul lama tetap bisa dipadatkan.
+- Memori bawaan Claude Code tidak dipakai (B-09): guard menolak penulisan ke sana dan `doctor` memperingatkan berkas yang tersisa.
+- `ingat` mencatat simpul teratas dan `topic close` menaikkan kekuatannya sekali, tanpa menunggu `memori --pakai`.
+- Push branch kerja repo service butuh catatan review `harness.mjs review <svc> --clean` untuk commit terakhir (T-07). `lucia-rv` dinilai terhadap objektif dan kriteria, dan `clean` berarti tanpa BLOCKER dan MAJOR.
+- Perhatikan: push dari repo service kini ditolak sampai review dicatat. Tag, branch lain dan repo root tidak dicek.
+
 ## 2.6.6
 - Review yang belum lengkap meminta satu pemeriksaan ulang. Temuan umum dengan lokasi kosong tampil sebagai `(umum)`.
 - Guard memperingatkan saat konfigurasi rusak. CLI menjelaskan tipe pengaturan yang diharapkan.

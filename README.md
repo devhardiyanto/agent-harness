@@ -174,7 +174,7 @@ Tugas ditulis ke `plan.md` dengan kolom nama, tugas, service, agent, dan status.
 ### 5.4 Eksekusi
 
 Eksekusi dimulai hanya setelah kamu bilang jelas: **"kerjakan"**, **"gas"**, atau **"lanjut eksekusi"**.
-Orkestrator membagi tugas ke agent spesialis (paralel bila berkasnya tidak bertabrakan, migrasi selalu lebih dulu). Bukti (perintah, hasil test, link PR) masuk `## Aksi dan bukti` di `plan.md`. Sebelum review: `/ponytail-review` (bila terpasang), lalu `lucia-rv`.
+Orkestrator membagi tugas ke agent spesialis (paralel bila berkasnya tidak bertabrakan, migrasi selalu lebih dulu). Bukti (perintah, hasil test, link PR) masuk `## Aksi dan bukti` di `plan.md`. Sebelum push dan PR: `/ponytail-review` (bila terpasang), lalu `lucia-rv` dengan objektif, kriteria penerimaan, dan diff saja, tanpa usulan orkestrator. `VERDICT: clean` (tanpa BLOCKER dan MAJOR) dicatat dengan `node .claude/hooks/harness.mjs review <svc atau path repo> --clean`; guard menolak push branch kerja service yang HEAD-nya belum tercatat. Commit baru setelah review perlu review ulang. Tag dan repo root tidak dicek.
 
 ### 5.5 Tutup topik
 
@@ -277,6 +277,8 @@ Harness menyimpan `agy-task-<svc>-<n>.json` dan, jika ada perubahan, `agy-task-<
 
 Cek yang termuat: `/memory` di sesi claude.
 
+Memori bawaan Claude Code (`~/.claude/projects/<root>/memory/`) tidak dipakai (B-09): guard menolak Edit/Write dan tulis lewat shell ke sana, dan `doctor` memperingatkan bila masih ada berkas. Pindahkan isinya ke simpul atau `USER.md` lewat tabel keputusan, lalu hapus berkas asalnya (`rm` ke folder itu boleh).
+
 ### 7.2 Skill `belajar`
 
 Agent menjalankan `belajar` sendiri saat:
@@ -299,7 +301,7 @@ Pemicu langsung: *"ingat: …"* (memori project), *"ingat user: …"* (profil), 
 | simpul | `docs/memory/f/<slug>.md`: frontmatter `tag`, `asal` (topik asal), `kuat`, `dipakai`, dan opsional `ringkas:` satu kalimat (target ≤ 100 karakter, subjek → aturan atau aksi). Target isi satu fakta ≤ 400 karakter. Simpan bukti panjang di topik; `Terkait: [[simpul]], [[knowledge:<svc>]], [[topik:<tanggal>/<slug>]]` |
 | working set | `MEMORY.md` disusun `memori --bangun` dari simpul terkuat (lalu yang paling baru dipakai) sampai batas `learn.memory_chars`. Tiap baris berisi ringkasan maksimal 160 karakter dan `[[slug]]`. Jika `ringkas:` kosong, dipakai kalimat pertama atau baris pertama isi. Tetap dimuat tiap sesi; jangan diedit langsung (guard menolak) |
 | memanggil | `node .claude/hooks/harness.mjs ingat <kata>`: cocokkan tag, nama, isi; ikut tautan satu lompatan (keluar dan masuk); sebut topik/knowledge yang dirujuk. Urutan B-04: memori → `ingat` → skill → knowledge → `topic find` → kode |
-| menguat | simpul yang terbukti menjawab → `memori --pakai <simpul>` (kuat +1) |
+| menguat | `ingat` mencatat simpul dengan skor tertinggi (maksimal 3); `topic close` menaikkan `kuat` simpul itu sekali lalu mengosongkan catatan (`.claude/state/memori-dipanggil.json`). Simpul lain yang terbukti menjawab → `memori --pakai <simpul>` (kuat +1). Simpul hasil migrasi memakai tanggal berkas asal untuk `asal` dan `dipakai` |
 | lupa | hanya dilaporkan: simpul di luar working set yang tidak dipakai > `learn.fact_unused_days` (120) muncul di `memori`/`growth`. Arsip lewat `memori --arsip <simpul>` setelah kamu setuju; tidak ada yang diarsip otomatis |
 | cakupan | per root. `USER.md` tetap satu berkas |
 | `"ringkas memori"` | skill `belajar` melengkapi atau memendekkan ringkasan dulu. Isi > 400 karakter boleh dipadatkan jika ada tautan ke folder topik yang masih ada. Jika tidak, isi tetap dan agent bertanya dulu. Laporan mencantumkan slug yang dipadatkan atau dilewati dan working set sebelum → sesudah. `memori` menampilkan jumlah ringkasan > 100 karakter dan maksimal 5 contoh slug |
@@ -461,7 +463,9 @@ Hook `PreToolUse` (`.claude/hooks/guard.mjs`) menolak payload yang tidak valid d
 | branch dilindungi | push ke branch dilindungi; commit di branch dilindungi pada repo service (root boleh commit `docs/` di `main`) |
 | shell berbahaya | `rm -rf` luas, `curl … \| sh` |
 | `deny_commands` | `gh pr merge`, `npm publish`, `terraform apply`, `DROP TABLE`, dst. |
-| memori dan skill | melebihi batas karakter, pola injeksi/secret di `MEMORY.md`, `USER.md`, simpul `docs/memory/f/`, `.claude/skills/**`; mengubah skill milik harness; edit langsung `MEMORY.md` setelah memori dipecah; simpul > 1.000 karakter |
+| memori dan skill | melebihi batas karakter, pola injeksi/secret di `MEMORY.md`, `USER.md`, simpul `docs/memory/f/`, `.claude/skills/**`; mengubah skill milik harness; edit langsung `MEMORY.md` setelah memori dipecah; simpul > 1.000 karakter; simpul baru atau yang bertambah panjang melewati `ringkas:` 100 / isi 400 karakter |
+| memori lewat shell | redirect, `tee`, `sed -i`, `cp`/`mv`/`rm`, fungsi shell dengan path relatif dari dalam `docs/memory/f`, dan skrip Python/Node yang menulis sambil menyebut path memori; tulis ke memori bawaan Claude Code |
+| review sebelum push | `git push` branch kerja di repo service tanpa catatan `harness.mjs review <svc> --clean` untuk HEAD itu (T-07) |
 
 ### Token untuk curl (S-07)
 
