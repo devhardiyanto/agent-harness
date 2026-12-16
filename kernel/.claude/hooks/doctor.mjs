@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { readJson } from './lib.mjs';
@@ -82,6 +83,11 @@ export function doctor(root, cfg, flag) {
     add('memori berjaringan', 'INFO', 'memori masih satu berkas → node .claude/hooks/harness.mjs memori --pecah (rencana dulu, B-08)');
   }
 
+  // B-09: memori bawaan Claude Code berjalan paralel, di luar guard dan git.
+  const claudeDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+  const autoDir = path.join(claudeDir, 'projects', path.resolve(root).replace(/[^a-zA-Z0-9]/g, '-'), 'memory');
+  let auto = []; try { auto = fs.readdirSync(autoDir).filter((f) => f.endsWith('.md')); } catch { /* tidak ada */ }
+  if (auto.length) add('memori bawaan Claude Code', 'PERINGATAN', `${auto.length} berkas di ${autoDir} → pindahkan ke simpul docs/memory/f atau USER.md, lalu hapus (B-09)`);
   const full = plan.filter((r) => r.before !== undefined && !r.legacy && r.count >= 0.9 * r.limit && !(split && r.kind === 'project'));
   const warnings = full.map((r) => `${memoryPath(r)} ${r.count}/${r.limit} → node .claude/hooks/harness.mjs memori`);
   add('kapasitas memori', full.length ? 'PERINGATAN' : 'OK', warnings.join(' · ') || '< 90% batas');

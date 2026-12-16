@@ -250,6 +250,8 @@ check('tindak lanjut verdict reviewer', (bad) => {
   for (const verdict of ['clean', 'blockers', 'incomplete']) {
     if (!rule.includes('VERDICT: ' + verdict)) bad('T-07 belum menangani ' + verdict);
   }
+  if (!rule.includes('harness.mjs review')) bad('T-07 belum mewajibkan catatan review sebelum push');
+  if (!read('kernel/.claude/agents/lucia-rv.md').includes('tanpa BLOCKER dan MAJOR')) bad('lucia-rv: clean harus tanpa BLOCKER dan MAJOR');
 });
 
 check('batas 300 baris per modul dan 200 karakter per baris', (bad) => {

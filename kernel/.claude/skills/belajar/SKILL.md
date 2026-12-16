@@ -51,7 +51,8 @@ Tinjau percakapan sesi ini. Simpan hanya yang **ada buktinya** di percakapan (pe
   4. Jika berkas akan melebihi batas keras 1.000 karakter, simpan rincian di topik atau knowledge dan sisakan fakta beserta rujukan di simpul. Tanpa rujukan topik yang ada, tunda penulisan sampai user menyetujui pemindahan.
   5. Tinjau `git diff -- docs/memory/f`, lalu jalankan `node .claude/hooks/harness.mjs memori --bangun`. Laporkan jumlah ringkasan ditambah dan dipendekkan secara terpisah, slug isi yang dipadatkan dan yang dilewati, serta working set sebelum → sesudah (simpul dan karakter).
 - `Terkait:` hanya untuk hubungan yang jelas dari isi (fakta yang saling menjelaskan, service yang sama). Tidak ada → tanpa baris itu.
-- Simpul yang dipakai di sesi ini dan terbukti benar → `memori --pakai <simpul>`.
+- Simpul teratas dari `ingat` dikuatkan otomatis saat `topic close`. Simpul lain yang dipakai di sesi ini dan terbukti benar (dibaca dari working set atau berkasnya) → `memori --pakai <simpul>`.
+- Guard menolak simpul baru atau simpul yang bertambah panjang melewati `ringkas:` 100 atau isi 400 karakter: padatkan dulu, bukti panjang ke topik.
 - "lupakan <kata>" → `memori --hapus <simpul>` (lebih dari satu cocok → tanya).
 - Selesai menulis → `node .claude/hooks/harness.mjs memori --bangun`. Batas 3.000 berlaku ke working set, bukan jumlah simpul; simpul maks 1.000 karakter.
 

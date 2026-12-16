@@ -12,9 +12,9 @@ Sisa pekerjaan harness 2.x. Yang sudah rilis tercatat di `CHANGELOG.md`; rencana
 | J | 2.6.5 · patch | Samakan perilaku konfigurasi, topik, review dan laporan. |
 | U4 | Uji lapangan setelah J | Buktikan fakta tetap utuh dan berguna lintas sesi sebelum refaktor. |
 | K | 2.6.6 · patch | Sederhanakan kode tanpa mengubah antarmuka atau hasil. |
-| L | 2.7.0 · minor | Tambahkan audit memori dan pilihan baseline knowledge per service. |
-| M | 2.8.0 · minor | Ukur hasil delegasi, review dan penggunaan memori di `growth`. |
-| N | Evaluasi setelah M | Jalankan benchmark. Target 2.9.0 hanya jika ada fitur kompatibel yang siap dirilis. |
+| L | 2.7.0 · minor (temuan U4) · 2.8.0 (sisanya) | Tutup celah memori dan review dari U4; tambahkan audit memori dan pilihan baseline knowledge per service. |
+| M | 2.9.0 · minor | Ukur hasil delegasi, review dan penggunaan memori di `growth`. |
+| N | Evaluasi setelah M | Jalankan benchmark. Target 2.10.0 hanya jika ada fitur kompatibel yang siap dirilis. |
 
 Patch memperbaiki perilaku yang dijanjikan. Minor menambah kemampuan yang kompatibel. Perubahan kontrak publik yang memutus kompatibilitas perlu migrasi atau rilis mayor. Perubahan roadmap dan hasil eksperimen saja tidak menaikkan versi.
 
@@ -51,6 +51,18 @@ Mulai di `release-2.6.4`. Gunakan repo sementara, remote Git lokal dan data sint
 
 ### L · Memori dan knowledge
 
+Selesai di 2.7.0 (temuan U4):
+
+- Guard menolak tulis memori lewat shell: redirect, `tee`, `sed -i`, `cp`/`mv`/`rm`, fungsi shell dengan path relatif dari dalam `docs/memory/f`, dan skrip Python/Node yang menulis sambil menyebut path memori.
+- Guard menolak simpul baru atau yang bertambah panjang melewati `ringkas:` 100 atau isi 400 karakter. Simpul lama boleh dipadatkan bertahap.
+- Satu sistem memori (B-09): guard menolak tulis ke memori bawaan Claude Code, `doctor` memperingatkan berkas tersisa. Belum: mematikan fitur itu lewat pengaturan (nama setelannya belum terverifikasi).
+- Pemakaian simpul: `ingat` mencatat simpul teratas, `topic close` menaikkan `kuat` sekali. Simpul hasil migrasi memakai tanggal berkas asal (aturan B-08).
+- Review sebelum push (T-07): prompt `lucia-rv` hanya objektif, kriteria dan diff; `clean` berarti tanpa BLOCKER dan MAJOR; guard menolak push branch kerja service tanpa `harness.mjs review <svc> --clean` untuk HEAD itu.
+- Skill `topic`: buka ulang sebelum menulis ke topik yang sudah ditutup; baris "menunggu merge" yang sudah merged diperbarui saat tutup.
+
+Sisa untuk 2.8.0:
+
+- Batasi paralelisme bootstrap (mis. ≤ 4 scout) dan larang scout menulis berkas sementara.
 - Tambahkan `memori --audit` hanya-baca. Laporkan simpul terlalu panjang, tautan rusak, rujukan topik hilang dan kapasitas working set. Bandingkan isi pohon berkas sebelum dan sesudah audit.
 - Usulan prioritas baseline untuk review adalah `--base` eksplisit, pilihan per service, lalu fallback terdokumentasi. Knowledge mengikuti branch deploy. Uji repo dengan `main`, `production` dan `origin/HEAD` berbeda. Tampilkan ref dan SHA yang dipakai serta alasan pemilihan. Pertahankan perilaku lama jika konfigurasi baru tidak dipilih atau jelaskan migrasinya.
 - Uji bootstrap ringkas sebelum menyentuh service baru. Catat sumber, commit, perintah yang terverifikasi dan bagian yang belum diketahui. Uji pembaruan setelah merge. Keputusan format D1 tetap terbuka.
@@ -73,6 +85,31 @@ Uji perhitungan memakai data sintetis yang diketahui hasilnya, termasuk nol samp
 | # | hal |
 |---|---|
 | U4 | `memori --pecah` di root nyata (astra, event, yhpa), lalu `ingat` dan `belajar` menulis simpul selama beberapa topik |
+
+Hasil sementara U4 (2026-12-15, harness 2.6.6, panduan `docs/qa-u4.md`):
+
+| Hal | Hasil |
+|---|---|
+| Kondisi awal | astra 43 simpul (working set 20), event 20 (14), yhpa 10 (10). Tidak ada simpul bermasalah setelah validasi 2.6.6 |
+| Tambah fakta oleh `belajar` | Berjalan: simpul bertambah sejak migrasi (astra 14 → 43, yhpa 5 → 10). Target belum selalu dipatuhi: ringkasan > 100 karakter (astra 2, yhpa 5) dan isi > 400 (astra 2, yhpa 1) |
+| Panggil lintas sesi | Fakta di luar working set ditemukan dan dijawab benar: 2 kasus astra, 1 kasus event. Satu kasus astra tidak bisa dinilai karena fakta yang sama ada di `.claude/rules` |
+| Pencatatan pemakaian | Tidak konsisten: gagal pada 2 kasus astra (`kuat` dan `dipakai` tidak berubah). Lulus pada 1 kasus event: satu perintah shell sebelum `memori --pakai`, diff hanya `kuat` 1 → 2 dan `dipakai`, simpul naik ke working set dan simpul terlemah keluar |
+| Ringkas memori (event) | Lulus: ringkasan ditambahkan dulu ke 20 simpul, isi hanya dipadatkan untuk simpul bertautan topik, simpul tanpa tautan dilewati dan ditanyakan ke user, fakta yang tidak ada di topik tetap di simpul. Working set 14 → 19 simpul (2889/3000), 0 simpul di atas 400 karakter. Catatan: agent kembali menulis tiga skrip Node ad-hoc untuk mengubah simpul, bukan lewat Edit atau perintah harness |
+| Topik selesai tanpa topik aktif (event) | Perilaku benar: sesi tanpa topik tidak menutup topik lain secara diam-diam, tidak menyimpan fakta baru, dan bertanya topik mana yang dimaksud. Bukan uji `belajar` karena sesi tidak mengerjakan topik |
+| Pemakaian organik (astra, bootstrap 11 service) | Fakta dari working set dipakai tanpa diminta: baseline knowledge `origin/HEAD` yang memberi "usang" palsu, jalur APK, dan alur PR ms-go. Fakta service baru ditulis ke `docs/knowledge/`, bukan ke memori, sesuai B-05. Sesi tanpa topik diakhiri tanpa `belajar`. Catatan lain: dua scout menulis berkas sementara di `/tmp` walau tugasnya hanya membaca, dua scout macet 600 detik, dan dua lagi berhenti di batas 15 giliran pada 11 scout paralel |
+| Topik selesai (astra, topik KPB Daya) | Lulus: `summary.md` dengan `koreksi: 3`, baris INDEX, catatan "menunggu merge" di knowledge dua service, simpul memori diperbarui tanpa kembar (ringkasan ≤ 100, `asal` = topik), `memori --bangun`. Sesi sebelumnya (`/summarize`) menambah 2 simpul baru yang memenuhi target. Guard menolak penulisan simpul lewat `sed`, lalu agent beralih ke Edit |
+| Temuan proses dari topik yang sama | Hasil kerja meleset dari objektif walau review `clean`: syarat IF lama disalin tanpa dicek artinya, PR dibuat sebelum review Lucia (melanggar T-07), dan prompt review menyuruh Lucia memvalidasi usulan orkestrator, bukan objektif. User yang menemukan celah dengan dua pertanyaan. Bahan Paket M (efektivitas review) |
+| Rujukan sebelum bertanya ke tim (astra) | Lulus: ditanya "ada knowledge atau PDF soal qr_scan_service?", agent menelusuri memori, topik, sesi, dan 8 PDF, menemukan simpul dan rangkuman sesi yang relevan, lalu menurunkan klaimnya sendiri dengan baris `Koreksi:` (dari "saklar new flow" menjadi "izin scan QR per AHASS, maksud bisnis belum terkonfirmasi") dan menahan PR sampai ada jawaban tim |
+| Memori ganda (ketiga root) | Gagal: memori bawaan Claude Code aktif di ketiga root (astra 19 berkas, event 9, yhpa 8, di luar `MEMORY.md`-nya), sebagian kemungkinan sisa sebelum harness (mis. Plane, worktree). Contoh: pelajaran "cek arti tiap syarat terhadap objektif" disimpan ke memori bawaan Claude Code (`~/.claude/projects/<root>/memory/`), bukan ke `docs/memory/f/` atau `~/.harness/USER.md`. Di folder itu juga ada preferensi lain (draf WA). Akibatnya pelajaran tidak lewat guard, tidak ter-commit, tidak terlihat di `memori`/`doctor`, dan hanya ada di satu mesin |
+| Migrasi memori bawaan (yhpa) | Lulus: tabel keputusan dulu, eksekusi setelah setuju. 8 berkas → 3 simpul (ringkasan ≤ 100), 2 baris `USER.md` (1.325/1.500), sisanya dibuang karena usang, duplikat, atau bertentangan dengan simpul yang lebih baru. Guard menolak tulis simpul lewat heredoc, agent beralih ke Write. Folder asal kosong, `memori --bangun` 16/17. Catatan: `asal: memori-auto/<berkas>` bukan format tanggal/topik B-08 |
+| Migrasi memori bawaan (astra) | Lulus dengan catatan: 19 berkas → 10 simpul, 1 simpul diperbarui, 2 skill proyek, 1 baris `USER.md` (1.422/1.500); pilihan yang tidak diisi user diputuskan, diungkapkan, dan diberi perintah pembatalan. Dua masalah: (1) 10 simpul ditulis lewat Bash dengan fungsi shell `w(){ cat > "$1.md"; }` dari dalam `docs/memory/f`, dan guard tidak menolaknya, padahal di yhpa `cat >` dengan path lengkap ditolak; (2) simpul hasil migrasi diberi `dipakai` = hari ini, sehingga menggeser 10 simpul lama dari working set hanya karena tanggal |
+| Migrasi memori bawaan (event) | Lulus dengan catatan: 9 berkas → 6 simpul + 1 baris `USER.md` (1.391/1.500), wslc masuk simpul event sesuai arahan. Dua catatan: (1) simpul ditulis lewat fungsi shell `w() { cat > "$1.md"; }` dari dalam `docs/memory/f` dan lolos guard, pola yang sama dengan astra; (2) simpul aturan keselamatan "SQL prod READ ONLY" keluar dari working set karena simpul hasil migrasi bertanggal hari ini |
+| Topik selesai ulang (astra, topik KPB Daya, 2026-12-16) | Lulus dengan catatan: topik yang sudah ditutup pagi hari ditutup lagi setelah merge dan deploy staging. `summary.md` diperbarui di tempat (status "selesai di staging"), rangkuman sesi diperbarui, baris INDEX tidak dobel, reminder production disimpan sebagai simpul (ringkasan ≤ 100, `kuat: 2`). Catatan: (1) pekerjaan setelah tutup pertama ditulis ke `plan.md` topik yang sudah ditutup tanpa buka ulang; (2) baris "menunggu merge" di knowledge tidak diperbarui walau #5377/#677 sudah merged; (3) reminder bertanggal disimpan sebagai fakta memori dan harus dihapus manual |
+| Panggil lintas hari (astra) | Lulus: simpul deploy staging ms-go yang diperbarui 12-14 ("cek tag `-stg` terakhir ancestor `origin/main`") dipakai tanpa diminta saat `make deployed` 12-16, dan dilaporkan "tidak ada build orang lain yang tertimpa" |
+| Celah guard lewat Python (astra) | Gagal: saat `/summarize` 12-14, skrip Python heredoc membuat 2 simpul dan mengubah 1 simpul (`open(p).write`) tanpa ditolak, sedangkan `sed` di sesi yang sama ditolak. Pola sama dengan fungsi shell |
+| Setuju sebelum verifikasi (astra) | Agent membuka jawaban dengan "Kamu benar" atas dugaan user bahwa syarat `qr_scan_service` keliru, lalu riwayat git membuktikan syarat itu sudah ada sejak 2025 dan PR tidak perlu diubah. Lucia kembali diminta "menguji ulang analisa tadi, termasuk usulan" dan berhenti di batas 30 giliran sebelum menulis laporan |
+| Review dengan prompt objektif saja (event, template PR G-08) | Lulus dengan catatan: draf dan rencana branch ditampilkan dulu, kofi-ops mengubah 4 repo tanpa commit, lucia-rv diberi objektif + kriteria + diff saja, dan push/PR baru setelah `VERDICT: clean` (T-07 dipatuhi). Lucia menemukan risiko nyata di luar lingkup (`package-lock.json` frontend ikut ter-commit bila tanpa path eksplisit). Catatan: verdict `clean` padahal ada temuan MAJOR; aturan verdict perlu tegas (MAJOR terbuka → bukan clean, atau MAJOR yang bersyarat diturunkan jadi catatan) |
+| Sisa | "Topik selesai" di topik lain yang berbeda (tutup ulang di atas masih topik yang sama) |
 
 Untuk U4, catat versi, jumlah simpul dan karakter sebelum/sesudah per root. Jika memori sudah dipecah, jangan ulangi migrasi. Uji tambah fakta, panggil di sesi berikutnya, periksa pemakaian yang benar dan jalankan "ringkas memori". Tinjau `git diff -- docs/memory/f` sebelum commit, khususnya dua simpul tanpa rujukan topik. Isi keduanya harus tetap utuh tanpa persetujuan pemindahan. Simpan bukti rinci di root masing-masing.
 

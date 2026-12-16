@@ -39,11 +39,13 @@ Jangan meminta user menyebut slug.
    (path berkas, PR, topik terkait)
    ```
    Frontmatter `summary.md`: `koreksi: <jumlah koreksi user di topik ini>` (untuk laporan `growth`).
-2. `node .claude/hooks/harness.mjs topic close <tanggal/slug>` (status closed + baris di `docs/memory/INDEX.md`).
+2. `node .claude/hooks/harness.mjs topic close <tanggal/slug>` (status closed + baris di `docs/memory/INDEX.md`). Simpul teratas dari `ingat` sejak penutupan terakhir otomatis dikuatkan (`kuat` +1); jangan `--pakai` ulang simpul yang disebut di keluarannya.
 3. Rangkuman sesi: jalankan skill `summarize` (keluaran ke `docs/sessions/YYYY-MM-DD/<slug-topik>.md`).
 4. Knowledge: untuk tiap service yang kodenya berubah di topik ini, tambahkan baris ke `## Menunggu merge` di `docs/knowledge/<svc>/summary.md`:
-   `- YYYY-MM-DD · <slug-topik> · <branch>@<sha7> · <apa yang berubah, satu kalimat>` (sha = `git -C <services_dir>/<svc> rev-parse --short HEAD`). Service tanpa summary.md → skill `bootstrap <svc>` (ringkas) dulu.
+   `- YYYY-MM-DD · <slug-topik> · <branch>@<sha7> · <apa yang berubah, satu kalimat>` (sha = `git -C <services_dir>/<svc> rev-parse --short HEAD`). Service tanpa summary.md → skill `bootstrap <svc>` (ringkas) dulu. Baris yang PR-nya sudah merged → perbarui jadi merged atau pindahkan ke fakta (skill `bootstrap`).
 5. Jalankan skill `belajar`.
 6. Balasan terakhir (3 baris): path `summary.md` · hasil `belajar` · `siap /compact`.
+
+Pekerjaan lanjutan pada topik yang sudah ditutup: `topic use <topik>` (buka ulang) sebelum menulis `plan.md`, lalu tutup lagi dengan langkah di atas. `summary.md` diperbarui di tempat.
 
 Jangan commit; user yang memutuskan.

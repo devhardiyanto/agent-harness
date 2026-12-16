@@ -1,53 +1,17 @@
-// PreToolUse, keamanan saja: perintah destruktif, force push, commit/push di branch dilindungi, secret, env, token.
-// Best-effort (regex), bukan sandbox. Exit 2 = blokir.
+// PreToolUse: perintah destruktif, force push, commit/push di branch dilindungi, push tanpa review (T-07), secret, env, token,
+// dan tulis memori di luar Edit/Write (B-08, B-09). Best-effort (regex), bukan sandbox. Exit 2 = blokir.
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { userMdPath, charCount, threatReason, trimCandidates, describeCandidates } from './memory.mjs';
 import { isSplit, NODE_MAX } from './simpul.mjs';
+import { AUTO_MEMORY, AUTO_REASON, SHELL_REASON, nodeTargetReason, scriptWritesMemory, segmentWritesMemory } from './guard-memory.mjs';
+import { pushGate } from './review.mjs';
+import { nativePath, segments, words } from './shell-words.mjs';
+import { checkSecrets } from './guard-secrets.mjs';
+
+export { nativePath, segments, words, checkSecrets };
 import { runGit, readStdinJson, projectRoot, loadConfig, globToRegex, posix, deny, SECRET_FILE, isMain } from './lib.mjs';
-
-// Path dari perintah shell ke path OS: Git Bash `/c/x` → `C:/x`, `~` → home.
-export function nativePath(p, platform = process.platform) {
-  let x = String(p);
-  if (x === '~' || x.startsWith('~/')) x = path.join(os.homedir(), x.slice(1));
-  else if (/^\$\{?HOME\}?(\/|$)/.test(x)) x = path.join(os.homedir(), x.replace(/^\$\{?HOME\}?/, ''));
-  if (platform === 'win32') { const m = /^\/([a-zA-Z])(\/.*)?$/.exec(x); if (m) x = `${m[1].toUpperCase()}:${m[2] || '/'}`; }
-  return x;
-}
-
-// Pecah perintah menjadi segmen (&&, ||, ;, |, &, baris baru, subshell), menghormati kutip. `2>&1` dan `&>` bukan pemisah.
-export function segments(cmd) {
-  const out = []; let cur = ''; let q = null;
-  const s = String(cmd);
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (q) { cur += c; if (c === q) q = null; else if (c === '\\' && q === '"' && i + 1 < s.length) cur += s[++i]; continue; }
-    if (c === '"' || c === "'") { q = c; cur += c; continue; }
-    if (c === '\\' && i + 1 < s.length) { cur += c + s[++i]; continue; }
-    const amp = c === '&' && (s[i - 1] === '>' || s[i + 1] === '>');
-    if (!amp && (c === ';' || c === '\n' || c === '|' || c === '&' || c === '(' || c === ')')) { if (cur.trim()) out.push(cur.trim()); cur = ''; continue; }
-    cur += c;
-  }
-  if (cur.trim()) out.push(cur.trim());
-  return out;
-}
-
-// Kata dalam satu segmen, kutip dibuang. Awalan VAR=x, sudo, command, exec, time dilewati.
-export function words(seg) {
-  const out = []; let cur = ''; let q = null; let has = false;
-  for (let i = 0; i < seg.length; i++) {
-    const c = seg[i];
-    if (q) { if (c === q) q = null; else cur += c; continue; }
-    if (c === '"' || c === "'") { q = c; has = true; continue; }
-    if (/\s/.test(c)) { if (cur || has) out.push(cur); cur = ''; has = false; continue; }
-    cur += c;
-  }
-  if (cur || has) out.push(cur);
-  while (out.length && (/^[A-Za-z_]\w*=/.test(out[0]) || ['sudo', 'command', 'exec', 'time', 'nohup'].includes(out[0]))) out.shift();
-  return out;
-}
 
 // Perintah git di satu segmen: direktori kerja (-C), subcommand, argumen.
 function gitCall(w, cwd, platform) {
@@ -69,7 +33,6 @@ function currentBranch(cwd) {
 const isProtected = (cfg, b) => !!b && [cfg.root_branch, ...cfg.protected_branches].some((g) => globToRegex(g).test(b));
 const shortFlag = (a, ch) => /^-[a-zA-Z]+$/.test(a) && a.includes(ch);
 const DANGER_RM = new Set(['/', '/*', '~', '~/', '~/*', '$HOME', '$HOME/', '$HOME/*', '${HOME}', '..', '../', '../*', '.', './', './*', '*']);
-const MEMORY_PATH = /(^|[\\/])(docs[\\/]+memory[\\/]+(MEMORY\.md|f[\\/]+[^\\/]+\.md)|\.harness[\\/]+USER\.md)$/i;
 
 function checkGit(g, cfg, root, flagsAll) {
   const { dir, sub, args } = g;
@@ -92,48 +55,14 @@ function checkGit(g, cfg, root, flagsAll) {
       const b = currentBranch(dir);
       if (isProtected(cfg, b)) return `sedang di ${b}; push dari branch ini dilarang. Buat branch kerja.`;
     }
+    const gate = pushGate(root, cfg, dir, refs, args);
+    if (gate) return gate;
   }
   if (sub === 'commit') {
     // Root (catatan di docs/) boleh commit di root_branch; yang dilindungi repo service.
     const isRoot = path.resolve(dir) === path.resolve(root);
     const b = currentBranch(dir);
     if (!isRoot && isProtected(cfg, b)) return `commit langsung di ${b} dilarang. Buat branch kerja dulu.`;
-  }
-  return null;
-}
-
-// S-07: secret di ~/.secrets/<nama> hanya boleh dipakai sebagai nilai di klien HTTP, tanpa pernah tampil:
-// `curl -H "Authorization: Bearer $(cat ~/.secrets/<nama>)" ...` atau `curl -H @~/.secrets/<nama>.header ...`.
-const SECRETS_DIR = /(^|[\s"'=:@<(\/\\])\.secrets(?=[\/\\\s"')]|$)/;
-const SECRETS_SUB = /\$\(\s*(?:cat\s+|<\s*)["']?[^\s)"']*\.secrets[\/\\][^\s)"']+["']?\s*\)/g;
-const SECRETS_HDR = /(-H|--header)(\s+|=)["']?@[^\s"']*\.secrets[\/\\][^\s"']+["']?/g;
-const HTTP_CLIENT = /^(curl|wget|xh|http|https)$/;
-// Pecah per pernyataan (&&, ||, ;, |, &, baris baru), menghormati kutip; kurung tidak memecah.
-function statements(s) {
-  const out = []; let cur = ''; let q = null;
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (q) { cur += c; if (c === q) q = null; else if (c === '\\' && q === '"' && i + 1 < s.length) cur += s[++i]; continue; }
-    if (c === '"' || c === "'") { q = c; cur += c; continue; }
-    const amp = c === '&' && (s[i - 1] === '>' || s[i + 1] === '>');
-    if (!amp && (c === ';' || c === '\n' || c === '|' || c === '&')) { if (cur.trim()) out.push(cur.trim()); cur = ''; continue; }
-    cur += c;
-  }
-  if (cur.trim()) out.push(cur.trim());
-  return out;
-}
-export function checkSecrets(cmd) {
-  if (!SECRETS_DIR.test(cmd)) return null;
-  const how = 'Pakai secret hanya sebagai nilai di curl: -H "Authorization: Bearer $(cat ~/.secrets/<nama>)" (S-07). Isinya dibuat user sendiri.';
-  const marked = cmd.replace(SECRETS_SUB, '\u0000S').replace(SECRETS_HDR, '\u0000S');
-  for (const st of statements(marked)) {
-    const w = words(st.replace(/\u0000S/g, 'X'));
-    if (st.includes('\u0000S')) {
-      if (!HTTP_CLIENT.test(w[0] || '')) return `secret ~/.secrets hanya boleh dipakai di dalam curl/wget, bukan di ${w[0] || 'perintah ini'}. ${how}`;
-      const verbose = w.some((a) => a === '--verbose' || a === '--debug' || /^--trace/.test(a) || /^-[a-zA-Z]*v[a-zA-Z]*$/.test(a));
-      if (verbose) return `curl -v/--verbose/--trace mencetak header, termasuk secret. Hapus flag itu.`;
-    }
-    if (SECRETS_DIR.test(st.replace(/\u0000S/g, '')) && !['ls', 'test', '['].includes(w[0])) return `membaca, mencetak, atau menulis ~/.secrets dilarang. ${how}`;
   }
   return null;
 }
@@ -150,6 +79,7 @@ export function evaluateBash(root, cfg, payload, { platform = process.platform }
   }
   if (/\b(curl|wget)\b[^|;]*\|\s*(sudo\s+)?(ba|z)?sh\b/.test(flat)) return fail('pipe unduhan langsung ke shell dilarang.');
 
+  if (scriptWritesMemory(cmd, cwd)) return fail(SHELL_REASON);
   for (const seg of segments(cmd)) {
     const w = words(seg);
     if (!w.length) continue;
@@ -159,9 +89,7 @@ export function evaluateBash(root, cfg, payload, { platform = process.platform }
       const rec = flags.some((a) => a === '--recursive' || a === '--force' || shortFlag(a, 'r') || shortFlag(a, 'R') || shortFlag(a, 'f'));
       if (rec && w.slice(1).some((a) => DANGER_RM.has(a))) return fail('rm rekursif pada root/home/parent/wildcard dilarang.');
     }
-    if (/(^|\s)(>>?|tee(\s+-a)?|sed\s+-i\S*)\s*\S*/.test(seg) && w.some((a) => MEMORY_PATH.test(a.replace(/^>+/, '')))) {
-      return fail('memori ditulis lewat Edit/Write (dicek batas dan isinya), bukan lewat shell.');
-    }
+    if (segmentWritesMemory(seg, w, cwd)) return fail(SHELL_REASON);
     const g = gitCall(w, cwd, platform);
     if (g) { const why = checkGit(g, cfg, root, w); if (why) return fail(why); }
   }
@@ -232,6 +160,7 @@ export function evaluateEdit(root, payload, cfg = loadConfig(root), env = proces
   for (const file of [raw, abs]) {
     const f = posix(file);
     if (SECRET_FILE.test(f) || /(^|\/)\.secrets(\/|$)/.test(f)) return fail('menulis berkas rahasia dilarang.');
+    if (AUTO_MEMORY.test(f)) return fail(AUTO_REASON);
   }
   const rel = posix(path.relative(canonicalRoot, abs));
   const userMd = userMdPath(env);
@@ -253,6 +182,11 @@ export function evaluateEdit(root, payload, cfg = loadConfig(root), env = proces
   if (why) return fail(`isi ditolak (${why}): memori dan skill dimuat ke sesi berikutnya. Tulis ulang tanpa itu.`);
   if (isNode && charCount(resultText(abs, payload)) > NODE_MAX) {
     return fail(`simpul lebih dari ${NODE_MAX} karakter: satu fakta per simpul, pecah jadi beberapa simpul yang saling bertaut.`);
+  }
+  if (isNode) {
+    let prev = null; try { prev = fs.readFileSync(abs, 'utf8'); } catch { /* simpul baru */ }
+    const target = nodeTargetReason(prev, resultText(abs, payload));
+    if (target) return fail(target);
   }
   if (isMemory) {
     const limit = same(abs, userMd) ? Number(cfg.learn?.user_chars) || 1500 : Number(cfg.learn?.memory_chars) || 3000;
