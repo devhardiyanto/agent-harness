@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.8.3
+- Installer tidak lagi mendaftarkan git worktree di `services_dir` sebagai service. Nama worktree yang sudah tercatat dari update sebelumnya dibuang dari `services` saat update.
+
 ## 2.8.2
 - Agent memeriksa klaim atau dugaan user sebelum menyetujuinya dan menyanggah dengan bukti bila berlawanan (O-15).
 - Perubahan yang tidak trivial mendapat bagian `## Pendekatan` di `topic.md`: 2–3 opsi dengan trade-off dan rekomendasi, dipilih user sebelum `plan.md` diisi.

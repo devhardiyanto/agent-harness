@@ -216,3 +216,22 @@ test('--update membuang pendaftaran plugin tingkat project lama, kunci settings 
   assert.equal(after.extraKnownMarketplaces, undefined);
   assert.deepEqual(after.worktree, { bgIsolation: 'none' });
 });
+
+test('update tidak mendaftarkan git worktree di services_dir sebagai service', () => {
+  const root = project({ v1: true });
+  const api = path.join(root, 'source-code/api');
+  commitAll(api, 'init');
+  assert.equal(sh('git', ['worktree', 'add', '-q', '-b', 'fix/kpb', path.join(root, 'source-code/api-kpb')], api).status, 0);
+  const r = install(root, '--update', '--yes', '--force');
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  const services = jr(root, 'harness.config.json').services;
+  assert.ok(services.includes('api'));
+  assert.ok(!services.includes('api-kpb'), `worktree terdaftar: ${services.join(', ')}`);
+  const cfg = jr(root, 'harness.config.json');
+  cfg.services.push('api-kpb');
+  wr(root, 'harness.config.json', JSON.stringify(cfg, null, 2));
+  commitAll(root, 'config lama memuat worktree');
+  const again = install(root, '--update', '--yes', '--force');
+  assert.equal(again.status, 0, again.stderr + again.stdout);
+  assert.ok(!jr(root, 'harness.config.json').services.includes('api-kpb'), 'worktree di config lama dibuang saat update');
+});

@@ -6,7 +6,7 @@ import { mergeSettings } from './settings.mjs';
 const DROP_1X = ['allow_paths', 'protected_paths', 'schema_paths', 'gate', 'checks', 'quick', 'amend', 'ship', 'context', 'knowledge', 'baseline', 'store',
   'align', 'stop_gate', 'session_item', 'orchestrator', 'handoff', 'intent', 'recap', 'memory', 'playbooks', 'pilot', 'tidy', 'item', 'bidang', 'growth', 'plane', 'executor'];
 
-export function renderStage({ target, kernel, version, stamp, services, servicesDir, mode, update, slug,
+export function renderStage({ target, kernel, version, stamp, services, worktrees = [], servicesDir, mode, update, slug,
   previous, projectName, rootBranch, owned, warnings }) {
   const { hadV1, config: oldCfg, version: installedVer } = previous;
   const staging = path.join(target, '.harness-staging');
@@ -33,7 +33,8 @@ export function renderStage({ target, kernel, version, stamp, services, services
     cfg.project = projectName || (hadV1 && oldCfg.project) || path.basename(target);
     cfg.root_branch = rootBranch || (hadV1 && oldCfg.root_branch) || 'main';
     const oldServices = hadV1 && Array.isArray(oldCfg.services) ? oldCfg.services : [];
-    cfg.services = [...new Set([...oldServices, ...services.map((s) => s.name)])];
+    // Worktree di services_dir bukan service; nama yang tercatat dari update lama ikut dibuang.
+    cfg.services = [...new Set([...oldServices, ...services.map((s) => s.name)])].filter((n) => !worktrees.includes(n));
     cfg.layout = cfg.services.length ? 'multi-repo' : 'single';
     fs.writeFileSync(cfgP, JSON.stringify(cfg, null, 2) + '\n');
     // peta draft
