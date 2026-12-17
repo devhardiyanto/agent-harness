@@ -135,6 +135,7 @@ Jika JSON rusak, status line menampilkan `config rusak`. Guard tetap menjalankan
 | `remap.legacy_months` | `2` | batas umur data sebelum ke `_legacy` |
 | `tui` | `statusline: true`, `theme: kapsul`, `max_width: 120`, `background: dark` | status line; `background: light` untuk terminal terang |
 | `knowledge_check.stale_commits` | `30` | knowledge dianggap usang setelah N commit baseline |
+| `knowledge_check.baseline` | `{}` | branch deploy per service, mis. `{"api": "production"}`. Dipakai `knowledge`, bootstrap, dan `agy-review` tanpa `--base` |
 | `learn` | `memory_chars: 3000`, `user_chars: 1500`, `skill_unused_days: 60`, `fact_unused_days: 120` | batas memori, skill, dan simpul memori yang dilaporkan lama tak dipakai |
 | `update.autoPush` | `false` | push otomatis setelah update |
 | `deny_commands` | daftar regex | perintah yang selalu diblokir (mis. `gh pr merge`, `npm publish`) |
@@ -242,7 +243,7 @@ Contoh: *"suruh be perbaiki validasi kupon"* → `nikola-be`. *"Iris, kenapa che
 | model | nama dari `agy models`; level effort ikut nama (`-low`/`-medium`/`-high`/`-xhigh`). `model` untuk review, `model_audit` untuk `--audit` (kosong = pakai `model`; keduanya kosong = bawaan agy). Pakai keluarga Gemini: `lucia-rv`/`iris-au` sudah Claude, jadi model `claude-*` lewat agy tidak menambah sudut pandang (`doctor` memperingatkan, juga untuk nama yang tidak ada). Kuota Gemini dipakai bersama semua model Gemini (`agy usage`); `xhigh` paling boros |
 | kapan (T-11) | diff lintas service, perubahan keamanan atau migrasi, atau `iris-au` melapor `AKAR: belum pasti` |
 | cara | `node .claude/hooks/harness.mjs agy-review <topik atau kata> <svc> [--base <ref>] [--audit]`. Contoh `agy-review konfigurasi pesan api`. Kueri yang skornya seri menampilkan kandidat. Jika slug muncul pada beberapa tanggal, pilih ID `tanggal/slug` untuk use, close, review dan task. Membuka lagi topik menghapus tanggal tutup dan baris indeks selesai. |
-| base | `--base` opsional. Harness mencoba ref yang diberikan, lalu padanannya di `origin/`. Tanpa `--base`, urutannya `main`, `origin/main`, lalu branch default dari `origin/HEAD` lokal. Base yang terpilih dicetak dan disimpan di laporan. |
+| base | `--base` opsional. Harness mencoba ref yang diberikan, lalu padanannya di `origin/`. Tanpa `--base`, patokan service di `knowledge_check.baseline` dipakai lebih dulu (`origin/<branch>`, lalu lokal); tanpa patokan, urutannya `main`, `origin/main`, lalu branch default dari `origin/HEAD` lokal. Base yang terpilih dicetak dan disimpan di laporan. |
 | isolasi | diff dan berkas yang berubah disalin ke folder sementara di luar root; agy bekerja di salinan itu lalu salinannya dibuang. Di headless agy menyetujui sendiri edit di folder kerjanya, tapi menolak perintah shell dan tulis di luar folder kerja (diuji di Windows, agy 1.5.13) |
 | tidak dikirim | berkas rahasia, symlink, file biner, dan perubahan yang memuat pola rahasia. Jika `topic.md` terdeteksi memuat rahasia, review dibatalkan |
 | pembatasan service | isi `second_opinion.allow_paths` dengan peta nama service ke glob relatif, mis. `{"api":["src/**","test/**"]}`. Service tanpa entri ditolak saat peta dipasang. Peta membatasi diff dan file, sedangkan `topic.md` tetap bagian dari review |
@@ -302,6 +303,7 @@ Pemicu langsung: *"ingat: …"* (memori project), *"ingat user: …"* (profil), 
 | working set | `MEMORY.md` disusun `memori --bangun` dari simpul terkuat (lalu yang paling baru dipakai) sampai batas `learn.memory_chars`. Tiap baris berisi ringkasan maksimal 160 karakter dan `[[slug]]`. Jika `ringkas:` kosong, dipakai kalimat pertama atau baris pertama isi. Tetap dimuat tiap sesi; jangan diedit langsung (guard menolak) |
 | memanggil | `node .claude/hooks/harness.mjs ingat <kata>`: cocokkan tag, nama, isi; ikut tautan satu lompatan (keluar dan masuk); sebut topik/knowledge yang dirujuk. Urutan B-04: memori → `ingat` → skill → knowledge → `topic find` → kode |
 | menguat | `ingat` mencatat simpul dengan skor tertinggi (maksimal 3); `topic close` menaikkan `kuat` simpul itu sekali lalu mengosongkan catatan (`.claude/state/memori-dipanggil.json`). Simpul lain yang terbukti menjawab → `memori --pakai <simpul>` (kuat +1). Simpul hasil migrasi memakai tanggal berkas asal untuk `asal` dan `dipakai` |
+| audit | `memori --audit` (hanya baca): simpul tidak valid, di atas target, tanpa ringkasan, tautan ke simpul yang tidak ada atau diarsip, rujukan topik/knowledge yang hilang, dan kapasitas working set. Perbaikan lewat Edit atau skill `belajar` setelah kamu setuju |
 | lupa | hanya dilaporkan: simpul di luar working set yang tidak dipakai > `learn.fact_unused_days` (120) muncul di `memori`/`growth`. Arsip lewat `memori --arsip <simpul>` setelah kamu setuju; tidak ada yang diarsip otomatis |
 | cakupan | per root. `USER.md` tetap satu berkas |
 | `"ringkas memori"` | skill `belajar` melengkapi atau memendekkan ringkasan dulu. Isi > 400 karakter boleh dipadatkan jika ada tautan ke folder topik yang masih ada. Jika tidak, isi tetap dan agent bertanya dulu. Laporan mencantumkan slug yang dipadatkan atau dilewati dan working set sebelum → sesudah. `memori` menampilkan jumlah ringkasan > 100 karakter dan maksimal 5 contoh slug |
@@ -356,7 +358,7 @@ node .claude/hooks/harness.mjs knowledge [svc]
 
 Saat memeriksa service, `doctor` dan `growth` memperbarui cache `.claude/state/knowledge.json` untuk status line. Keduanya membiarkan isi dokumen knowledge tetap utuh.
 
-Bootstrap mengikuti kolom baseline dari `knowledge <svc>` walau summary belum tersedia. Prioritasnya `origin/HEAD` yang valid, kemudian production, main, master di origin, lalu lokal.
+Kolom baseline menampilkan `ref@sha (alasan)`. Prioritasnya patokan service di `knowledge_check.baseline` (alasan `config`), lalu `origin/HEAD` yang valid, kemudian production, main, master di origin, lalu lokal (`cadangan`). Patokan yang tidak ditemukan disebut di alasan, mis. `config rilis tidak ada; origin/HEAD`. Isi patokan untuk service yang di-deploy dari branch selain `origin/HEAD` agar status "usang" tidak palsu. Bootstrap mengikuti kolom ini walau summary belum tersedia; beberapa service sekaligus dijalankan per gelombang maksimal 4 `scout`.
 
 ### 8.2 Bootstrap
 

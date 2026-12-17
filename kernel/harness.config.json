@@ -1,5 +1,5 @@
 {
-  "harness_version": "2.7.0",
+  "harness_version": "2.8.0",
   "project": "",
   "root_branch": "main",
   "layout": "multi-repo",
@@ -34,7 +34,8 @@
     "mode": "during"
   },
   "knowledge_check": {
-    "stale_commits": 30
+    "stale_commits": 30,
+    "baseline": {}
   },
   "learn": {
     "memory_chars": 3000,

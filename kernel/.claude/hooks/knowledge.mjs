@@ -6,13 +6,29 @@ import { runGit, writeAtomic } from './lib.mjs';
 
 const git = (cwd, args) => { const r = runGit(cwd, args); return r.status === 0 ? r.stdout.trim() : null; };
 
-// Baseline = branch yang di-deploy: origin/HEAD, lalu production, main, master (remote dulu, lalu lokal).
-export function baselineRef(dir) {
+const commitOf = (dir, ref) => git(dir, ['rev-parse', '-q', '--verify', '--end-of-options', `${ref}^{commit}`]);
+
+// Baseline = branch yang di-deploy. Urutan: patokan service di config (`knowledge_check.baseline.<svc>`, remote dulu),
+// lalu origin/HEAD, lalu production, main, master. Hasil memuat ref, SHA, dan alasan pemilihan.
+export function baselineInfo(dir, preferred) {
+  if (preferred) {
+    for (const ref of preferred.startsWith('origin/') ? [preferred] : [`origin/${preferred}`, preferred]) {
+      const sha = commitOf(dir, ref);
+      if (sha) return { ref, sha, reason: 'config' };
+    }
+  }
+  const missing = preferred ? `config ${preferred} tidak ada; ` : '';
   const head = git(dir, ['symbolic-ref', '-q', 'refs/remotes/origin/HEAD']);
-  if (head && git(dir, ['rev-parse', '-q', '--verify', `${head}^{commit}`])) return head.replace(/^refs\/remotes\//, '');
-  for (const b of ['origin/production', 'origin/main', 'origin/master', 'production', 'main', 'master']) if (git(dir, ['rev-parse', '-q', '--verify', `${b}^{commit}`])) return b;
+  const headSha = head && commitOf(dir, head);
+  if (headSha) return { ref: head.replace(/^refs\/remotes\//, ''), sha: headSha, reason: `${missing}origin/HEAD` };
+  for (const ref of ['origin/production', 'origin/main', 'origin/master', 'production', 'main', 'master']) {
+    const sha = commitOf(dir, ref);
+    if (sha) return { ref, sha, reason: `${missing}cadangan` };
+  }
   return null;
 }
+export const baselineRef = (dir, preferred) => baselineInfo(dir, preferred)?.ref || null;
+export const preferredBaseline = (cfg, svc) => cfg.knowledge_check?.baseline?.[svc] || '';
 
 export const summaryPath = (root, svc) => path.join(root, 'docs', 'knowledge', svc, 'summary.md');
 
@@ -27,8 +43,9 @@ export function pendingEntries(text) {
 export function serviceStatus(root, cfg, svc) {
   const dir = path.join(root, cfg.services_dir, svc);
   const f = summaryPath(root, svc);
-  const row = { svc, state: 'belum ada', behind: null, updated: null, base: null, pending: [] };
-  row.base = fs.existsSync(path.join(dir, '.git')) ? baselineRef(dir) : null;
+  const row = { svc, state: 'belum ada', behind: null, updated: null, base: null, baseSha: null, baseReason: null, pending: [] };
+  const info = fs.existsSync(path.join(dir, '.git')) ? baselineInfo(dir, preferredBaseline(cfg, svc)) : null;
+  if (info) Object.assign(row, { base: info.ref, baseSha: info.sha, baseReason: info.reason });
   let text = null; try { text = fs.readFileSync(f, 'utf8'); } catch { return row; }
   const fm = readFm(text);
   row.updated = fm.updated || null;

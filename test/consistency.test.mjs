@@ -77,7 +77,7 @@ test('status HTTPS mengikuti helper yang benar-benar dikonfigurasi', () => {
 test('knowledge menampilkan baseline sejak bootstrap dan menjaga umur tak diketahui di cache', () => {
   const root = project({ v1: true });
   commitAll(path.join(root, 'source-code/api'));
-  assert.match(hx(root, 'knowledge', 'api').stdout, /belum ada .* main /);
+  assert.match(hx(root, 'knowledge', 'api').stdout, /belum ada .* main@\w{7} \(cadangan\) /);
   wr(root, 'docs/knowledge/api/summary.md', '# Tanpa commit');
   hx(root, 'knowledge');
   hx(root, 'knowledge', 'web');

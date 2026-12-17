@@ -128,6 +128,11 @@ test('base review memakai ref lokal, remote, lalu default remote jika base tidak
   git('update-ref', '-d', 'refs/remotes/origin/main');
   assert.equal(run().rec.base, 'origin/staging');
   assert.equal(jr(topic.dir, 'agy-review-api.json').base, 'origin/staging');
+  git('update-ref', 'refs/remotes/origin/production', 'refs/remotes/origin/staging');
+  const preferred = { ...cfg, knowledge_check: { ...cfg.knowledge_check, baseline: { api: 'production' } } };
+  const byConfig = review(root, preferred, { topic, svc: 'api', bin: 'fixture-agy', spawn: () => output({ temuan: [] }) });
+  assert.equal(byConfig.rec.base, 'origin/production', 'patokan service dipakai bila --base kosong');
+  assert.equal(review(root, preferred, { topic, svc: 'api', base: 'origin/staging', bin: 'fixture-agy', spawn: () => output({ temuan: [] }) }).rec.base, 'origin/staging');
 
   const invalid = (base) => review(root, cfg, {
     topic, svc: 'api', base, bin: 'fixture-agy',
