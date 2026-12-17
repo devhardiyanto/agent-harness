@@ -109,6 +109,9 @@ ref: ${ref || ''}
 |---|---|---|---|
 <!-- nama: kebab-case yang menjelaskan isi, mis. harga-paket-default; jangan huruf/angka -->
 
+## Pendekatan
+<!-- perubahan tidak trivial: 2–3 opsi, tiap opsi dengan trade-off; rekomendasi dan alasannya; opsi yang dipilih user. Kosongkan bila perubahan trivial. -->
+
 ## Keputusan
 | nama | keputusan | tanggal |
 |---|---|---|

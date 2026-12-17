@@ -162,7 +162,7 @@ Service yang tampil dari aktivitas sesi mengikuti `services_dir` di konfigurasi 
 
 ### Gaya respons
 
-Jawaban harness maksimal 8 baris kecuali pengguna meminta detail. Chat berisi hasil, satu baris bukti, dan langkah berikutnya bila berubah. Rincian masuk ke berkas topik atau lampiran. Dalam chat, sebut deskripsi tugas dan temuan agar jelas walau dibaca tanpa tabel.
+Jawaban harness maksimal 8 baris kecuali pengguna meminta detail. Chat berisi hasil, satu baris bukti, dan langkah berikutnya bila berubah. Rincian masuk ke berkas topik atau lampiran. Dalam chat, sebut deskripsi tugas dan temuan agar jelas walau dibaca tanpa tabel. Klaim atau dugaanmu tentang kode atau penyebab masalah diperiksa dulu sebelum disetujui (O-15).
 
 ### 5.2 Diskusi
 
@@ -170,7 +170,7 @@ Agent menganalisa sebatas yang ditanya. Temuan (fakta dengan `path:baris`, atau 
 
 ### 5.3 Rencana
 
-Tugas ditulis ke `plan.md` dengan kolom nama, tugas, service, agent, dan status. Kolom `nama` pada tugas, temuan, dan keputusan memakai kebab-case deskriptif, mis. `harga-paket-default`. Topik lama tetap bisa dilanjutkan memakai format yang sudah ada. Sebelum menyentuh service, agent mengecek knowledge-nya (bagian 8).
+Untuk perubahan yang tidak trivial, agent menulis 2–3 opsi beserta trade-off dan rekomendasinya di `## Pendekatan` `topic.md`, lalu kamu memilih sebelum tugas dibuat. Tugas ditulis ke `plan.md` dengan kolom nama, tugas, service, agent, dan status. Kolom `nama` pada tugas, temuan, dan keputusan memakai kebab-case deskriptif, mis. `harga-paket-default`. Topik lama tetap bisa dilanjutkan memakai format yang sudah ada. Sebelum menyentuh service, agent mengecek knowledge-nya (bagian 8).
 
 ### 5.4 Eksekusi
 
@@ -637,7 +637,7 @@ Topik lama dari 2.0 tetap bisa dilanjutkan dengan kalimat biasa (bagian 5.7). To
 
 | berkas | ID | isi |
 |---|---|---|
-| `output.md` | O-01..O-14 | jawaban langsung, ringkas, objektif, sebatas yang ditanya |
+| `output.md` | O-01..O-15 | jawaban langsung, ringkas, objektif, sebatas yang ditanya |
 | `orkestrator.md` | T-01..T-12 | delegasi ke agent, bukti, review |
 | `git.md` | G-01..G-08 | akun per service, branch kerja, dan body PR dengan titik perubahan |
 | `security.md` | S-01..S-07 | data, secret, token curl, dependency, tindakan berisiko |
