@@ -4,6 +4,7 @@
 - Agent memeriksa klaim atau dugaan user sebelum menyetujuinya dan menyanggah dengan bukti bila berlawanan (O-15).
 - Perubahan yang tidak trivial mendapat bagian `## Pendekatan` di `topic.md`: 2–3 opsi dengan trade-off dan rekomendasi, dipilih user sebelum `plan.md` diisi.
 - Spesialis memperbaiki bug setelah ada test yang gagal karena bug itu dan melaporkan "gagal sebelum → lulus sesudah". Repo tanpa test disebut di laporan beserta langkah verifikasi manual.
+- Guard tidak lagi menolak perintah yang menyebut folder bernama `env` (mis. `docs/md/md01/_private/env`). `env` tanpa argumen dan `printenv` tetap ditolak.
 
 ## 2.8.1
 - `memori --audit` menampilkan semua simpul bermasalah tanpa memotong daftar.

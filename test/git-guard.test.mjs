@@ -5,7 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { sh, hx, hook, project, commitAll, rd, wr, jr, install } from './helpers.mjs';
-import { evaluateEdit } from '../kernel/.claude/hooks/guard.mjs';
+import { evaluateEdit, evaluateBash } from '../kernel/.claude/hooks/guard.mjs';
+import { loadConfig } from '../kernel/.claude/hooks/lib.mjs';
+const evaluateBashFn = (root, command) => evaluateBash(root, loadConfig(root), { tool_name: 'Bash', cwd: root, tool_input: { command } }).ok;
 
 test('guard: keamanan tetap, alur kerja bebas', () => {
   const root = project({ v1: true });
@@ -242,4 +244,16 @@ console.log(JSON.stringify({ status: 'SUCCESS', response: JSON.stringify({ temua
   assert.equal(g('agy usage').ok, true);
   assert.equal(g('agy --help').ok, true);
   assert.equal(g('node .claude/hooks/harness.mjs agy-review t api').ok, true);
+});
+
+test('guard: folder bernama env bukan perintah env', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'env-dir-'));
+  const ok = (command) => evaluateBashFn(root, command);
+  assert.equal(ok('ls docs/md/md01/_private/env | wc -l'), true);
+  assert.equal(ok('for m in md01; do d=docs/md/$m/_private/env; ls -l $d; done'), true);
+  assert.equal(ok('cd scripts/env; ls'), true);
+  assert.equal(ok('env'), false, 'env tanpa argumen mencetak environment');
+  assert.equal(ok('env | grep TOKEN'), false);
+  assert.equal(ok('printenv HOME'), false);
+  assert.equal(ok('sudo env'), false);
 });

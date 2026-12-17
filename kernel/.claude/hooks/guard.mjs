@@ -113,7 +113,9 @@ export function evaluateBash(root, cfg, payload, { platform = process.platform }
   const tok = flat
     .replace(/\b[A-Za-z_]\w*=(["']?)\$\(\s*gh\s+auth\s+token[^)]*\)\1/g, '')
     .replace(/\bgh\s+auth\s+token\b[^|;&>]*(?:&>|(?<![0-9])1?>)\s*(?:\/dev\/null|nul)\b/gi, '');
-  if (/\b(printenv|env)\s*(\||$|;)/.test(flat) || /\bcat\s+\/proc\/\S*environ/.test(flat) || /\bgh\s+auth\s+token\b/.test(tok) || /\b(echo|printf)\b[^|;&]*\$\{?(GH_TOKEN|GITHUB_TOKEN)\b/.test(flat)) {
+  // Perintah env/printenv dikenali dari kata pertama segmen; folder bernama env (mis. _private/env) bukan perintah.
+  const printsEnv = segments(cmd).some((seg) => { const w = words(seg); return w[0] === 'printenv' || (w[0] === 'env' && w.length === 1); });
+  if (printsEnv || /\bcat\s+\/proc\/\S*environ/.test(flat) || /\bgh\s+auth\s+token\b/.test(tok) || /\b(echo|printf)\b[^|;&]*\$\{?(GH_TOKEN|GITHUB_TOKEN)\b/.test(flat)) {
     return fail('mencetak environment atau token dilarang. Token gh hanya boleh jadi nilai variabel, mis.'
       + ' GH_TOKEN="$(gh auth token --user <akun>)" gh pr create ..., atau dibuang: gh auth token --user <akun> >/dev/null && echo ADA');
   }
