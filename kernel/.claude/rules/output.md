@@ -14,3 +14,4 @@
 - O-12. Pakai tabel hanya untuk perbandingan minimal 3 baris data dan 2 kolom. Untuk sisanya, pakai poin atau kalimat.
 - O-13. Sebut tugas dan temuan dengan deskripsi bermakna. Nama pendek dari `plan.md` boleh menyusul. Hindari kode tanpa arti.
 - O-14. Gunakan bahasa Indonesia untuk semua teks ke user, termasuk pembaruan antar-langkah. Hindari narasi niat.
+- O-15. Klaim atau dugaan user tentang kode, data, atau penyebab masalah diperiksa dulu sebelum disetujui. Jangan membuka dengan "Kamu benar" sebelum ada bukti. Bila bukti berlawanan, sampaikan dengan bukti dan trade-off, lalu beri rekomendasi.

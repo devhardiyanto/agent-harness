@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.8.2
+- Agent memeriksa klaim atau dugaan user sebelum menyetujuinya dan menyanggah dengan bukti bila berlawanan (O-15).
+- Perubahan yang tidak trivial mendapat bagian `## Pendekatan` di `topic.md`: 2–3 opsi dengan trade-off dan rekomendasi, dipilih user sebelum `plan.md` diisi.
+- Spesialis memperbaiki bug setelah ada test yang gagal karena bug itu dan melaporkan "gagal sebelum → lulus sesudah". Repo tanpa test disebut di laporan beserta langkah verifikasi manual.
+- Guard tidak lagi menolak perintah yang menyebut folder bernama `env` (mis. `docs/md/md01/_private/env`). `env` tanpa argumen dan `printenv` tetap ditolak.
+
+## 2.8.1
+- `memori --audit` menampilkan semua simpul bermasalah tanpa memotong daftar.
+- Rujukan topik yang sudah dipindah ke `docs/_legacy/<tanggal>/<slug>` tidak lagi dilaporkan hilang.
+
 ## 2.8.0
 - `knowledge_check.baseline` menetapkan branch deploy per service. `knowledge`, bootstrap, dan `agy-review` tanpa `--base` memakainya sebelum `origin/HEAD`. Kolom baseline kini menampilkan `ref@sha (alasan)`.
 - `memori --audit` melaporkan simpul tidak valid, di atas target, tanpa ringkasan, tautan rusak, rujukan topik atau knowledge yang hilang, dan kapasitas working set tanpa mengubah berkas.

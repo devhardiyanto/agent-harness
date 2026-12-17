@@ -208,7 +208,7 @@ check('aturan jawaban ringkas dan nama deskriptif', (bad) => {
   const examples = style.match(/^- Buruk: .+\r?\n- Baik: .+/gm) || [];
   if (examples.length < 3) bad('output style perlu tiga pasangan contoh buruk/baik');
   const rules = read('kernel/.claude/rules/output.md');
-  for (let id = 8; id <= 14; id++) {
+  for (let id = 8; id <= 15; id++) {
     const code = `O-${String(id).padStart(2, '0')}`;
     if (!rules.includes(`- ${code}. `)) bad(`aturan ${code} belum ada`);
   }
@@ -234,7 +234,10 @@ check('aturan titik perubahan PR dan laporan spesialis', (bad) => {
   for (const agent of ['nikola-be', 'hana-fe', 'freya-dba', 'kofi-ops']) {
     const report = read(`kernel/.claude/agents/${agent}.md`).split(/^Laporan ke pemanggil:/m)[1] || '';
     if (!/^Titik perubahan:/m.test(report)) bad(`${agent}: format laporan belum memuat Titik perubahan`);
+    if (!/test yang gagal/.test(read(`kernel/.claude/agents/${agent}.md`))) bad(`${agent}: bug fix belum diawali test yang gagal`);
   }
+  if (!/## Pendekatan/.test(read('kernel/.claude/hooks/topics.mjs'))) bad('templat topic.md belum memuat ## Pendekatan');
+  if (!/Pendekatan/.test(read('kernel/AGENTS.md'))) bad('AGENTS.md belum meminta pendekatan sebelum rencana');
 });
 
 // 16. Batasi pemeriksaan ke langkah memori berjaringan.

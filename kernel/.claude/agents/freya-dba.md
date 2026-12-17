@@ -16,6 +16,7 @@ Aturan bersama spesialis:
 - Tangga minimalis `.claude/rules/minimalis.md`. Dependency baru hanya dengan alasan tertulis.
 - Kerja di branch kerja repo service. Git dan `gh` dengan akun service (`.claude/rules/git.md`). Jangan merge, jangan force push.
 - Jalankan test/lint yang relevan. Bukti nyata (perintah + hasil ringkas), bukan "sudah dites".
+- Bug fix: tulis dulu test yang gagal karena bug itu, jalankan dan lihat gagal dengan alasan yang tepat, baru perbaiki. Laporkan "gagal sebelum → lulus sesudah" beserta perintahnya. Repo tanpa framework test atau perubahan yang tidak bisa diuji otomatis: sebut di laporan dan beri langkah verifikasi manual.
 - Guard memblokir sesuatu: jangan cari jalan memutar; laporkan.
 
 Laporan ke pemanggil: satu baris per berkas, maksimal 10 baris total termasuk titik perubahan. Simpan diff lengkap, keluaran curl, self-check, dan bukti panjang di `docs/topics/<topik>/lampiran/<nama-tugas>-<jenis>.md`, lalu sebut path-nya. Izin menulis ke `docs/` terbatas pada lampiran topik tugas ini (T-06).

@@ -162,7 +162,7 @@ Service yang tampil dari aktivitas sesi mengikuti `services_dir` di konfigurasi 
 
 ### Gaya respons
 
-Jawaban harness maksimal 8 baris kecuali pengguna meminta detail. Chat berisi hasil, satu baris bukti, dan langkah berikutnya bila berubah. Rincian masuk ke berkas topik atau lampiran. Dalam chat, sebut deskripsi tugas dan temuan agar jelas walau dibaca tanpa tabel.
+Jawaban harness maksimal 8 baris kecuali pengguna meminta detail. Chat berisi hasil, satu baris bukti, dan langkah berikutnya bila berubah. Rincian masuk ke berkas topik atau lampiran. Dalam chat, sebut deskripsi tugas dan temuan agar jelas walau dibaca tanpa tabel. Klaim atau dugaanmu tentang kode atau penyebab masalah diperiksa dulu sebelum disetujui (O-15).
 
 ### 5.2 Diskusi
 
@@ -170,7 +170,7 @@ Agent menganalisa sebatas yang ditanya. Temuan (fakta dengan `path:baris`, atau 
 
 ### 5.3 Rencana
 
-Tugas ditulis ke `plan.md` dengan kolom nama, tugas, service, agent, dan status. Kolom `nama` pada tugas, temuan, dan keputusan memakai kebab-case deskriptif, mis. `harga-paket-default`. Topik lama tetap bisa dilanjutkan memakai format yang sudah ada. Sebelum menyentuh service, agent mengecek knowledge-nya (bagian 8).
+Untuk perubahan yang tidak trivial, agent menulis 2–3 opsi beserta trade-off dan rekomendasinya di `## Pendekatan` `topic.md`, lalu kamu memilih sebelum tugas dibuat. Tugas ditulis ke `plan.md` dengan kolom nama, tugas, service, agent, dan status. Kolom `nama` pada tugas, temuan, dan keputusan memakai kebab-case deskriptif, mis. `harga-paket-default`. Topik lama tetap bisa dilanjutkan memakai format yang sudah ada. Sebelum menyentuh service, agent mengecek knowledge-nya (bagian 8).
 
 ### 5.4 Eksekusi
 
@@ -303,7 +303,7 @@ Pemicu langsung: *"ingat: …"* (memori project), *"ingat user: …"* (profil), 
 | working set | `MEMORY.md` disusun `memori --bangun` dari simpul terkuat (lalu yang paling baru dipakai) sampai batas `learn.memory_chars`. Tiap baris berisi ringkasan maksimal 160 karakter dan `[[slug]]`. Jika `ringkas:` kosong, dipakai kalimat pertama atau baris pertama isi. Tetap dimuat tiap sesi; jangan diedit langsung (guard menolak) |
 | memanggil | `node .claude/hooks/harness.mjs ingat <kata>`: cocokkan tag, nama, isi; ikut tautan satu lompatan (keluar dan masuk); sebut topik/knowledge yang dirujuk. Urutan B-04: memori → `ingat` → skill → knowledge → `topic find` → kode |
 | menguat | `ingat` mencatat simpul dengan skor tertinggi (maksimal 3); `topic close` menaikkan `kuat` simpul itu sekali lalu mengosongkan catatan (`.claude/state/memori-dipanggil.json`). Simpul lain yang terbukti menjawab → `memori --pakai <simpul>` (kuat +1). Simpul hasil migrasi memakai tanggal berkas asal untuk `asal` dan `dipakai` |
-| audit | `memori --audit` (hanya baca): simpul tidak valid, di atas target, tanpa ringkasan, tautan ke simpul yang tidak ada atau diarsip, rujukan topik/knowledge yang hilang, dan kapasitas working set. Perbaikan lewat Edit atau skill `belajar` setelah kamu setuju |
+| audit | `memori --audit` (hanya baca): simpul tidak valid, di atas target, tanpa ringkasan, tautan ke simpul yang tidak ada atau diarsip, rujukan topik/knowledge yang hilang (topik di `docs/topics/` atau `docs/_legacy/` dianggap ada), dan kapasitas working set. Semua item ditampilkan. Perbaikan lewat Edit atau skill `belajar` setelah kamu setuju |
 | lupa | hanya dilaporkan: simpul di luar working set yang tidak dipakai > `learn.fact_unused_days` (120) muncul di `memori`/`growth`. Arsip lewat `memori --arsip <simpul>` setelah kamu setuju; tidak ada yang diarsip otomatis |
 | cakupan | per root. `USER.md` tetap satu berkas |
 | `"ringkas memori"` | skill `belajar` melengkapi atau memendekkan ringkasan dulu. Isi > 400 karakter boleh dipadatkan jika ada tautan ke folder topik yang masih ada. Jika tidak, isi tetap dan agent bertanya dulu. Laporan mencantumkan slug yang dipadatkan atau dilewati dan working set sebelum → sesudah. `memori` menampilkan jumlah ringkasan > 100 karakter dan maksimal 5 contoh slug |
@@ -637,7 +637,7 @@ Topik lama dari 2.0 tetap bisa dilanjutkan dengan kalimat biasa (bagian 5.7). To
 
 | berkas | ID | isi |
 |---|---|---|
-| `output.md` | O-01..O-14 | jawaban langsung, ringkas, objektif, sebatas yang ditanya |
+| `output.md` | O-01..O-15 | jawaban langsung, ringkas, objektif, sebatas yang ditanya |
 | `orkestrator.md` | T-01..T-12 | delegasi ke agent, bukti, review |
 | `git.md` | G-01..G-08 | akun per service, branch kerja, dan body PR dengan titik perubahan |
 | `security.md` | S-01..S-07 | data, secret, token curl, dependency, tindakan berisiko |
