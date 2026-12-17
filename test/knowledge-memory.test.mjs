@@ -28,7 +28,7 @@ test('2.1.0: knowledge status, menunggu merge, cache untuk status line', () => {
   s = serviceStatus(root, { services_dir: 'source-code', knowledge_check: { stale_commits: 2 } }, 'api');
   assert.equal(s.state, 'usang (3 commit)');
   const k = hx(root, 'knowledge');
-  assert.match(k.stdout, /\| api \| segar \| 2026-11-20 \| main \| fix\/x@\w+ belum merged; main@\w+ merged: ya \|/);
+  assert.match(k.stdout, /\| api \| segar \| 2026-11-20 \| main@\w{7} \(cadangan\) \| fix\/x@\w+ belum merged; main@\w+ merged: ya \|/);
   assert.match(k.stdout, /\| web \| belum ada \|/);
   assert.match(k.stdout, /Belum ada knowledge: web/);
   assert.deepEqual(jr(root, '.claude/state/knowledge.json'), { api: 'ok', web: 'belum' });

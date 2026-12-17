@@ -29,6 +29,7 @@ const schema = {
   'learn.memory_chars': positive, 'learn.user_chars': positive,
   'learn.fact_unused_days': positive, 'learn.skill_unused_days': positive,
   'knowledge_check.stale_commits': positive,
+  'knowledge_check.baseline': [(v) => record(v) && Object.values(v).every(text), 'objek service → branch, mis. {"api": "production"}'],
 };
 
 const name = 'harness.config.json';

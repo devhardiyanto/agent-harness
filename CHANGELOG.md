@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.8.0
+- `knowledge_check.baseline` menetapkan branch deploy per service. `knowledge`, bootstrap, dan `agy-review` tanpa `--base` memakainya sebelum `origin/HEAD`. Kolom baseline kini menampilkan `ref@sha (alasan)`.
+- `memori --audit` melaporkan simpul tidak valid, di atas target, tanpa ringkasan, tautan rusak, rujukan topik atau knowledge yang hilang, dan kapasitas working set tanpa mengubah berkas.
+- Bootstrap beberapa service berjalan per gelombang maksimal 4 `scout`. Scout tidak menulis berkas, termasuk berkas sementara.
+- Perhatikan: kolom baseline di `knowledge` berubah format. Skrip yang membaca kolom itu perlu menyesuaikan.
+
 ## 2.7.0
 - Guard menolak tulis memori lewat shell, fungsi shell dengan path relatif, dan skrip Python/Node. Memakai Edit/Write tetap diperiksa batas dan isinya.
 - Guard menolak simpul baru atau yang bertambah panjang melewati `ringkas:` 100 atau isi 400 karakter. Simpul lama tetap bisa dipadatkan.

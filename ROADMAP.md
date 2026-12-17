@@ -60,12 +60,13 @@ Selesai di 2.7.0 (temuan U4):
 - Review sebelum push (T-07): prompt `lucia-rv` hanya objektif, kriteria dan diff; `clean` berarti tanpa BLOCKER dan MAJOR; guard menolak push branch kerja service tanpa `harness.mjs review <svc> --clean` untuk HEAD itu.
 - Skill `topic`: buka ulang sebelum menulis ke topik yang sudah ditutup; baris "menunggu merge" yang sudah merged diperbarui saat tutup.
 
-Sisa untuk 2.8.0:
+Selesai di 2.8.0:
 
-- Batasi paralelisme bootstrap (mis. ≤ 4 scout) dan larang scout menulis berkas sementara.
-- Tambahkan `memori --audit` hanya-baca. Laporkan simpul terlalu panjang, tautan rusak, rujukan topik hilang dan kapasitas working set. Bandingkan isi pohon berkas sebelum dan sesudah audit.
-- Usulan prioritas baseline untuk review adalah `--base` eksplisit, pilihan per service, lalu fallback terdokumentasi. Knowledge mengikuti branch deploy. Uji repo dengan `main`, `production` dan `origin/HEAD` berbeda. Tampilkan ref dan SHA yang dipakai serta alasan pemilihan. Pertahankan perilaku lama jika konfigurasi baru tidak dipilih atau jelaskan migrasinya.
-- Uji bootstrap ringkas sebelum menyentuh service baru. Catat sumber, commit, perintah yang terverifikasi dan bagian yang belum diketahui. Uji pembaruan setelah merge. Keputusan format D1 tetap terbuka.
+- `knowledge_check.baseline` per service; `knowledge`, bootstrap, dan `agy-review` menampilkan ref, SHA, dan alasan. Tanpa konfigurasi, perilaku lama tetap.
+- `memori --audit` hanya-baca: simpul tidak valid, di atas target, tanpa ringkasan, tautan rusak, rujukan topik/knowledge hilang, kapasitas working set. Tes memastikan isi `docs/` tidak berubah.
+- Bootstrap per gelombang maksimal 4 `scout`; scout dilarang menulis berkas sementara.
+
+Belum: uji lapangan bootstrap ringkas di service baru dan pembaruan setelah merge. Keputusan format D1 tetap terbuka.
 
 ### M · Growth dan delegasi
 

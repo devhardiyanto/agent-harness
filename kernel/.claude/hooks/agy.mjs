@@ -89,9 +89,9 @@ export function collect(root, cfg, svc, base, { maxKb = 400 } = {}) {
   const scope = serviceScope(root, cfg, svc);
   if (!scope.ok) return scope;
   const { dir, permits } = scope;
-  const requested = base ?? 'main';
-  const refs = [requested];
-  if (!requested.startsWith('origin/')) refs.push(`origin/${requested}`);
+  const preferred = cfg.knowledge_check?.baseline?.[svc];
+  const requested = base ?? preferred ?? 'main';
+  const refs = requested.startsWith('origin/') ? [requested] : preferred && base == null ? [`origin/${requested}`, requested] : [requested, `origin/${requested}`];
   if (base == null) {
     const remote = git(dir, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD']);
     if (remote.status === 0) refs.push(remote.stdout.trim());
