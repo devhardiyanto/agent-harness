@@ -37,6 +37,9 @@ test('memori --audit melaporkan tautan rusak, topik hilang, dan simpul panjang t
   wr(root, 'docs/memory/f/sehat.md', nodeText({ asal: '2026-12-01/ada', ringkas: 'Fakta sehat.', isi: 'Fakta sehat.', links: ['topik:2026-12-01/ada'] }));
   wr(root, 'docs/memory/f/rusak.md', nodeText({ asal: '2026-11-01/hilang', ringkas: 'r'.repeat(120), isi: 'i'.repeat(450), links: ['tidak-ada', 'knowledge:svc-hilang'] }));
   wr(root, 'docs/memory/f/tanpa-ringkas.md', nodeText({ isi: 'Tanpa ringkasan.' }));
+  wr(root, 'docs/_legacy/2026-09-01/lama/topic.md', '# Lama\n');
+  wr(root, 'docs/memory/f/dari-legacy.md', nodeText({ asal: '2026-09-01/lama', ringkas: 'Fakta lama.', isi: 'Fakta lama.', links: ['topik:2026-09-01/lama'] }));
+  for (let i = 1; i <= 7; i++) wr(root, `docs/memory/f/panjang-${i}.md`, nodeText({ ringkas: 'Pendek.', isi: 'p'.repeat(401) }));
   const snapshot = () => fs.readdirSync(path.join(root, 'docs'), { recursive: true }).sort().map((f) => {
     const p = path.join(root, 'docs', f);
     return fs.statSync(p).isFile() ? `${f}:${fs.readFileSync(p, 'utf8')}` : f;
@@ -44,12 +47,13 @@ test('memori --audit melaporkan tautan rusak, topik hilang, dan simpul panjang t
   const before = snapshot();
   const r = hx(root, 'memori', '--audit');
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /di atas target \| 1 · rusak → ringkas 120\/100, isi 450\/400/);
+  assert.match(r.stdout, /di atas target \| 8 · panjang-1 → isi 401\/400; .*panjang-7 → isi 401\/400; rusak → ringkas 120\/100, isi 450\/400 \|/, 'semua item tampil');
+  assert.doesNotMatch(r.stdout, /…/);
   assert.match(r.stdout, /tanpa ringkas \| 1 · tanpa-ringkas/);
   assert.match(r.stdout, /tautan ke simpul yang tidak ada \| 1 · rusak → tidak-ada/);
   assert.match(r.stdout, /rujukan topik hilang \| 1 · rusak → asal 2026-11-01\/hilang/);
   assert.match(r.stdout, /rujukan knowledge hilang \| 1 · rusak → knowledge:svc-hilang/);
-  assert.match(r.stdout, /kapasitas working set \| \d+\/3000 karakter · 3\/3 simpul/);
+  assert.match(r.stdout, /kapasitas working set \| \d+\/3000 karakter · \d+\/11 simpul/);
   assert.match(r.stdout, /tidak ada berkas yang diubah/);
   assert.equal(snapshot(), before, 'audit tidak menulis apa pun di docs/');
 });

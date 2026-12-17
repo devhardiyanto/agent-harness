@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.8.1
+- `memori --audit` menampilkan semua simpul bermasalah tanpa memotong daftar.
+- Rujukan topik yang sudah dipindah ke `docs/_legacy/<tanggal>/<slug>` tidak lagi dilaporkan hilang.
+
 ## 2.8.0
 - `knowledge_check.baseline` menetapkan branch deploy per service. `knowledge`, bootstrap, dan `agy-review` tanpa `--base` memakainya sebelum `origin/HEAD`. Kolom baseline kini menampilkan `ref@sha (alasan)`.
 - `memori --audit` melaporkan simpul tidak valid, di atas target, tanpa ringkasan, tautan rusak, rujukan topik atau knowledge yang hilang, dan kapasitas working set tanpa mengubah berkas.
