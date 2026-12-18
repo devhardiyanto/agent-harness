@@ -142,7 +142,8 @@ if (UPDATE) {
 }
 // Update tidak boleh menghapus diam-diam service yang tercatat di config hanya karena foldernya tidak ada di mesin ini (klon sebagian, repo belum di-clone, salah branch).
 // Service yang hilang dari disk tetap di config dan rule svc-*.md-nya tetap; doctor melaporkannya, user yang memutuskan membuangnya.
-const keptSvc = hadV1 && Array.isArray(oldCfg.services) ? oldCfg.services.filter((n) => !det.services.some((s) => s.name === n)) : [];
+const keptSvc = hadV1 && Array.isArray(oldCfg.services)
+  ? oldCfg.services.filter((n) => !det.services.some((s) => s.name === n) && !det.worktrees.includes(n)) : [];
 if (keptSvc.length) {
   warnings.push(`service di config tidak ditemukan di ${servicesDir}/ pada mesin ini, DIPERTAHANKAN: ${keptSvc.join(', ')}.`
     + ` Hapus manual dari harness.config.json bila memang sudah tidak ada.`);
@@ -192,6 +193,7 @@ log(`\n## Deteksi\n- mode: **${mode}**${mode === 'existing' ? ' (harness lama di
   + `\n- git root project: ${isGit ? 'ya' : 'TIDAK (cadangan berupa salinan folder)'}\n- layout: ${det.layout}`);
 if (det.services.length) { log(''); table(['service', 'stack', 'branch', 'remote'], det.services.map((s) => [s.name, s.stack, s.branch, s.remote])); }
 if (det.skipped.length) log(`\nDilewati (bukan repo git): ${det.skipped.join(', ')}`);
+if (det.worktrees.length) log(`\nDilewati (git worktree, bukan service): ${det.worktrees.join(', ')}`);
 if (!det.services.length && !keptSvc.length) log(`\nPeringatan: tidak ada repo service di ${servicesDir}/. Layout single.`);
 
 log('\n## Rencana');
@@ -242,7 +244,7 @@ for (const rel of [
 const slug = installerRepoSlug();
 let stage;
 try {
-  stage = renderStage({ target, kernel: KERNEL, version: VERSION, stamp, services: det.services, servicesDir, mode,
+  stage = renderStage({ target, kernel: KERNEL, version: VERSION, stamp, services: det.services, worktrees: det.worktrees, servicesDir, mode,
     update: UPDATE, slug, previous: { hadV1, config: oldCfg, version: installedVer },
     projectName: opt('project-name'), rootBranch: opt('root-branch'), owned: now, warnings });
 } catch (error) {

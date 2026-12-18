@@ -35,15 +35,17 @@ function detectCommands(dir) {
 export function detectServices(target, sh, servicesDir) {
   const out = (r) => (r.stdout || '').trim();
   const dir = path.join(target, servicesDir);
-  if (!fs.existsSync(dir)) return { layout: 'single', services: [], skipped: [] };
-  const services = []; const skipped = [];
+  if (!fs.existsSync(dir)) return { layout: 'single', services: [], skipped: [], worktrees: [] };
+  const services = []; const skipped = []; const worktrees = [];
   for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
     if (!d.isDirectory() || d.name.startsWith('.')) continue;
     const p = path.join(dir, d.name);
     if (!fs.existsSync(path.join(p, '.git'))) { skipped.push(d.name); continue; }
+    // Worktree (`.git` berupa berkas yang menunjuk .../worktrees/<nama>) adalah salinan kerja repo lain, bukan service.
+    if (fs.statSync(path.join(p, '.git')).isFile() && /[\\/]worktrees[\\/]/.test(fs.readFileSync(path.join(p, '.git'), 'utf8'))) { worktrees.push(d.name); continue; }
     const br = out(sh('git', ['symbolic-ref', '--short', '-q', 'HEAD'], p)) || 'UNKNOWN';
     const remote = out(sh('git', ['remote', 'get-url', 'origin'], p)).replace(/\/\/[^@/]+@/, '//') || '-';
     services.push({ name: d.name, stack: detectStack(p), branch: br, remote, commands: detectCommands(p) });
   }
-  return { layout: services.length ? 'multi-repo' : 'single', services, skipped };
+  return { layout: services.length ? 'multi-repo' : 'single', services, skipped, worktrees };
 }
