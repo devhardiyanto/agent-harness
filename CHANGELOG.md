@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.8.4
+- Bentuk jawaban mengikuti pertanyaannya (O-16): pohon untuk sebab-akibat dan alur, jalur per branch untuk posisi branch/PR/env, kartu untuk satu keputusan. Commit ditulis `sha · objektif`. Output style `harness` memuat contoh ketiganya.
+
 ## 2.8.3
 - Installer tidak lagi mendaftarkan git worktree di `services_dir` sebagai service. Nama worktree yang sudah tercatat dari update sebelumnya dibuang dari `services` saat update.
 
