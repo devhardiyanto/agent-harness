@@ -79,6 +79,13 @@ Simpan hitungan lokal per topik dengan ID tugas dan versi aturan. Hindari menyim
 | Hasil review | Catat temuan dikonfirmasi, ditolak atau belum diverifikasi beserta bukti. Hitung presisi hanya dari temuan yang sudah diputuskan. Pisahkan temuan reviewer independen dan status review gagal. |
 | Draf dan memori | Catat draf dipakai utuh, diubah atau dibuang serta hasil tes. Ukur fakta yang ditemukan dan digunakan dengan tepat dari tugas dengan fakta acuan. |
 
+Kepatuhan pola service (digabung ke 2.9.0):
+
+- `knowledge` dan B-05 melaporkan service yang belum punya `patterns.md` sebelum spesialis menyentuhnya; bootstrap ringkas saat ini hanya membuat `summary.md`.
+- Laporan spesialis menyebut `pola: patterns.md:<baris>` untuk tiap titik perubahan.
+- `lucia-rv` menandai perubahan yang menyimpang dari `patterns.md` sebagai temuan.
+- Cabang lanjutan O-16 yang bisa dipertimbangkan: `harness.mjs posisi <svc>` mencetak jalur per branch dari git dan PR, agar diagram tidak disusun manual.
+
 Uji perhitungan memakai data sintetis yang diketahui hasilnya, termasuk nol sampel dan tugas berulang. Bandingkan tugas ringan, normal dan lintas service. Pertahankan T-01, batas T-12 dan pemeriksaan spesialis selama pengukuran. Catat kapan antislop relevan dan biaya review tambahan bila tersedia. Ubah aturan delegasi hanya setelah evaluasi N.
 
 ## Perlu uji di mesin nyata

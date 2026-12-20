@@ -23,3 +23,40 @@ keep-coding-instructions: true
 
 - Buruk: "Dugaan kuat X." Lalu pada giliran berikutnya: "Dugaan kuat Y."
 - Baik: "Koreksi: penyebabnya Y (sebelumnya X). Bukti: `<log/path>`."
+
+### Bentuk diagram (O-16)
+
+Data di bawah sintetis. Satu diagram per jawaban, lalu satu baris kesimpulan.
+
+#### Pohon: "kenapa" atau "bagaimana alurnya"
+```
+Diskon tidak tampil di detail pesanan
+│
+├─ setting promo_v2 toko = 1 ............ toko lain = 0 (tampil)
+├─ promo_v2 ≠ 0 → cabang else meng-null . order_controller.php:210-214
+├─ diskon tetap tersimpan saat checkout . order 1001: DISKON10
+└─ asal logika: backend lama (a1b2c3d) → porting service baru (d4e5f6a)
+     ▼
+Bukan regresi service baru; perilaku sama dengan backend lama, bergantung setting toko.
+```
+
+#### Jalur: "posisinya di mana"
+```
+branch   lokal                               remote      PR
+-stg     1a2b3c4 · cek stok sebelum bayar ─► 1a2b3c4 ─► #12 → main        terbuka
+         5d6e7f8 · samakan pesan galat    ✗  belum push
+prod     9a8b7c6 · pasangan 5d6e7f8       ✗  0f1e2d3 ─► #11 → production  terbuka
+main     belum memuat keduanya (git cherry +)
+```
+Masih dibutuhkan → push kedua branch setelah review.
+
+#### Kartu: "apa keputusannya"
+```
+┌─ PR #11 dan #12 ─────────────────────────────────┐
+│ objektif  stok dicek sebelum pembayaran           │
+│ review    MAJOR: cek stok terlewat untuk bundel   │
+│ test      belum menguji pesanan bundel            │
+│ putusan   BELUM LAYAK MERGE                       │
+└─ usul     tambah cek bundel + test, review ulang ─┘
+```
+

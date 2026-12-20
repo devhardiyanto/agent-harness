@@ -206,9 +206,10 @@ check('aturan jawaban ringkas dan nama deskriptif', (bad) => {
     if (!style.includes(marker)) bad(`output style belum memuat ${marker}`);
   }
   const examples = style.match(/^- Buruk: .+\r?\n- Baik: .+/gm) || [];
+  for (const shape of ['Pohon', 'Jalur', 'Kartu']) if (!new RegExp(`^#### ${shape}\\b`, 'm').test(style)) bad(`output style belum memuat contoh bentuk ${shape}`);
   if (examples.length < 3) bad('output style perlu tiga pasangan contoh buruk/baik');
   const rules = read('kernel/.claude/rules/output.md');
-  for (let id = 8; id <= 15; id++) {
+  for (let id = 8; id <= 16; id++) {
     const code = `O-${String(id).padStart(2, '0')}`;
     if (!rules.includes(`- ${code}. `)) bad(`aturan ${code} belum ada`);
   }
