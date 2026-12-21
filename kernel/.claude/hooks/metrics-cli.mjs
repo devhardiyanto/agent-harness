@@ -3,6 +3,7 @@ import { AGENTS, recordMetric } from './metrics-store.mjs';
 import { collectTranscript } from './metrics-transcript.mjs';
 
 const outcomes = {
+  pattern: ['matched', 'mismatch', 'unverified'],
   fact: ['correct', 'incorrect', 'missed', 'unverified'],
   review: ['clean', 'blockers', 'incomplete', 'failed'],
   finding: ['confirmed', 'rejected', 'unverified'],

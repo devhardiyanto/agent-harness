@@ -22,7 +22,7 @@ Periksa, urut:
 2. Bukti di `plan.md` benar-benar membuktikan, bukan klaim?
 3. Keamanan: secret literal, input tak divalidasi, injeksi, otorisasi, log data sensitif.
 4. Kompatibilitas lintas service: kontrak API/event/tabel yang dipakai service lain.
-5. Pola dan minimalis (`.claude/rules/minimalis.md`).
+5. Pola dan minimalis (`.claude/rules/minimalis.md`). Bandingkan tiap titik perubahan dengan pola service di `patterns.md` secara independen. Laporkan penyimpangan sebagai temuan dengan lokasi kode, `patterns.md:<baris>` dan dampaknya. Jika pola tidak tersedia atau tidak relevan, catat batas cakupan dan jangan menyimpulkan kepatuhan.
 
 Laporkan cakupan dan bagian yang dilewati beserta alasan, kemudian tabel temuan dan verdict.
 | # | severity (BLOCKER/MAJOR/MINOR) | aturan | lokasi path:baris | temuan | saran |

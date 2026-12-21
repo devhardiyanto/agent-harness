@@ -126,6 +126,8 @@ switch (cmd) {
       r.svc, r.state, r.updated || '-', r.base ? `${r.base}@${r.baseSha.slice(0, 7)} (${r.baseReason})` : '-',
       r.pending.length ? r.pending.map((p) => `${p.branch}@${p.sha} ${p.merged ? 'merged: ya' : 'belum merged'}`).join('; ') : '-',
     ])));
+    const coverage = knowledge.patternCoverage(root, { ...cfg, services: svcs });
+    if (coverage.missing.length) console.log(`patterns.md belum tersedia: ${coverage.missing.join(', ')}. Jalankan bootstrap lengkap untuk mendokumentasikan pola.`);
     const todo = rows.filter((r) => r.state === 'belum ada').map((r) => r.svc);
     if (todo.length) console.log(`\nBelum ada knowledge: ${todo.join(', ')} → skill bootstrap (ringkas) sebelum topik menyentuhnya.`);
     break;
