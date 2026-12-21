@@ -114,3 +114,13 @@ test('M-A kunci kosong kedaluwarsa dapat dipulihkan', (t) => {
   assert.ok(recordMetric(root, cfg, event));
   assert.equal(readMetrics(root, cfg).events.length, 1);
 });
+
+test('penulis yang menunggu kunci mengenali ID yang sudah dicatat dengan waktu lebih baru', (t) => {
+  const { root } = project(t);
+  const before = Date.parse('2026-01-31T23:59:59.999Z');
+  assert.ok(recordMetric(root, cfg, event, before + 1));
+  assert.ok(recordMetric(root, cfg, event, before));
+  const data = readMetrics(root, cfg, before + 2);
+  assert.equal(data.duplicates, 0);
+  assert.equal(data.events.length, 1);
+});
