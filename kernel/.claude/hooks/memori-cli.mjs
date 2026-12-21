@@ -2,6 +2,8 @@
 import { randomUUID } from 'node:crypto';
 import { metricTopic } from './metrics-review.mjs';
 import { recordMetric } from './metrics-store.mjs';
+import { interactive } from './terminal.mjs';
+import { memoryView } from './dashboard-health.mjs';
 import { table } from './format.mjs';
 import * as memory from './memory.mjs';
 import * as simpul from './simpul.mjs';
@@ -59,26 +61,38 @@ export function memoriCli(cmd, root, cfg, args, { flag, opt, die }) {
     if (simpul.isSplit(root)) {
       const nodes = simpul.listNodes(root);
       const ws = simpul.workingSet(root, cfg, nodes);
-      for (const issue of ws.issues) console.error(`simpul dilewati: ${issue}`);
       const arsip = simpul.listNodes(root, simpul.ARCHIVE_DIR).length;
       const { missing, long, longSummaries } = simpul.summaryStats(nodes);
       const describe = (list) => list.length
         ? `${list.length} · ${list.map((n) => n.slug).sort().slice(0, 5).join(', ')}`
         : '0';
-      console.log(table(['bagian', 'nilai'], [
-        ['simpul', ws.total],
-        ['working set (MEMORY.md)', `${ws.slugs.length} simpul · ${ws.chars}/${ws.limit} karakter${simpul.inSync(root, cfg, ws) ? '' : ' · tidak sesuai simpul → memori --bangun'}`],
+      const quality = [
         ['simpul tanpa ringkas', describe(missing)],
         [`ringkas > ${simpul.SUMMARY_TARGET} karakter`, describe(longSummaries)],
         [`simpul > ${simpul.NODE_TARGET} karakter`, describe(long)],
+      ];
+      const st = simpul.staleNodes(root, cfg, Date.now(), nodes, ws);
+      const synced = simpul.inSync(root, cfg, ws);
+      if (interactive()) {
+        console.log(memoryView(root, cfg, memory.plan(root, cfg), { ws, arsip, synced, quality, stale: st }));
+        break;
+      }
+      for (const issue of ws.issues) console.error(`simpul dilewati: ${issue}`);
+      console.log(table(['bagian', 'nilai'], [
+        ['simpul', ws.total],
+        ['working set (MEMORY.md)', `${ws.slugs.length} simpul · ${ws.chars}/${ws.limit} karakter${synced ? '' : ' · tidak sesuai simpul → memori --bangun'}`],
+        ...quality,
         ['arsip', arsip],
       ]));
-      const st = simpul.staleNodes(root, cfg, Date.now(), nodes, ws);
       if (st.length) console.log(`\nTidak dipakai > ${Number(cfg.learn.fact_unused_days) || 120} hari, di luar working set: ${st.map((n) => `${n.slug} (${n.dipakai})`).join(', ')}`
         + `\nArsip (tidak dihapus, setelah user setuju): node .claude/hooks/harness.mjs memori --arsip <simpul>`);
       break;
     }
     const rows = memory.plan(root, cfg);
+    if (interactive() && !flag('rapikan')) {
+      console.log(memoryView(root, cfg, rows));
+      break;
+    }
     console.log(table(['berkas', 'status', 'fakta', 'karakter sekarang → setelah rapikan'], rows.map((r) => [
       r.file, r.state, r.entries ?? '-', r.before === undefined ? '-' : `${r.before} → ${r.after} / ${r.limit}`,
     ])));
