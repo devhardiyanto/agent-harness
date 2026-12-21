@@ -53,10 +53,13 @@ function delegation(ui, d, prior) {
   ui.stat('Token masuk', trend(d.input_tokens.total, prior?.input_tokens.total));
   ui.stat('Token keluar', trend(d.output_tokens.total, prior?.output_tokens.total));
   ui.stat('Cache baca / buat', num(d.cache_read_input_tokens?.total) + ' / ' + num(d.cache_creation_input_tokens?.total));
-  if (d.by_agent.length > 1) {
+  if (d.by_agent.length) {
     ui.section('Aktivitas per peran');
     for (const a of d.by_agent.toSorted((a, b) => b.activity.samples - a.activity.samples)) {
       if (a.activity.samples) ui.bar(a.agent, a.activity.samples, activity.samples);
+      if (a.samples || a.launches.samples || a.links.samples) {
+        ui.stat(a.agent + ' · tugas', num(a.completed) + ' selesai · ' + num(a.failed) + ' gagal · ' + num(a.timeout) + ' timeout · ' + num(a.cancelled) + ' batal');
+      }
       if (a.input_tokens.samples || a.output_tokens.samples) {
         ui.stat(a.agent + ' · token', num(a.input_tokens.total) + ' masuk · ' + num(a.output_tokens.total) + ' keluar');
       } else if (!a.activity.samples) ui.stat(a.agent, a.samples + ' percobaan · ' + a.links.samples + ' panggilan');

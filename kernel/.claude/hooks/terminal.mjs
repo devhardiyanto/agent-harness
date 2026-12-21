@@ -2,7 +2,8 @@
 import { stripVTControlCharacters } from 'node:util';
 
 export function interactive() {
-  return !!process.stdout.isTTY && process.env.TERM !== 'dumb';
+  // Beberapa terminal Windows meneruskan stdout sebagai pipa.
+  return process.env.HARNESS_DASHBOARD === '1' || (!!process.stdout.isTTY && process.env.TERM !== 'dumb');
 }
 
 const clean = (value) => stripVTControlCharacters(String(value ?? '—'))
@@ -47,7 +48,7 @@ const kinds = { ok: ['✓', 32], warn: ['!', 33], error: ['×', 31], info: ['·'
 export function dashboard(title, subtitle = '', options = {}) {
   const columns = options.width ?? process.stdout.columns;
   const width = Math.max(12, Math.min(96, Math.floor(columns || 80)));
-  const color = (options.color ?? interactive()) && process.env.NO_COLOR === undefined && process.env.TERM !== 'dumb';
+  const color = (options.color ?? !!process.stdout.isTTY) && process.env.NO_COLOR === undefined && process.env.TERM !== 'dumb';
   const tint = (code, text) => color ? `\x1b[${code}m${text}\x1b[0m` : text;
   const lines = [];
   const pad = (count) => ' '.repeat(Math.max(0, count));

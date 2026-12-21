@@ -74,8 +74,11 @@ export function metricsDashboard(data, { detail, project, version, explicit, ...
   const tasks = totals(rows, 'lifecycle');
   ui.section('Tugas dan aktivitas');
   ui.line(breakdown('lifecycle', tasks) || 'Tidak ada status tugas.');
-  const actions = (key) => num(sum(rows, (s) => s.activity[key]));
-  ui.line('Bash ' + actions('bash') + ' · baca ' + actions('read') + ' · tulis ' + actions('write'));
+  const toolCounts = ['bash', 'read', 'write'].map((key) => sum(rows, (s) => s.activity[key]));
+  const toolTotal = toolCounts.reduce((total, n) => total + n, 0);
+  if (toolTotal) {
+    for (const [i, label] of ['Bash', 'Baca', 'Tulis'].entries()) ui.bar(label, toolCounts[i], toolTotal);
+  } else ui.line('Tidak ada panggilan Bash, baca, atau tulis.');
   const writes = breakdown('writes', totals(rows, 'writes'));
   if (writes) ui.line(writes);
   ui.stat('Edit service berhasil', num(sum(rows, (s) => s.counts.edit)));

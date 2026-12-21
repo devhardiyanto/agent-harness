@@ -112,3 +112,16 @@ test('P-F CLI terpasang mempertahankan tabel saat dipipa dan JSON di TTY', () =>
   assert.deepEqual(Object.keys(result[0]), ['cek', 'hasil', 'catatan']);
   assert.match(tty('knowledge', '--detail').stdout, /BASELINE/);
 });
+
+test('P-G terminal Windows dengan stdout berupa pipa dapat meminta grafik tanpa ANSI', () => {
+  const uri = new URL('../kernel/.claude/hooks/terminal.mjs', import.meta.url).href;
+  const code = `
+    import { interactive, dashboard } from '${uri}';
+    if (interactive()) console.log(dashboard('Cek').bar('Grafik',2,5).toString());
+  `;
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
+    encoding: 'utf8', env: { ...process.env, HARNESS_DASHBOARD: '1', TERM: 'xterm' },
+  });
+  assert.match(result.stdout, /█+░+/);
+  assert.doesNotMatch(result.stdout, /\x1b/);
+});
