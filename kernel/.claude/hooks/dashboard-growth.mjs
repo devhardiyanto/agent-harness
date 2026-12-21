@@ -1,0 +1,131 @@
+import { dashboard } from './terminal.mjs';
+import { breakdown } from './dashboard-metrics.mjs';
+
+const num = (n) => n == null ? '—' : n.toLocaleString('id-ID');
+const period = (r) => r.from + ' → ' + r.to;
+
+// Tampilkan dua nilai asli agar perbandingan tetap bermakna saat periode sebelumnya bernilai nol.
+function trend(current, previous, unit = '') {
+  const value = (n) => n == null ? '—' : num(n) + unit;
+  if (previous === undefined || (current == null && previous == null)) return value(current);
+  const arrow = current == null || previous == null ? '·' : current > previous ? '↑' : current < previous ? '↓' : '=';
+  return value(current) + '  ' + arrow + '  sebelumnya ' + value(previous);
+}
+
+function overview(ui, info) {
+  ui.section('Project');
+  ui.stat('Memori', info.projectMemory);
+  ui.stat('Profil pengguna', info.profile);
+  ui.stat('Skill hasil belajar', num(info.learned));
+  ui.stat('Topik', info.open + ' terbuka · ' + info.imported + ' impor · ' + info.closed + ' ditutup');
+  const { ok, usang, belum, unknown } = info.counts;
+  ui.bar('Knowledge segar', ok, ok + usang + belum + unknown);
+  if (usang + belum + unknown) ui.note(usang + ' usang · ' + belum + ' belum ada · ' + unknown + ' belum diketahui. Jalankan knowledge.', 'warn');
+  if (info.pending) ui.note(info.pending + ' perubahan masih menunggu merge.');
+  if (info.longWithoutSummary) ui.note(info.longWithoutSummary + ' simpul panjang tanpa ringkasan. Jalankan memori.');
+  if (info.stale.length) ui.note('Tinjau skill lama sebelum growth --arsip <skill> · ' + info.stale.join(', '));
+}
+
+function delegation(ui, d, prior) {
+  const { tasks: t, links, launches, activity, edits } = d;
+  ui.section('Delegasi');
+  if (links.samples) ui.bar('Transkrip terkait', links.matched, links.samples);
+  if (activity.samples) ui.bar('Peran dikenali', activity.attributed, activity.samples);
+  ui.bar('Edit terklasifikasi', edits.classified, edits.samples);
+  ui.bar('Edit sesuai', edits.matched, edits.classified);
+  ui.stat('Target ≥90%', edits.goal);
+  if (prior) ui.stat('Kesesuaian', trend(edits.percent, prior.edits.percent, '%'));
+  if (edits.unknown) ui.note('Ada edit tanpa klasifikasi. Periksa peran dan pemetaan service sebelum mengimpor sesi baru.', 'warn');
+  if (links.unknown || links.missing) ui.note('Periksa transkrip anak lewat metrics inspect --detail.', 'warn');
+  if (t.samples || prior?.tasks.samples) {
+    ui.stat('Tugas selesai', trend(t.completed, prior?.tasks.completed));
+    ui.line('Gagal ' + num(t.failed) + ' · timeout ' + num(t.timeout) + ' · batal ' + num(t.cancelled) + ' · ulang ' + num(t.retry));
+    if (d.duration_ms.samples) ui.stat('Durasi tercatat', num(d.duration_ms.total) + ' ms · ' + d.duration_ms.samples + ' sampel');
+  }
+  if (launches.samples) ui.stat('Tugas asinkron', num(launches.running) + ' aktif · ' + num(launches.unverified ?? launches.pending) + ' belum terverifikasi');
+  const identities = breakdown('identities', d.identities);
+  if (identities) ui.line(identities);
+
+  ui.section('Aktivitas dan token');
+  ui.line('Bash ' + num(activity.bash) + ' · baca ' + num(activity.read) + ' · tulis ' + num(activity.write));
+  const writes = breakdown('writes', d.writes);
+  if (writes) ui.line(writes);
+  ui.stat('Token masuk', trend(d.input_tokens.total, prior?.input_tokens.total));
+  ui.stat('Token keluar', trend(d.output_tokens.total, prior?.output_tokens.total));
+  ui.stat('Cache baca / buat', num(d.cache_read_input_tokens?.total) + ' / ' + num(d.cache_creation_input_tokens?.total));
+  if (d.by_agent.length > 1) {
+    ui.section('Aktivitas per peran');
+    for (const a of d.by_agent.toSorted((a, b) => b.activity.samples - a.activity.samples)) {
+      if (a.activity.samples) ui.bar(a.agent, a.activity.samples, activity.samples);
+      if (a.input_tokens.samples || a.output_tokens.samples) {
+        ui.stat(a.agent + ' · token', num(a.input_tokens.total) + ' masuk · ' + num(a.output_tokens.total) + ' keluar');
+      } else if (!a.activity.samples) ui.stat(a.agent, a.samples + ' percobaan · ' + a.links.samples + ' panggilan');
+    }
+  }
+}
+
+function reviews(ui, r, previous) {
+  ui.section('Review dan draf');
+  for (const [source, { findings, escapes, runs }] of Object.entries(r.review)) {
+    const prior = previous?.review[source];
+    ui.stat(source + ' · review', trend(runs.samples, prior?.runs.samples));
+    if (runs.failed || runs.incomplete) ui.note('Gagal ' + runs.failed + ' · tidak tuntas ' + runs.incomplete, 'warn');
+    if (findings.samples || prior?.findings.samples) {
+      ui.stat('Presisi', trend(findings.percent, prior?.findings.percent, '%'));
+      ui.line('Valid ' + num(findings.confirmed) + ' · ditolak ' + num(findings.rejected) + ' · belum diverifikasi ' + num(findings.unverified));
+    }
+    if (escapes.confirmed) ui.note(escapes.confirmed + ' masalah lolos terkonfirmasi.', 'warn');
+  }
+  const p = r.drafts;
+  if (p.samples || previous?.drafts.samples) {
+    ui.stat('Draf diterima', trend(p.acceptance_percent, previous?.drafts.acceptance_percent, '%'));
+    ui.line('Utuh ' + num(p.applied) + ' · revisi ' + num(p.modified) + ' · dibuang ' + num(p.discarded) + ' · belum dinilai ' + num(p.generated));
+  }
+  if (p.tests.samples) ui.stat('Tes draf', num(p.tests.passed) + ' lulus · ' + num(p.tests.failed) + ' gagal · ' + num(p.tests.skipped) + ' dilewati');
+}
+
+export function growthDashboard(data, summary, options) {
+  const { current: r, previous, quality, coverage_now: coverage } = data;
+  const heading = (options?.project || 'Project') + ' / v' + (data.installed_version ?? '—') + ' · ' + period(r);
+  const ui = dashboard('Agent Harness · Growth · ' + (data.agent ?? 'semua peran'), heading, options);
+  if (previous) ui.line('Periode pembanding · ' + period(previous));
+  ui.stat('Catatan', trend(r.events, previous?.events));
+  if (r.versions.length) ui.stat('Versi pencatat', r.versions.join(', '));
+  if (!data.enabled) ui.note('Pencatatan metrik lokal nonaktif.', 'warn');
+  else if (!r.events) ui.note('Belum ada catatan untuk pilihan ini. Jalankan metrics inspect.');
+  if (quality.invalid || quality.duplicates) ui.note('Periksa penyimpanan melalui doctor. Baris rusak ' + quality.invalid + ' · duplikat ' + quality.duplicates, 'warn');
+  if (summary) overview(ui, summary);
+  if (r.topics) {
+    const { corrections, interventions } = r.topics;
+    ui.section('Topik');
+    ui.stat('Selesai', trend(r.topics.closed, previous?.topics.closed));
+    ui.stat('Koreksi per topik', trend(corrections.mean, previous?.topics.corrections.mean));
+    ui.stat('Intervensi per topik', trend(interventions.mean, previous?.topics.interventions.mean));
+    ui.stat('Target ≤3', interventions.goal);
+    ui.line('Sampel koreksi ' + corrections.samples + ' · intervensi terverifikasi ' + interventions.samples);
+    if (r.topics.undated_all) ui.note(r.topics.undated_all + ' topik tanpa tanggal tidak masuk perbandingan.');
+  }
+  if (r.delegation?.by_agent.length || previous?.delegation?.by_agent.length) delegation(ui, r.delegation, previous?.delegation);
+  if (r.review) {
+    const hasReview = (period) => period && (period.drafts.samples || period.drafts.tests.samples ||
+      Object.values(period.review).some((r) => r.runs.samples || r.findings.samples || r.escapes.samples));
+    if (hasReview(r) || hasReview(previous)) reviews(ui, r, previous);
+    else if (!r.delegation) ui.note('Belum ada data review atau draf.');
+  }
+  if (r.memory || r.patterns) ui.section([r.memory && 'Memori', r.patterns && 'Knowledge'].filter(Boolean).join(' dan '));
+  if (r.memory) {
+    const { recalls, facts } = r.memory;
+    ui.bar('Pencarian berhasil', recalls.found, recalls.samples);
+    ui.bar('Fakta tepat', facts.correct, facts.assessed);
+    if (previous) ui.stat('Akurasi fakta', trend(facts.percent, previous.memory.facts.percent, '%'));
+    if (facts.unverified) ui.note('Verifikasi penggunaan ' + facts.unverified + ' fakta terhadap acuan.');
+  }
+  if (coverage) ui.bar('Pola tersedia kini', coverage.available, coverage.total);
+  if (coverage?.missing) ui.note(coverage.missing + ' service belum punya pola. Periksa knowledge.');
+  if (r.patterns) {
+    ui.bar('Kepatuhan pola', r.patterns.matched, r.patterns.decided);
+    if (previous) ui.stat('Sesuai pola', trend(r.patterns.percent, previous.patterns.percent, '%'));
+  }
+  ui.note('Retensi ' + quality.retention_days + ' hari · — berarti data belum tersedia.');
+  return ui.toString();
+}

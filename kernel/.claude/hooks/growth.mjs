@@ -1,3 +1,4 @@
+import { interactive } from './terminal.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { readJson } from './lib.mjs';
@@ -68,6 +69,10 @@ export function growth(root, cfg, opt, die) {
   const corrections = kor.length
     ? `${kor.join(', ')} · rata-rata ${(kor.reduce((a, b) => a + b, 0) / kor.length).toFixed(1)}`
     : 'belum ada data (frontmatter koreksi: di summary.md)';
+  if (interactive()) return {
+    projectMemory, profile: mem(userMd, L.user_chars), longWithoutSummary, learned: learned.length, stale: stale.map((s) => s.name),
+    counts, pending, open, imported, closed: closed.length,
+  };
   console.log(table(['bagian', 'nilai'], [
     ['memori project', projectMemory],
     ...(longWithoutSummary ? [['simpul panjang', `INFO · ${summaryHint(longWithoutSummary)}`]] : []),

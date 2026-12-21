@@ -1,3 +1,5 @@
+import { growthDashboard } from './dashboard-growth.mjs';
+import { interactive } from './terminal.mjs';
 import path from 'node:path';
 import { readJson } from './lib.mjs';
 import { AGENTS, readMetrics } from './metrics-store.mjs';
@@ -67,8 +69,11 @@ function period(r) {
     const { links, launches, activity } = r.delegation;
     if (links.samples) rows.push(['transkrip terkait', `${pct(links.percent)} · ${ratio(links.matched, links.samples)} · hilang ${links.missing} · tidak diketahui ${links.unknown}`]);
     if (launches.samples) rows.push(['tugas asinkron', `${launches.samples} dimulai · ${launches.pending} tanpa hasil akhir dalam periode ini`]);
+    if (launches.samples && launches.running !== undefined) rows.push(['status asinkron', `${launches.running} aktif · ${launches.unverified} belum terverifikasi`]);
     if (activity.samples) rows.push(['aktivitas berperan jelas', `${pct(activity.attributed_percent)} · ${ratio(activity.attributed, activity.samples)} · termasuk sesi utama`]);
     if (e.samples) rows.push(['edit terklasifikasi', `${pct(e.classified_percent)} · ${ratio(e.classified, e.samples)}`]);
+    const { cache_read_input_tokens: read, cache_creation_input_tokens: creation } = r.delegation;
+    if (read?.samples || creation?.samples) rows.push(['token cache', `baca ${val(read?.total)} · buat ${val(creation?.total)}`]);
     rows.push(['delegasi sesuai', `${pct(e.percent)} · ${ratio(e.matched, e.classified)} · tidak terklasifikasi ${val(e.unknown)} · ≥90% ${e.goal}`],
       ['percobaan tugas', `${t.samples} · selesai ${val(t.completed)} · gagal ${val(t.failed)} · timeout ${val(t.timeout)} · ulang ${val(t.retry)} · batal ${val(t.cancelled)}`],
       ['durasi tercatat', `${val(d.total)} ms · sampel ${d.samples}`],
@@ -94,7 +99,7 @@ function period(r) {
   agents(r.delegation?.by_agent);
 }
 
-export function growthReport(root, cfg, args, die) {
+export function growthReport(root, cfg, args, die, overview) {
   const { retention_days: retention, enabled } = cfg.metrics;
   const options = parse(args, retention, die);
   const topics = listTopics(root);
@@ -113,6 +118,7 @@ export function growthReport(root, cfg, args, die) {
     data.coverage_now = { total, available, missing: total - available };
   }
   if (options.json) return console.log(JSON.stringify(data, null, 2));
+  if (interactive()) return console.log(growthDashboard(data, overview, { project: path.basename(root) }));
   if (!enabled) console.log('Pencatatan metrik lokal nonaktif.');
   console.log(`Growth · harness ${val(data.installed_version)} · ${options.agent ?? 'semua peran'} · — berarti belum ada data`);
   if (enabled && !events.length && !invalid) console.log('Belum ada catatan dalam retensi. Periksa sesi dengan metrics inspect.');
