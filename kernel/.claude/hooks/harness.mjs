@@ -13,6 +13,7 @@
 //   ingat <kata>                   panggil simpul memori yang cocok + tetangganya
 //   review <svc|path repo> --clean  catat VERDICT: clean lucia-rv untuk HEAD repo (syarat push, T-07)
 //   agy-review <topik> <svc> [--base <ref>] [--audit]   opini kedua dari Antigravity CLI di salinan sementara (T-11)
+import { recordClean, recordOpinion, recordDraft } from './metrics-review.mjs';
 import { metricsCli } from './metrics-cli.mjs';
 import { doctor } from './doctor.mjs';
 import { growth } from './growth.mjs';
@@ -142,6 +143,7 @@ switch (cmd) {
     if (!target || !flag('clean')) die('pakai: harness.mjs review <service atau path repo> --clean (setelah lucia-rv VERDICT: clean, T-07)');
     const r = review.record(root, cfg, target);
     if (!r.ok) die(r.reason);
+    recordClean(root, cfg, opt('topic'), r.sha);
     console.log(`review clean dicatat: ${r.repo} ${r.branch}@${r.sha.slice(0, 8)} · push branch ini diizinkan sampai ada commit baru`);
     break;
   }
@@ -158,9 +160,11 @@ switch (cmd) {
     const { topic, reason } = resolveTopic(root, q, { fuzzy: true });
     if (!topic) die(reason);
     const r = agy.review(root, cfg, { topic, svc, base, mode: flag('audit') ? 'audit' : 'review' });
+    const run = recordOpinion(root, cfg, topic.id, r);
     if (!r.ok) die(r.reason);
     const { rec } = r;
     console.log(`agy ${rec.mode} ${svc} (${rec.model}): ${rec.status} · ${rec.temuan.length} temuan · base: ${rec.base} → ${path.relative(root, r.file).replace(/\\/g, '/')}`);
+    if (run) console.log(`ID temuan untuk verifikasi: ${run}-<nomor>`);
     if (rec.temuan.length) console.log(table(['#', 'severity', 'lokasi', 'temuan', 'saran'], rec.temuan.map((t, i) => [i + 1, t.severity, t.lokasi, t.temuan, t.saran || ''])));
     if (rec.ditolak_agy.length) console.log(`Ditolak agy: ${rec.ditolak_agy.join(', ')} (tidak tuntas; jangan dianggap bersih).`);
     if (rec.mencoba_menulis.length) console.log(`agy mencoba menulis di salinan: ${rec.mencoba_menulis.join(', ')} (salinan sudah dibuang; repo tidak tersentuh).`);
@@ -177,6 +181,7 @@ switch (cmd) {
     const { topic } = resolveTopic(root, q);
     if (!topic) die(`topik ${q} tidak ditemukan atau ambigu (pakai ID tanggal/slug dari topic find).`);
     const r = agyTask(root, cfg, { topic, svc, instruction });
+    recordDraft(root, cfg, topic.id, r);
     if (!r.ok) die(r.reason);
     const rel = (file) => path.relative(root, file).split(path.sep).join('/');
     console.log(`agy task ${svc}: ${r.rec.status} → ${rel(r.file)}`);

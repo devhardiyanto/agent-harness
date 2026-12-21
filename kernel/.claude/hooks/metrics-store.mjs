@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { DEFAULT_CONFIG } from './lib.mjs';
 
 export const AGENTS = Object.freeze(['nikola-be', 'hana-fe', 'kofi-ops', 'freya-dba', 'scout', 'lucia-rv', 'iris-au', 'runner', 'main', 'unknown', 'agy']);
-export const TYPES = Object.freeze(['task', 'edit', 'message', 'review', 'finding', 'escape', 'recall', 'fact', 'patch', 'pattern', 'usage', 'closed']);
+export const TYPES = Object.freeze(['task', 'edit', 'message', 'review', 'finding', 'escape', 'recall', 'fact', 'patch', 'pattern', 'test', 'usage', 'closed']);
 export const STATUSES = Object.freeze([
   'completed', 'failed', 'timeout', 'cancelled', 'retry', 'matched', 'mismatch', 'unknown', 'clean', 'blockers', 'incomplete',
   'confirmed', 'rejected', 'unverified', 'found', 'missed', 'correct', 'incorrect', 'generated', 'applied', 'modified', 'discarded', 'passed', 'skipped',

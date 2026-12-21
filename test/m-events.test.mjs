@@ -23,3 +23,23 @@ test('metrics memerlukan topik unik dan bukti, data identik dihitung sekali', ()
   wr(root, 'harness.config.json', '{"metrics":{"service_agents":{"api":"lain"}}}');
   assert.equal(hx(root, 'growth').status, 2);
 });
+
+test('review mengaitkan ID temuan dengan putusan dan bukti tanpa teks mentah', async () => {
+  const { root, rows } = fixture();
+  const { recordOpinion, recordDraft, recordClean } = await import('../kernel/.claude/hooks/metrics-review.mjs');
+  const cfg = jr(root, 'harness.config.json');
+  const rec = { status: 'tuntas', temuan: [{ temuan: 'teks privat' }] };
+  const run = recordOpinion(root, cfg, topic, { ok: true, rec });
+  const decide = (...args) => hx(root, 'metrics', topic, 'finding', run + '-1', 'confirmed', ...args);
+  assert.equal(decide('--source', 'agy').status, 1);
+  assert.equal(decide('--source', 'agy', '--evidence', 'plan.md:12').status, 0);
+  recordClean(root, cfg, topic, 'abc');
+  recordDraft(root, cfg, topic, { ok: true, rec, file: 'agy-task-api-1.json', patchFile: 'contoh.patch' });
+  const list = rows();
+  const findings = list.filter((e) => e.type === 'finding');
+  assert.equal(findings.length, 2);
+  assert.equal(findings[0].task, findings[1].task);
+  assert.equal(list.filter((e) => e.type === 'review').length, 2);
+  assert.equal(list.filter((e) => e.type === 'patch').length, 1);
+  assert.ok(!JSON.stringify(list).includes('teks privat'));
+});

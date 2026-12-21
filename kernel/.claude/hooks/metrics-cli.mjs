@@ -3,6 +3,11 @@ import { AGENTS, recordMetric } from './metrics-store.mjs';
 import { collectTranscript } from './metrics-transcript.mjs';
 
 const outcomes = {
+  review: ['clean', 'blockers', 'incomplete', 'failed'],
+  finding: ['confirmed', 'rejected', 'unverified'],
+  escape: ['confirmed', 'rejected', 'unverified'],
+  patch: ['applied', 'modified', 'discarded'],
+  test: ['passed', 'failed', 'skipped'],
   task: ['completed', 'failed', 'timeout', 'cancelled', 'retry'],
   edit: ['matched', 'mismatch', 'unknown'],
 };
@@ -36,10 +41,11 @@ export async function metricsCli(root, cfg, args, die) {
     return die('Pakai metrics <topik> <jenis> <id> <status> [--agent <peran>] [--source <sumber>] [--evidence <rujukan>]');
   }
   const source = opt['--source'] ?? 'manual';
-  const agent = opt['--agent'] ?? 'unknown';
+  const agent = opt['--agent'] ?? (source === 'agy' ? 'agy' : source === 'lucia' ? 'lucia-rv' : 'unknown');
   const evidence = opt['--evidence'];
   if (!['manual', 'lucia', 'agy'].includes(source) || !AGENTS.includes(agent)) return die('Peran atau sumber tidak dikenal.');
   if (status !== 'unverified' && status !== 'unknown' && !evidence) return die('Perlu --evidence berupa rujukan ke bukti pemeriksaan.');
+  if (['review', 'finding', 'escape'].includes(type) && source === 'manual') return die('Pilih --source lucia atau agy.');
   const id = JSON.stringify([source, task, status, evidence]);
   if (!recordMetric(root, cfg, { topic, type, task, status, agent, source, evidence, id })) return die('Gagal menyimpan metrik lokal.');
   console.log('Metrik diterima. ID yang sama dengan bukti dan status sama dihitung sekali.');
