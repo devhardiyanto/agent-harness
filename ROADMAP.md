@@ -16,7 +16,8 @@ Sisa pekerjaan harness 2.x. Yang sudah rilis tercatat di `CHANGELOG.md`; rencana
 | M | 2.9.0 · minor | Ukur hasil delegasi, review dan penggunaan memori di `growth`. |
 | O | 2.10.0 · minor | Inspeksi sesi dan pengukuran aktivitas per peran sebelum benchmark. |
 | P | 2.11.0 · minor | Validasi hasil tugas, rincian pengukuran dan dashboard terminal. |
-| N | Evaluasi setelah P | Jalankan benchmark setelah mengecek cakupan data. |
+| Q | 2.11.1 · patch | Cocokkan hasil antrean dengan peluncuran dan jelaskan penyebab tugas belum terverifikasi. |
+| N | Evaluasi setelah QA paket Q | Jalankan benchmark setelah mengecek cakupan data. |
 
 Patch memperbaiki perilaku yang dijanjikan. Minor menambah kemampuan yang kompatibel. Perubahan kontrak publik yang memutus kompatibilitas perlu migrasi atau rilis mayor. Perubahan roadmap dan hasil eksperimen saja tidak menaikkan versi.
 

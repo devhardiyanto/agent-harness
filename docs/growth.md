@@ -1,4 +1,4 @@
-# Growth 2.11.0
+# Growth 2.11.1
 
 Jalankan dari root project yang sudah dipasangi harness. `growth` tanpa opsi mempertahankan ringkasan lama, lalu menampilkan metrik periode kini. Ringkasan lama tetap memperbarui cache knowledge. Perintah laporan dengan filter atau JSON tidak menulis cache.
 
@@ -38,10 +38,39 @@ HARNESS_DASHBOARD=1 node .claude/hooks/harness.mjs metrics inspect --limit 20
 
 Untuk otomasi, gunakan `--json` pada `doctor`, `metrics inspect` atau `growth`. Kolom baru bersifat tambahan. Skema laporan Growth dan inspeksi tetap 1.
 
+### Memeriksa hasil tugas latar
+
+Setelah update, jalankan dari setiap root. Perintah ini hanya membaca transkrip lokal dan tidak mengimpor metrik. Untuk memeriksa satu sesi, ganti `1234abcd` dengan awalan ID yang muncul di dashboard.
+
+```sh
+node .claude/hooks/harness.mjs metrics inspect --limit 20
+node .claude/hooks/harness.mjs metrics inspect --session 1234abcd --detail
+```
+
+Baca angka dalam urutan berikut.
+
+1. **Transkrip terkait** mengukur berapa panggilan yang punya berkas anak cocok. Sebuah berkas anak bisa ada walau hasil akhirnya belum diketahui.
+2. **Kategori dikenali** mencakup spesialis, alias, bawaan dan plugin. Untuk kompatibilitas skema 1, `agents.unknown` di JSON masih mencakup bawaan dan plugin. Lihat `identities` untuk rinciannya.
+3. **Hasil akhir** menghitung selesai, gagal, timeout dan batal dibagi semua panggilan langsung. **Berhasil dari hasil akhir** membagi jumlah selesai dengan jumlah hasil akhir. Misalnya 10 panggilan dengan 6 selesai, 2 gagal dan 2 belum terverifikasi menghasilkan cakupan 8/10 dan keberhasilan 6/8. Tanpa hasil akhir, keberhasilan ditampilkan sebagai tanda pisah. Kualitas kode tetap perlu diuji.
+4. Di JSON setiap sesi, jumlah semua nilai `lifecycle` harus sama dengan `calls`. Jumlah `unverifiedReasons` harus sama dengan `lifecycle.unverified`. Periksa `--detail` jika jumlahnya besar. Bandingkan ID sesi yang sama karena daftar sesi terbaru berubah seiring waktu.
+
+Untuk `queue-operation`, hanya `enqueue` dan `remove` dengan satu blok XML utuh yang dapat memberikan bukti. ID tugas harus cocok dengan satu peluncuran di sesi itu, ID alat wajib cocok, dan waktu notifikasi harus paling cepat saat peluncuran. Kedua operasi bisa membawa salinan bukti yang sama. Status diambil dari isi notifikasi. Menghapus entri antrean saja tidak menandakan tugas selesai. Salinan di `api-request-blob` dan pesan pengguna biasa diabaikan.
+
+| Alasan di JSON | Makna |
+|---|---|
+| `missingId` | ID tugas atau sesi tidak tersedia atau tidak valid. |
+| `ambiguousId` | Beberapa peluncuran di sesi yang sama memakai ID tugas yang sama. |
+| `missingTool`, `toolMismatch` | ID alat hilang dari notifikasi antrean atau berbeda dari peluncuran. |
+| `early` | Waktu notifikasi mendahului peluncuran. |
+| `conflict` | Bukti identitas atau hasil akhir bertentangan pada pemindaian ini. |
+| `noNotice` | Tidak ada notifikasi yang dapat dipakai, termasuk format atau status yang tidak dikenali. |
+
+Untuk menguji impor, gunakan satu sesi yang seluruhnya membahas satu topik. Ikuti [langkah impor](#inspeksi-sesi-dan-impor) dengan topik yang sama. Bandingkan `growth --json` sesudah impor pertama dan pengulangan tanpa perubahan transkrip. Jumlah tugas dan token harus tetap. Impor ulang dapat menambahkan hasil yang belum ada. Hasil akhir lama yang sudah tersimpan tidak dihapus otomatis bila bukti baru bertentangan. Periksa konflik sebelum memakai Growth untuk evaluasi.
+
 ### Kualitas pengukuran
 
 - `lifecycle` merangkum panggilan langsung per sesi. Hasil akhir meliputi selesai, gagal, timeout dan batal. `running` hanya jika ada status aktif eksplisit pada catatan terakhir yang relevan. Ini bukan pemantauan proses secara langsung. Tugas tanpa bukti masuk `unverified`.
-- Notifikasi XML harus berbentuk blok metadata sistem yang dikenali. ID sesi, ID tugas, waktu dan ID tool bila tersedia harus cocok dengan peluncuran. Kutipan dalam pesan pengguna biasa dan teks hasil tool tidak dapat menetapkan status akhir tugas latar.
+- Notifikasi XML harus berasal dari antrean atau metadata sistem yang dikenali. ID sesi, ID tugas, waktu dan ID tool bila tersedia harus cocok dengan peluncuran. Kutipan dalam pesan pengguna biasa dan teks hasil tool tidak dapat menetapkan status akhir tugas latar.
 - `identities` memisahkan spesialis, alias, nama bawaan, nama dengan namespace plugin, peran kosong dan nama yang tak dikenal. Kategori plugin berdasarkan bentuk nama. Lima alias dari versi lama adalah `backend`, `frontend`, `devops`, `dba` dan `reviewer`. Peran lain tidak dipaksakan menjadi spesialis.
 - `dedup` membagi pengulangan menjadi pesan, alat, tumpang tindih antarberkas dan konflik. Jika dua nilai berbeda untuk ID yang sama, pemeriksaan mengutamakan nilai pertama dan menghitung konflik. Periksa konflik sebelum memakai angka untuk evaluasi.
 - `cache.read` dan `cache.creation` menghitung token pembacaan dan pembuatan cache yang dilaporkan per ID pesan. Growth menampilkan sampel dan total dalam `cache_read_input_tokens` dan `cache_creation_input_tokens`. Nilai kosong berbeda dari nol. Jangan menjumlahkan angka ini sebagai tagihan.
