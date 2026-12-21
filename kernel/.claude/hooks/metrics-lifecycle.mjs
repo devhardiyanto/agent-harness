@@ -22,6 +22,7 @@ function invalidate(call) {
 
 export function finish(call, result, part, at) {
   if (at < call.at) return;
+  if (result?.agentId != null && result?.agent_id != null && result.agentId !== result.agent_id) return invalidate(call);
   const id = result?.agentId ?? result?.agent_id;
   if (id && typeof id === 'string') {
     if (call.id && call.id !== id) return invalidate(call);
@@ -55,10 +56,13 @@ function xmlFields(content) {
   const body = text.slice(open.length, -close.length).trim();
   if (body.includes(open) || body.includes(close)) return;
   const fields = new Map();
+  let payload = false;
   const field = /<(task-id|tool-use-id|output-file|status|summary|result|usage)>([\s\S]*?)<\/\1>\s*/y;
   while (field.lastIndex < body.length) {
     const m = field.exec(body);
     if (!m || fields.has(m[1])) return;
+    if (['summary', 'result', 'usage'].includes(m[1])) payload = true;
+    else if (payload || m[2].includes('<')) return;
     fields.set(m[1], m[2].trim());
   }
   const status = fields.get('status');
@@ -78,10 +82,10 @@ export function parseNotice(row, session, time) {
   if (!structured && !metadata) return;
   const fields = xmlFields(row.message?.content ?? row.content);
   if (!fields && !structured) return;
-  const id = fields?.id ?? row.taskId ?? row.task_id ?? row.agentId;
+  const id = fields?.id ?? row.taskId ?? row.task_id ?? row.agentId ?? row.agent_id;
   const tool = fields?.tool ?? row.toolUseId ?? row.tool_use_id;
   if (!validId(id) || (tool !== undefined && !validId(tool))) return;
-  if ([row.taskId, row.task_id, row.agentId].some((value) => value !== undefined && value !== id)) return;
+  if ([row.taskId, row.task_id, row.agentId, row.agent_id].some((value) => value !== undefined && value !== id)) return;
   if ([row.toolUseId, row.tool_use_id].some((value) => value !== undefined && value !== tool)) return;
   if (fields && row.status != null && row.status !== fields.status) return;
   const raw = fields?.status ?? row.status;
