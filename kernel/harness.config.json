@@ -33,6 +33,11 @@
   "antislop": {
     "mode": "during"
   },
+  "metrics": {
+    "enabled": true,
+    "retention_days": 90,
+    "service_agents": {}
+  },
   "knowledge_check": {
     "stale_commits": 30,
     "baseline": {}
