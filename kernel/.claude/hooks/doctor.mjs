@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { readMetrics } from './metrics-store.mjs';
 import { readJson } from './lib.mjs';
 import * as memory from './memory.mjs';
 import * as knowledge from './knowledge.mjs';
@@ -10,6 +11,18 @@ import * as agy from './agy.mjs';
 import * as simpul from './simpul.mjs';
 import { junkTopics, misnamedTopics } from './topics.mjs';
 import { table, summaryHint } from './format.mjs';
+
+function checkMetrics(root, cfg, version, add) {
+  const label = 'metrik lokal';
+  const info = `harness ${version ?? '—'} · retensi ${cfg.metrics.retention_days} hari`;
+  if (!cfg.metrics.enabled) return add(label, 'INFO', `${info} · nonaktif lewat metrics.enabled`);
+  const { events, invalid, duplicates } = readMetrics(root, cfg);
+  if (invalid || duplicates) {
+    return add(label, 'PERINGATAN', `${info} · ${invalid} masalah baca/format · ${duplicates} duplikat · periksa .claude/state/metrics/`);
+  }
+  if (!events.length) return add(label, 'INFO', `${info} · belum ada catatan dalam retensi → metrics inspect`);
+  add(label, 'OK', `${info} · ${events.length} catatan · versi pencatat terakhir ${events.at(-1).version}`);
+}
 
 export function doctor(root, cfg, flag) {
   const rows = [];
@@ -23,6 +36,7 @@ export function doctor(root, cfg, flag) {
   const ver = readJson(path.join(root, '.claude', 'harness.version'));
   ok('.claude/harness.version', !!(ver && ver.version), 'node <agent-harness>/install.mjs . --update');
   ok('versi config = versi terpasang', !ver || cfg.harness_version === ver.version, `config ${cfg.harness_version} ≠ ${ver && ver.version}`);
+  checkMetrics(root, cfg, ver?.version, add);
   const settings = readJson(path.join(root, '.claude', 'settings.json'));
   ok('.claude/settings.json', !!settings, 'hilang');
   const refs = [...new Set(JSON.stringify(settings || {}).match(/\.claude\/hooks\/[\w.-]+\.mjs/g) || [])];

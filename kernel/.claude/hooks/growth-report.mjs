@@ -1,3 +1,5 @@
+import path from 'node:path';
+import { readJson } from './lib.mjs';
 import { AGENTS, readMetrics } from './metrics-store.mjs';
 import { summarize } from './metrics-report.mjs';
 import { patternCoverage } from './knowledge.mjs';
@@ -37,6 +39,20 @@ function parse(args, retention, die) {
 const val = (n) => n ?? '—';
 const pct = (n) => n == null ? '—' : n + '%';
 const ratio = (a, b) => b ? `${a}/${b}` : '—';
+function agents(items) {
+  if (!items?.length) return;
+  const work = items.map((t) => [
+    t.agent, val(t.activity.bash), val(t.activity.read), val(t.activity.write), ratio(t.edits.matched, t.edits.classified), val(t.edits.unknown),
+    val(t.duration_ms.total), val(t.input_tokens.total), val(t.output_tokens.total),
+  ]);
+  console.log('\nPeran · tulis = panggilan alat · sesuai = edit sesuai / terklasifikasi');
+  console.log(table(['peran', 'Bash', 'baca', 'tulis', 'sesuai', 'tak terklasifikasi', 'ms', 'input', 'output'], work));
+  const tasks = items.filter((t) => t.samples || t.launches.samples || t.links.samples).map((t) => [
+    t.agent, ratio(t.links.matched, t.links.samples), t.launches.pending, val(t.completed), val(t.failed), val(t.timeout), val(t.cancelled), val(t.retry),
+  ]);
+  if (tasks.length) console.log('\n' + table(['peran', 'transkrip', 'menunggu', 'selesai', 'gagal', 'timeout', 'batal', 'ulang'], tasks));
+}
+
 function period(r) {
   const rows = [];
   if (r.topics) {
@@ -46,19 +62,19 @@ function period(r) {
       ['pesan lanjutan teramati', `rata-rata ${val(i.observed_mean)} · sampel ${i.observed_samples} · cakupan transkrip belum dipastikan`],
       ['koreksi eksplisit', `rata-rata ${val(c.mean)} · sampel ${c.samples} · tanpa data ${c.missing}`]);
   }
-  if (r.delegation) {
+  if (r.delegation?.by_agent.length) {
     const { tasks: t, edits: e, duration_ms: d, input_tokens: input, output_tokens: output } = r.delegation;
+    const { links, launches, activity } = r.delegation;
+    if (links.samples) rows.push(['transkrip terkait', `${pct(links.percent)} · ${ratio(links.matched, links.samples)} · hilang ${links.missing} · tidak diketahui ${links.unknown}`]);
+    if (launches.samples) rows.push(['tugas asinkron', `${launches.samples} dimulai · ${launches.pending} tanpa hasil akhir dalam periode ini`]);
+    if (activity.samples) rows.push(['aktivitas berperan jelas', `${pct(activity.attributed_percent)} · ${ratio(activity.attributed, activity.samples)} · termasuk sesi utama`]);
+    if (e.samples) rows.push(['edit terklasifikasi', `${pct(e.classified_percent)} · ${ratio(e.classified, e.samples)}`]);
     rows.push(['delegasi sesuai', `${pct(e.percent)} · ${ratio(e.matched, e.classified)} · tidak terklasifikasi ${val(e.unknown)} · ≥90% ${e.goal}`],
       ['percobaan tugas', `${t.samples} · selesai ${val(t.completed)} · gagal ${val(t.failed)} · timeout ${val(t.timeout)} · ulang ${val(t.retry)} · batal ${val(t.cancelled)}`],
       ['durasi tercatat', `${val(d.total)} ms · sampel ${d.samples}`],
       ['token tercatat', `input ${val(input.total)} (${input.samples}) · output ${val(output.total)} (${output.samples})`]);
   }
-  if (r.delegation?.by_agent.length > 1) {
-    for (const t of r.delegation.by_agent) {
-      rows.push([t.agent, `${t.samples} percobaan · selesai ${t.completed} · gagal ${t.failed} · timeout ${t.timeout} · ulang ${t.retry} · batal ${t.cancelled}`]);
-    }
-  }
-  if (r.review) {
+  if (r.review && r.events) {
     for (const [source, { findings: f, runs, escapes }] of Object.entries(r.review)) {
       rows.push([`review ${source}`, `${runs.samples} · gagal ${val(runs.failed)} · tidak tuntas ${val(runs.incomplete)} · masalah lolos terkonfirmasi ${val(escapes.confirmed)}`],
         [`presisi ${source}`, `${pct(f.percent)} · valid ${val(f.confirmed)} · ditolak ${val(f.rejected)} · belum diverifikasi ${val(f.unverified)}`]);
@@ -67,14 +83,15 @@ function period(r) {
     rows.push(['penerimaan draf', `${pct(p.acceptance_percent)} · utuh ${val(p.applied)} · revisi ${val(p.modified)} · dibuang ${val(p.discarded)} · belum dinilai ${val(p.generated)}`],
       ['tes draf', `lulus ${val(p.tests.passed)} · gagal ${val(p.tests.failed)} · dilewati ${val(p.tests.skipped)}`]);
   }
-  if (r.memory) {
+  if (r.memory && r.events) {
     const { recalls, facts } = r.memory;
     rows.push(['pencarian menemukan hasil', `${pct(recalls.hit_percent)} · ${ratio(recalls.found, recalls.samples)}`],
       ['fakta acuan digunakan tepat', `${pct(facts.percent)} · ${ratio(facts.correct, facts.assessed)} · belum diverifikasi ${val(facts.unverified)}`]);
   }
-  if (r.patterns) rows.push(['kepatuhan pola', `${pct(r.patterns.percent)} · ${ratio(r.patterns.matched, r.patterns.decided)} · belum diverifikasi ${val(r.patterns.unverified)}`]);
-  console.log(`\n${r.from} → ${r.to} · ${r.events} catatan · versi ${r.versions.join(', ') || '—'}`);
-  console.log(table(['metrik', 'hasil'], rows));
+  if (r.patterns && r.events) rows.push(['kepatuhan pola', `${pct(r.patterns.percent)} · ${ratio(r.patterns.matched, r.patterns.decided)} · belum diverifikasi ${val(r.patterns.unverified)}`]);
+  console.log(`\n${r.from} → ${r.to} · ${r.events} catatan · ${r.versions.length ? 'versi pencatat ' + r.versions.join(', ') : 'belum ada catatan pada pilihan ini'}`);
+  if (rows.length) console.log(table(['metrik', 'hasil'], rows));
+  agents(r.delegation?.by_agent);
 }
 
 export function growthReport(root, cfg, args, die) {
@@ -83,7 +100,9 @@ export function growthReport(root, cfg, args, die) {
   const topics = listTopics(root);
   const { events, invalid, duplicates } = readMetrics(root, cfg);
   const now = Date.now();
+  const version = readJson(path.join(root, '.claude', 'harness.version'))?.version;
   const data = {
+    installed_version: typeof version === 'string' && /^\d+\.\d+\.\d+$/.test(version) ? version : null,
     schema: 1, enabled, days: options.days, agent: options.agent ?? null,
     quality: { retention_days: retention, invalid, duplicates },
     current: summarize(topics, events, { ...options, now }),
@@ -95,7 +114,8 @@ export function growthReport(root, cfg, args, die) {
   }
   if (options.json) return console.log(JSON.stringify(data, null, 2));
   if (!enabled) console.log('Pencatatan metrik lokal nonaktif.');
-  console.log(`Growth · ${options.agent ?? 'semua peran'} · — berarti belum ada data`);
+  console.log(`Growth · harness ${val(data.installed_version)} · ${options.agent ?? 'semua peran'} · — berarti belum ada data`);
+  if (enabled && !events.length && !invalid) console.log('Belum ada catatan dalam retensi. Periksa sesi dengan metrics inspect.');
   if (data.coverage_now) console.log(`patterns.md saat ini: ${ratio(data.coverage_now.available, data.coverage_now.total)}`);
   period(data.current);
   if (data.previous) period(data.previous);
