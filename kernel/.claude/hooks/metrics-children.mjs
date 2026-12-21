@@ -1,0 +1,45 @@
+// Hanya ikuti ID dari hasil panggilan. Abaikan outputFile, prompt dan jalur yang dikirim tool.
+import fs from 'node:fs';
+import path from 'node:path';
+
+export function regular(file) {
+  const stat = fs.lstatSync(file);
+  return stat.isFile() && stat.nlink === 1;
+}
+
+function childPath(parent, id) {
+  if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) return;
+  const base = path.basename(parent).slice(0, -6);
+  if (!base || base === '.' || base === '..') return;
+  const dir = path.join(path.dirname(parent), base);
+  if (!fs.lstatSync(dir).isDirectory()) return;
+  const children = path.join(dir, 'subagents');
+  if (!fs.lstatSync(children).isDirectory()) return;
+  const child = path.join(children, 'agent-' + id + '.jsonl');
+  if (regular(child)) return child;
+}
+
+export async function followChildren(parent, calls, scan, accept) {
+  const owners = new Map();
+  for (const call of calls.values()) {
+    if (call.id) owners.set(call.id, owners.has(call.id) ? null : call);
+  }
+  for (const call of calls.values()) {
+    let status = 'unknown';
+    if (call.session && owners.get(call.id) === call && !call.conflict) {
+      try {
+        const file = childPath(parent, call.id);
+        if (file) {
+          const child = await scan(file, call);
+          if (child.confirmed && !child.conflict) {
+            accept(child);
+            status = 'matched';
+          }
+        }
+      } catch (error) {
+        if (error.code === 'ENOENT') status = 'missing';
+      }
+    }
+    call.link = status;
+  }
+}

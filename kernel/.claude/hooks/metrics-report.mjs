@@ -45,24 +45,44 @@ function goal(samples, missing, met) {
   return met ? 'tercapai' : 'belum tercapai';
 }
 
-function delegation(events) {
-  const edits = events.filter((e) => e.type === 'edit');
-  const tasks = events.filter((e) => e.type === 'task');
+const role = (event) => event.agent ?? 'unknown';
+const taskKey = (event) => [event.topic, event.session, event.source, role(event), event.task ?? event.id].join('/');
+const taskStatuses = ['completed', 'failed', 'timeout', 'retry', 'cancelled'];
+const workTypes = new Set(['task', 'launch', 'link', 'edit', 'usage', 'activity']);
+
+function workload(events) {
+  const rows = (type) => events.filter((e) => e.type === type);
+  const edits = rows('edit');
+  const tasks = rows('task');
+  const launches = rows('launch');
+  const terminal = new Set(tasks.filter((e) => taskStatuses.includes(e.status) && e.status !== 'retry').map(taskKey));
+  const linked = rows('link');
+  const activity = rows('activity');
+  const attributed = activity.filter((e) => role(e) !== 'unknown').length;
   const classified = count(edits, 'matched') + count(edits, 'mismatch');
   const matched = count(edits, 'matched');
-  const usage = events.filter((e) => e.type === 'usage');
+  const usage = rows('usage');
   return {
-    tasks: tally(tasks, ['completed', 'failed', 'timeout', 'retry', 'cancelled']),
+    tasks: tally(tasks, taskStatuses),
+    launches: { samples: launches.length, pending: launches.filter((e) => !terminal.has(taskKey(e))).length },
+    links: { ...tally(linked, ['matched', 'missing', 'unknown']), percent: rate(count(linked, 'matched'), linked.length) },
+    activity: { ...tally(activity, ['bash', 'read', 'write']), attributed, attributed_percent: rate(attributed, activity.length) },
     duration_ms: sum(tasks, 'duration_ms'),
-    by_agent: [...new Set(tasks.map((e) => e.agent ?? 'unknown'))].sort().map((agent) => ({
-      agent, ...tally(tasks.filter((e) => (e.agent ?? 'unknown') === agent), ['completed', 'failed', 'timeout', 'retry', 'cancelled']),
-    })),
     edits: {
-      ...tally(edits, ['matched', 'mismatch', 'unknown']), classified, percent: rate(matched, classified), target: 90,
-      goal: goal(classified, edits.length - classified, matched * 100 >= 90 * classified),
+      ...tally(edits, ['matched', 'mismatch', 'unknown']), classified, classified_percent: rate(classified, edits.length),
+      percent: rate(matched, classified), target: 90, goal: goal(classified, edits.length - classified, matched * 100 >= 90 * classified),
     },
     input_tokens: sum(usage, 'input_tokens'), output_tokens: sum(usage, 'output_tokens'),
   };
+}
+
+function delegation(events) {
+  const work = events.filter((e) => workTypes.has(e.type));
+  const by_agent = [...new Set(work.map(role))].sort().map((agent) => {
+    const { tasks, ...rest } = workload(work.filter((e) => role(e) === agent));
+    return { agent, ...tasks, ...rest };
+  });
+  return { ...workload(work), by_agent };
 }
 
 function validDate(s) {
@@ -119,7 +139,8 @@ export function summarize(topics, rows, { days, agent, sections, now = Date.now(
   const { from, to } = windowDates(now, days, offset);
   const inRange = rows.filter((row) => {
     const d = today(new Date(row.at));
-    return d >= from && d <= to && (!agent || row.agent === agent);
+    const actor = workTypes.has(row.type) ? role(row) : row.agent;
+    return d >= from && d <= to && (!agent || actor === agent);
   });
   const ofType = (type) => inRange.filter((e) => e.type === type);
   const report = { from, to, events: inRange.length, versions: [...new Set(inRange.map((e) => e.version))] };

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.10.0
+- Periksa sesi lokal tanpa menulis data lewat `metrics inspect`. Impor satu sesi dengan `--session` atau `--transcript`, tambahkan `--with-subagents` untuk mengikuti anak yang cocok.
+- Growth merinci aktivitas, token, tugas asinkron, kecocokan transkrip dan cakupan klasifikasi per peran. Doctor memeriksa penyimpanan metrik.
+- Pemetaan opsional `metrics.path_agents` mendukung jalur yang berbeda dalam satu service dan layout satu repo. Lihat [panduan](docs/growth.md).
+
 ## 2.9.0
 - Growth menampilkan delegasi, intervensi, review, draf, pemakaian fakta dan pola per periode. Gunakan `growth --json --days 30 --compare` untuk dua periode.
 - Pencatatan agregat lokal aktif secara bawaan dengan retensi 90 hari. Nonaktifkan lewat `metrics.enabled`. Impor transkrip memerlukan perintah eksplisit dan satu topik per berkas.

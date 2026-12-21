@@ -14,7 +14,8 @@ Sisa pekerjaan harness 2.x. Yang sudah rilis tercatat di `CHANGELOG.md`; rencana
 | K | 2.6.6 · patch | Sederhanakan kode tanpa mengubah antarmuka atau hasil. |
 | L | 2.7.0 · minor (temuan U4) · 2.8.0 (sisanya) | Tutup celah memori dan review dari U4; tambahkan audit memori dan pilihan baseline knowledge per service. |
 | M | 2.9.0 · minor | Ukur hasil delegasi, review dan penggunaan memori di `growth`. |
-| N | Evaluasi setelah M | Jalankan benchmark. Target 2.10.0 hanya jika ada fitur kompatibel yang siap dirilis. |
+| O | 2.10.0 · minor | Inspeksi sesi dan pengukuran aktivitas per peran sebelum benchmark. |
+| N | Evaluasi setelah O | Jalankan benchmark setelah mengecek cakupan data. |
 
 Patch memperbaiki perilaku yang dijanjikan. Minor menambah kemampuan yang kompatibel. Perubahan kontrak publik yang memutus kompatibilitas perlu migrasi atau rilis mayor. Perubahan roadmap dan hasil eksperimen saja tidak menaikkan versi.
 
@@ -136,6 +137,10 @@ Ditutup tanpa uji:
 | # | hal | alasan |
 |---|---|---|
 | U1 | `git-auth` untuk remote HTTPS di Windows | 2026-12-10: ketiga root nyata (25 service) memakai remote SSH beralias per akun, sehingga `git-auth` melaporkan "helper tidak perlu" untuk semuanya. Jalur HTTPS tetap tercakup test dengan `gh` tiruan; uji ulang bila ada service dengan remote HTTPS |
+
+## O · Atribusi aktivitas dan kualitas data
+
+Lihat [panduan Growth](docs/growth.md). Inspeksi lokal, korelasi anak langsung, status tugas latar, deduplikasi dan pemetaan jalur diuji dengan data sintetis. Uji lapangan perlu memeriksa kecocokan ID, notifikasi akhir, edit spesialis dan token. Ulangi impor sesi satu topik, lalu pastikan total tidak berubah. Jangan menyimpulkan biaya atau ketepatan delegasi dari jumlah file.
 
 ## N · Evaluasi harness
 

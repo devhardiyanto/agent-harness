@@ -1,5 +1,6 @@
 import { findTopic } from './topics.mjs';
 import { AGENTS, recordMetric } from './metrics-store.mjs';
+import { inspectSessions, resolveSession } from './metrics-discover.mjs';
 import { collectTranscript } from './metrics-transcript.mjs';
 
 const outcomes = {
@@ -27,12 +28,26 @@ function options(args) {
 export async function metricsCli(root, cfg, args, die) {
   if (!cfg.metrics.enabled) return die('Metrik dinonaktifkan lewat metrics.enabled.');
   const [query, type, task, status, ...flags] = args;
+  if (query === 'inspect' && (!type || type.startsWith('--'))) {
+    const inspect = (file) => collectTranscript(root, cfg, undefined, file, { inspect: true });
+    try { console.log(await inspectSessions(root, cfg, args.slice(1), inspect)); }
+    catch (error) { return die(error.message); }
+    return;
+  }
   const topic = findTopic(root, query, { exact: true })?.id;
   if (!topic) return die('Topik tidak ada atau ambigu. Pakai tanggal/slug.');
-  if (type === '--transcript') {
-    if (!task || args.length !== 3) return die('Pakai metrics <topik> --transcript <file.jsonl>');
+  if (type === '--transcript' || type === '--session') {
+    const withSubagents = status === '--with-subagents';
+    if (!task || task.startsWith('--') || args.length !== (withSubagents ? 4 : 3)) {
+      return die('Pakai metrics <topik> (--transcript <file.jsonl> | --session <8 digit hex>) [--with-subagents]');
+    }
+    let file = task;
+    if (type === '--session') {
+      try { file = resolveSession(root, task); }
+      catch (error) { return die(error.message); }
+    }
     let result;
-    try { result = await collectTranscript(root, cfg, topic, task); }
+    try { result = await collectTranscript(root, cfg, topic, file, { withSubagents }); }
     catch { return die('Transkrip lokal tidak dapat dibaca. Periksa berkas JSONL.'); }
     console.log(JSON.stringify(result));
     if (result.failed) process.exitCode = 1;

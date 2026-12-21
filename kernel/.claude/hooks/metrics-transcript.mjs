@@ -1,8 +1,11 @@
-// Impor eksplisit satu berkas JSONL per topik. Jangan mencari berkas sesi lain.
+// Baca satu sesi per topik. Berkas anak hanya lewat inspeksi atau opsi eksplisit.
 // Pakai hanya ID, waktu, hasil terstruktur dan hitungan. Isi pesan dan jalur edit tidak disimpan.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
+import { followChildren, regular } from './metrics-children.mjs';
+import { finish, taskStatus, applyNotices } from './metrics-lifecycle.mjs';
+import { expectedRole } from './metrics-path.mjs';
 import { AGENTS, recordMetrics } from './metrics-store.mjs';
 
 const isText = (v) => typeof v === 'string' && !!v.trim();
@@ -24,125 +27,183 @@ function classifyEdit(root, cfg, row, input) {
   if (!isText(file)) return;
   const cwd = isText(row.cwd) ? path.resolve(root, row.cwd) : root;
   const target = path.resolve(cwd, file);
-  const dir = path.resolve(root, cfg.services_dir || 'source-code');
+  const single = cfg.layout === 'single';
+  const dir = single ? root : path.resolve(root, cfg.services_dir || 'source-code');
   const relative = path.relative(dir, target);
-  if (path.isAbsolute(relative)) return;
-  const [service, ...parts] = relative.split(path.sep);
-  if (!cfg.services?.includes(service) || !parts.length) return;
+  if (!relative || path.isAbsolute(relative) || relative === '..' || relative.startsWith('..' + path.sep)) return;
+  const parts = relative.split(path.sep);
+  const service = single ? 'root' : parts.shift();
+  if (!single && (!cfg.services?.includes(service) || !parts.length)) return;
   const name = parts.join('/');
+  if (single && /^(?:\.claude\/|\.git\/|docs\/(?:knowledge|memory|topics|sessions)\/|harness\.config\.json$)/.test(name)) return;
   const agent = role(row.agentType ?? row.subagent_type);
-  const expected = /(^|\/)migrations?\//i.test(name) ? 'freya-dba'
-    : /^\.github\/workflows\//.test(name) ? 'kofi-ops' : role(cfg.metrics?.service_agents?.[service]);
+  const expected = expectedRole(cfg, service, name);
   const status = agent === 'unknown' || expected === 'unknown' ? 'unknown' : agent === expected ? 'matched' : 'mismatch';
   return { type: 'edit', agent, status };
 }
 
-// Peluncuran tugas asinkron belum berarti tugas selesai.
-function taskStatus(result, block) {
-  const status = result?.status;
-  if (status === 'timeout' || status === 'timed_out' || result?.error?.code === 'ETIMEDOUT') return 'timeout';
-  if (status === 'cancelled' || status === 'canceled' || status === 'interrupted') return 'cancelled';
-  if (block.is_error || status === 'failed' || status === 'error') return 'failed';
-  if (status === 'completed' || status === 'success') return 'completed';
-  // is_error boleh absen pada tool_result sukses. Blok tanpa isi atau status tetap menunggu bukti.
-  if (status == null && (block.is_error === false || (block.is_error == null && block.content != null))) return 'completed';
-}
+const actions = new Map([['Read', 'read'], ['Bash', 'bash'], ...['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].map((name) => [name, 'write'])]);
 
-function toolStart(root, cfg, row, part) {
-  if (['Task', 'Agent'].includes(part.name)) return { type: 'task', agent: role(part.input?.subagent_type) };
-  if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(part.name)) return classifyEdit(root, cfg, row, part.input);
-}
-
-function toolEnd(result, part, key, pending, emit) {
-  const event = pending.get(key);
-  if (!event) return;
-  const status = taskStatus(result, part);
-  if (!status) return;
-  pending.delete(key);
-  if (event.type === 'edit') {
-    if (status === 'completed') emit(key, event);
-  } else {
-    const duration_ms = count(result?.totalDurationMs ?? result?.duration_ms);
-    emit(key, { ...event, task: key, status, duration_ms });
-  }
-}
-
-// Hitung hanya usage yang dilaporkan langsung, tanpa menambahkan ulang total token subagent.
-function usage(row, emit) {
-  const { id, usage } = row.message;
-  if (!isText(id) || !usage) return;
-  const input_tokens = count(usage.input_tokens);
-  const output_tokens = count(usage.output_tokens);
-  if (input_tokens !== undefined || output_tokens !== undefined) {
-    emit(id, { type: 'usage', agent: role(row.agentType ?? row.subagent_type), input_tokens, output_tokens });
-  }
-}
-
-function processRow(root, cfg, row, pending, emit) {
-  const { content, id } = row.message;
+function parseRow(ctx, row, at, session, child) {
+  const { content, id, usage } = row.message;
   const parts = Array.isArray(content) ? content : [{ type: 'text', text: content }];
-  if (row.type === 'user' && userMessage(row, parts)) {
+  const explicit = row.agentType ?? row.subagent_type;
+  const actor = child?.agent ?? role(explicit ?? (ctx.extended && !row.agentId && !row.isSidechain ? 'main' : 'unknown'));
+  const emit = (key, data) => ctx.add(key, data, session, at);
+  if (!child && row.type === 'user' && userMessage(row, parts)) {
     const key = row.uuid ?? id;
-    if (!isText(key)) return false;
-    emit(key, { type: 'message' });
+    if (!isText(key)) ctx.invalid++;
+    else emit(key, { type: 'message' });
   }
-  if (row.type === 'assistant') usage(row, emit);
-  // toolUseResult hanya milik satu hasil. Jangan sebarkan ke semua tool_result dalam satu pesan.
-  const result = parts.filter((c) => c?.type === 'tool_result').length === 1 ? row.toolUseResult : undefined;
+  if (row.type === 'assistant' && isText(id) && usage) {
+    const input_tokens = count(usage.input_tokens);
+    const output_tokens = count(usage.output_tokens);
+    if (input_tokens !== undefined || output_tokens !== undefined) emit(id, { type: 'usage', agent: actor, input_tokens, output_tokens });
+  }
+  const single = parts.filter((c) => c?.type === 'tool_result').length === 1;
   for (const part of parts) {
     if (row.type === 'assistant' && part?.type === 'tool_use' && isText(part.id)) {
-      const event = toolStart(root, cfg, row, part);
-      if (event) pending.set(JSON.stringify([row.sessionId, part.id]), event);
+      const key = JSON.stringify([session, part.id]);
+      if (['Agent', 'Task'].includes(part.name)) {
+        const agent = role(part.input?.subagent_type);
+        const previous = ctx.calls.get(key);
+        if (!previous) ctx.calls.set(key, { key, session, at, agent, background: part.input?.run_in_background === true });
+        else if (previous.agent !== agent) {
+          previous.conflict = true;
+          previous.agent = 'unknown';
+        }
+        continue;
+      }
+      const status = actions.get(part.name);
+      if (ctx.extended && status) emit(key, { type: 'activity', status, agent: actor });
+      if (status === 'write') {
+        const source = child ? { ...row, agentType: actor } : row;
+        const edit = classifyEdit(ctx.root, ctx.cfg, source, part.input);
+        if (edit) ctx.edits.set(key, edit);
+      }
     }
-    if (row.type === 'user' && part?.type === 'tool_result' && isText(part.tool_use_id)) {
-      toolEnd(result, part, JSON.stringify([row.sessionId, part.tool_use_id]), pending, emit);
+    if (row.type !== 'user' || part?.type !== 'tool_result' || !isText(part.tool_use_id)) continue;
+    const key = JSON.stringify([session, part.tool_use_id]);
+    const result = single ? row.toolUseResult : undefined;
+    const call = ctx.calls.get(key);
+    // Hasil ganda tidak memiliki metadata status per panggilan. Jangan simpulkan sukses dari teks peluncuran.
+    if (call && (single || part.is_error)) finish(call, result, part, at);
+    const edit = ctx.edits.get(key);
+    const status = edit && taskStatus(result, part);
+    if (status) {
+      if (status === 'completed') emit(key, edit);
+      ctx.edits.delete(key);
     }
   }
-  return true;
 }
 
-export async function collectTranscript(root, cfg, topic, file) {
+function newContext(root, cfg, extended) {
+  return {
+    root, cfg, extended, calls: new Map(), edits: new Map(), notices: [], events: new Map(),
+    lines: 0, invalid: 0, skipped: 0, duplicates: 0, confirmed: false, conflict: false,
+    add(key, event, session, at) {
+      const id = JSON.stringify([session, event.type, key]);
+      if (this.events.has(id)) {
+        this.duplicates++;
+        return;
+      }
+      this.events.set(id, { ...event, at, id, session, source: 'transcript' });
+    },
+  };
+}
+
+async function scanFile(ctx, file, start, now, child) {
+  if (!isText(file) || !/\.jsonl$/i.test(file) || !regular(file)) throw new Error();
+  const stream = fs.createReadStream(file, { encoding: 'utf8' });
+  const lines = createInterface({ input: stream, crlfDelay: Infinity });
+  for await (const line of lines) {
+    ctx.lines++;
+    let row;
+    try { row = JSON.parse(line); } catch { ctx.invalid++; continue; }
+    if (!isText(row?.type)) { ctx.invalid++; continue; }
+    const session = isText(row.sessionId) ? row.sessionId : child?.session;
+    const time = isText(row.timestamp) ? Date.parse(row.timestamp) : NaN;
+    if (time < start || time > now) { ctx.skipped++; continue; }
+    const notice = row.type === 'task-notification' || (row.type === 'system' && row.subtype === 'task_notification');
+    if (notice && Number.isFinite(time) && session) {
+      const id = row.agentId ?? row.taskId ?? row.task_id;
+      if (isText(id)) ctx.notices.push({ id, session, at: new Date(time).toISOString(), status: row.status, duration_ms: row.duration_ms });
+      continue;
+    }
+    if (!['assistant', 'user'].includes(row.type)) { ctx.skipped++; continue; }
+    if (!Number.isFinite(time) || !row.message || typeof row.message !== 'object' || (row.message.role && row.message.role !== row.type)) { ctx.invalid++; continue; }
+    if (child) {
+      const explicit = row.agentType ?? row.subagent_type;
+      if (session !== child.session || (row.agentId && row.agentId !== child.id) || (explicit && role(explicit) !== child.agent)) ctx.conflict = true;
+      if (row.agentId !== child.id) { ctx.skipped++; continue; }
+      ctx.confirmed = true;
+    }
+    const before = ctx.events.size;
+    parseRow(ctx, row, new Date(time).toISOString(), session, child);
+    if (before === ctx.events.size && !Array.isArray(row.message.content)) ctx.skipped++;
+  }
+  applyNotices(ctx.calls, ctx.notices);
+  return ctx;
+}
+
+function outcomes(ctx, report, parent) {
+  report.pending += ctx.edits.size;
+  if (ctx.extended) report.pendingEdits += ctx.edits.size;
+  for (const call of ctx.calls.values()) {
+    const { key, agent, session, at, launched, ended, duration_ms, status } = call;
+    const add = (type, state, time, extra) => ctx.add(key, { type, agent, task: key, status: state, ...extra }, session, time);
+    if (ctx.extended) {
+      if (parent) {
+        report.calls++;
+        report.agents[agent] = (report.agents[agent] ?? 0) + 1;
+        report[call.link]++;
+        add('link', call.link, at);
+      }
+      if (launched) add('launch', 'pending', launched);
+    }
+    if (ended) add('task', status, ended, { duration_ms });
+    else report.pending++;
+  }
+}
+
+export async function collectTranscript(root, cfg, topic, file, { withSubagents = false, inspect = false } = {}) {
+  const extended = inspect || withSubagents;
   const report = { lines: 0, invalid: 0, skipped: 0, pending: 0, recorded: 0, failed: 0, counts: { message: 0, task: 0, edit: 0, usage: 0 } };
+  if (extended) Object.assign(report, {
+    pendingEdits: 0, calls: 0, matched: 0, missing: 0, unknown: 0, agents: {}, subagents: 0, duplicates: 0,
+    activity: { bash: 0, read: 0, write: 0 }, tokens: { input: null, output: null },
+  });
   if (cfg.metrics?.enabled === false || cfg.configError) throw new Error('Pencatatan metrik tidak aktif.');
   const now = Date.now();
   const start = now - (cfg.metrics?.retention_days ?? 90) * 86400000;
-  const pending = new Map();
-  const seen = new Set();
-  const batch = [];
-  const flush = () => {
-    if (!batch.length) return;
-    if (recordMetrics(root, cfg, batch, now)) report.recorded += batch.length;
-    else report.failed += batch.length;
-    batch.length = 0;
-  };
   try {
-    if (!isText(file) || !/\.jsonl$/i.test(file) || !fs.lstatSync(file).isFile()) throw new Error();
-    const input = fs.createReadStream(file, { encoding: 'utf8' });
-    const lines = createInterface({ input, crlfDelay: Infinity });
-    for await (const line of lines) {
-      report.lines++;
-      let row;
-      try { row = JSON.parse(line); } catch { report.invalid++; continue; }
-      if (!isText(row?.type)) { report.invalid++; continue; }
-      if (!['assistant', 'user'].includes(row.type)) { report.skipped++; continue; }
-      const time = isText(row.timestamp) ? Date.parse(row.timestamp) : NaN;
-      if (!Number.isFinite(time) || !row.message || typeof row.message !== 'object' || (row.message.role && row.message.role !== row.type)) { report.invalid++; continue; }
-      if (time < start || time > now) { report.skipped++; continue; }
-      const session = isText(row.sessionId) ? row.sessionId : undefined;
-      const previous = seen.size;
-      const emit = (key, event) => {
-        const id = JSON.stringify([session, event.type, key]);
-        if (seen.has(id)) return;
-        seen.add(id);
-        batch.push({ ...event, at: new Date(time).toISOString(), id, topic, session, source: 'transcript' });
-        report.counts[event.type]++;
-        if (batch.length >= 500) flush();
-      };
-      if (!processRow(root, cfg, row, pending, emit)) report.invalid++;
-      else if (previous === seen.size) report.skipped++;
+    const scan = (source, child) => scanFile(newContext(root, cfg, extended), source, start, now, child);
+    const parent = await scan(file);
+    const merge = (ctx) => {
+      outcomes(ctx, report, ctx === parent);
+      for (const k of ['lines', 'invalid', 'skipped']) report[k] += ctx[k];
+      if (extended) report.duplicates += ctx.duplicates;
+      if (ctx === parent) return;
+      report.subagents++;
+      for (const [id, event] of ctx.events) {
+        if (parent.events.has(id)) report.duplicates++;
+        else parent.events.set(id, event);
+      }
+    };
+    if (extended) await followChildren(file, parent.calls, scan, merge);
+    merge(parent);
+    const batch = [];
+    for (const event of parent.events.values()) {
+      if (Object.hasOwn(report.counts, event.type)) report.counts[event.type]++;
+      if (event.type === 'activity') report.activity[event.status]++;
+      if (extended && event.type === 'usage') {
+        if (event.input_tokens !== undefined) report.tokens.input = (report.tokens.input ?? 0) + event.input_tokens;
+        if (event.output_tokens !== undefined) report.tokens.output = (report.tokens.output ?? 0) + event.output_tokens;
+      }
+      if (!inspect) batch.push({ ...event, topic });
     }
-    flush();
-    report.pending = pending.size;
+    if (batch.length && recordMetrics(root, cfg, batch, now)) report.recorded = batch.length;
+    else report.failed = batch.length;
     return report;
   } catch {
     throw new Error('Tidak dapat membaca transcript. Gunakan file JSONL reguler yang dapat dibaca.');

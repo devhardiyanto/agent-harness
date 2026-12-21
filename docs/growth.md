@@ -1,4 +1,4 @@
-# Growth 2.9.0
+# Growth 2.10.0
 
 Jalankan dari root project yang sudah dipasangi harness. `growth` tanpa opsi mempertahankan ringkasan lama, lalu menampilkan metrik periode kini. Ringkasan lama tetap memperbarui cache knowledge. Perintah laporan dengan filter atau JSON tidak menulis cache.
 
@@ -12,7 +12,7 @@ node .claude/hooks/harness.mjs growth --memory --knowledge
 
 - `--days N` mencakup hari ini dan N−1 hari kalender lokal sebelumnya. Bawaan 30 hari atau masa retensi jika lebih pendek. Hari ini belum lengkap. `--compare` menampilkan N hari tepat sebelumnya, dengan syarat kedua periode muat dalam retensi.
 - `--agent` memilih event dengan peran tersebut. Ringkasan topik lintas peran tidak ditampilkan. Filter bagian dapat digabungkan. `coverage_now` selalu untuk seluruh service saat ini, tanpa menyimpulkan cakupan masa lalu.
-- `--json` berisi agregat skema 1. `null` atau tanda — berarti belum ada data. Hitungan sampel nol tetap ditampilkan. `quality` memuat retensi dan jumlah duplikat atau baris tidak valid di seluruh penyimpanan. Versi yang dilaporkan adalah versi pencatat.
+- `--json` berisi agregat skema 1. `null` atau tanda — berarti belum ada data. Hitungan sampel nol tetap ditampilkan. `quality` memuat retensi dan jumlah duplikat atau baris tidak valid di seluruh penyimpanan. Setiap periode menampilkan versi pencatat.
 - `growth --arsip <skill>` tetap operasi terpisah yang memindahkan skill. Jangan gabungkan dengan filter.
 
 ## Apa yang tercatat
@@ -45,6 +45,52 @@ Tanpa `--topic`, review clean dan ingat mencatat metrik hanya bila ada tepat sat
 Tambahkan bagian ini ke harness.config.json sesuai kebutuhan. Pemetaan bawaan kosong. Retensi 1–3650 hari. Ketika nonaktif, data lama tetap di disk dan pencatatan baru berhenti. Metrik disimpan sebagai JSONL per bulan UTC di `.claude/state/metrics/` yang diabaikan Git. Baris valid kedaluwarsa dilewati saat baca dan dibersihkan pada penulisan berikutnya. Baris rusak perlu diperiksa sendiri. Jika penyimpanan sibuk atau tidak tersedia, pencatatan otomatis bisa terlewat. Operasi utama tetap berjalan.
 
 File memuat waktu, versi, enum, angka dan hash SHA-256 untuk pengenal. Hash deterministik dapat dikaitkan antarcatatan. Perlakukan file sebagai data lokal privat. Jangan bagikan log mentah. Rujukan bukti disimpan sebagai hash, jadi pertahankan rujukan yang bisa dibaca dalam plan.md. Jangan memasukkan rahasia ke argumen terminal. Tidak ada layanan tambahan.
+
+## Inspeksi sesi dan impor 2.10.0
+
+Jalankan perintah berikut di setiap root. Perintah pertama hanya membaca lima sesi terbaru beserta transkrip anak yang dapat dihubungkan. Tidak ada penulisan metrik saat inspeksi. Gunakan `--limit 1` sampai `--limit 50` atau pilih satu sesi.
+
+```sh
+node .claude/hooks/harness.mjs metrics inspect
+node .claude/hooks/harness.mjs metrics inspect --session 1234abcd --json
+node .claude/hooks/harness.mjs metrics inspect --transcript /path/sesi.jsonl
+```
+
+Pemilih delapan digit heksadesimal mengikuti awalan UUID sesi atau hash nama untuk berkas ekspor. Pencarian dibatasi ke folder project di `~/.claude/projects` atau `$CLAUDE_CONFIG_DIR/projects`. Jika nama folder berbeda, pilihan ambigu, atau sesi berada di direktori lain, berikan jalur eksplisit. Pastikan sendiri bahwa sesi berasal dari project dan topik yang dipilih. Penyebutan nama topik dalam log belum membuktikan cakupan sesi.
+
+Setelah memeriksa satu sesi yang hanya membahas satu topik, ganti tanggal, slug, dan ID contoh berikut. Atur pemetaan dulu karena impor berulang mempertahankan klasifikasi yang sudah tersimpan.
+
+```sh
+node .claude/hooks/harness.mjs metrics 2026-01-01/contoh --session 1234abcd --with-subagents
+node .claude/hooks/harness.mjs growth --days 30
+node .claude/hooks/harness.mjs doctor
+```
+
+Tanpa `--with-subagents`, impor hanya membaca berkas induk seperti 2.9.0. Opsi ini juga berlaku dengan `--transcript`. Cakupan impor tambahan terbatas pada anak langsung. Setiap panggilan Agent/Task dipasangkan ke satu hasil lewat sesi dan ID tool. Importir hanya mengikuti `agentId` yang valid ke `<sesi>/subagents/agent-<id>.jsonl`. ID yang rancu, metadata yang bertentangan atau tautan simbolik tidak memberi atribusi. Berkas yang belum ada dapat ditemukan saat impor ulang. Teks prompt, perintah shell, jalur edit, dan isi pesan tidak disalin ke penyimpanan.
+
+### Membaca hasil
+
+- `links.percent` menghitung panggilan dengan transkrip yang cocok. `missing` menunjukkan file atau direktori yang belum ada. `unknown` mencakup bukti yang kurang atau bertentangan.
+- `launches.pending` menghitung peluncuran tanpa hasil akhir di periode yang sama. Status akhir memerlukan hasil tool atau notifikasi terstruktur dengan ID yang cocok. Teks notifikasi dan baris terakhir file tidak cukup. Durasi hanya berasal dari angka yang tersedia.
+- `activity` menghitung panggilan Bash, Read dan alat tulis termasuk yang belum berhasil. Atribusi aktivitas mencakup sesi utama. Edit service untuk metrik ketepatan hanya dihitung setelah sukses. Bash tidak dianggap bukti edit.
+- Token input dan output dihitung satu kali per ID pesan dalam sesi dan topik. Total token pada hasil delegasi diabaikan agar tidak menggandakan rincian. Nilai kosong berarti data tidak tersedia. Periksa `by_agent` dengan `growth --json`. Laporan dapat berbeda dari tagihan.
+- `pending` saat impor mencakup tugas dan edit tanpa hasil. `pendingEdits` memisahkan jumlah edit yang masih menunggu. `recorded` adalah jumlah catatan diterima, termasuk yang sudah ada. Periksa jumlah event Growth sebelum dan setelah impor ulang.
+- `doctor` melaporkan status penyimpanan per root, termasuk retensi, data kosong, dan masalah baca atau duplikasi. `installed_version` pada Growth terpisah dari versi pencatat event lama.
+
+### Pemetaan untuk berbagai project
+
+Atur hanya pemetaan yang sesuai dengan repo. Pemetaan bersifat opsional dan digunakan untuk mengukur kesesuaian edit. Pemetaan tidak menugaskan spesialis. Contoh untuk service bernama `api` di bawah `services_dir` mana pun:
+
+```json
+{
+  "metrics": {
+    "service_agents": { "api": "nikola-be" },
+    "path_agents": { "api/resources/views": "hana-fe", "api/Dockerfile": "kofi-ops" }
+  }
+}
+```
+
+Untuk layout `single`, gunakan `root` sebagai nama service, misalnya `root/src/ui`. Direktori internal harness, memori, knowledge, topik dan sesi tidak masuk penyebut edit single. Gunakan slash dan huruf sesuai nama berkas. Migrasi dan workflow GitHub mendapat prioritas, kemudian jalur literal paling spesifik, lalu peran service. Jika peran aktual atau acuan tidak tersedia, edit tetap `unknown`.
 
 ## Impor opsional
 

@@ -5,8 +5,11 @@ import { createHash, randomUUID } from 'node:crypto';
 import { DEFAULT_CONFIG } from './lib.mjs';
 
 export const AGENTS = Object.freeze(['nikola-be', 'hana-fe', 'kofi-ops', 'freya-dba', 'scout', 'lucia-rv', 'iris-au', 'runner', 'main', 'unknown', 'agy']);
-export const TYPES = Object.freeze(['task', 'edit', 'message', 'review', 'finding', 'escape', 'recall', 'fact', 'patch', 'pattern', 'test', 'usage', 'closed']);
+export const TYPES = Object.freeze([
+  'activity', 'link', 'launch', 'task', 'edit', 'message', 'review', 'finding', 'escape', 'recall', 'fact', 'patch', 'pattern', 'test', 'usage', 'closed',
+]);
 export const STATUSES = Object.freeze([
+  'read', 'bash', 'write', 'pending', 'missing',
   'completed', 'failed', 'timeout', 'cancelled', 'retry', 'matched', 'mismatch', 'unknown', 'clean', 'blockers', 'incomplete',
   'confirmed', 'rejected', 'unverified', 'found', 'missed', 'correct', 'incorrect', 'generated', 'applied', 'modified', 'discarded', 'passed', 'skipped',
 ]);
@@ -126,6 +129,8 @@ function scan(dir, { start, now }, incoming = []) {
   const result = empty();
   const seen = new Set();
   const files = new Map();
+  // Impor ulang bisa menemukan berkas anak yang sebelumnya belum ada.
+  const links = new Map(incoming.filter((r) => r.type === 'link' && r.status === 'matched').map((r) => [r.id, r]));
   for (const name of fs.readdirSync(dir).sort()) {
     if (!/^\d{4}-(0[1-9]|1[0-2])\.jsonl$/.test(name)) continue;
     const file = path.join(dir, name);
@@ -146,6 +151,10 @@ function scan(dir, { start, now }, incoming = []) {
         bucket.changed = true;
         continue;
       } else if (incoming.length || Date.parse(row.at) <= now) {
+        if (row.type === 'link' && row.status !== 'matched' && links.has(row.id)) {
+          bucket.changed = true;
+          continue;
+        }
         // Penulis lain mungkin sudah mencatat ID saat proses ini menunggu kunci.
         if (seen.has(row.id)) result.duplicates++;
         else result.events.push(row);
