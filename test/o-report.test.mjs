@@ -44,7 +44,7 @@ test('O-G tampilkan peluncuran tanpa hasil terpisah dari tugas yang terbukti sel
   const start = { type: 'launch', task: 'a', agent: 'scout', status: 'pending' };
   const end = { ...start, type: 'task', status: 'completed', duration_ms: 1700 };
   const d = report([start, end, { ...start, session: 's2' }, { ...start, agent: 'kofi-ops' }, { ...start, topic: 'beda' }]);
-  assert.deepEqual(d.launches, { samples: 4, pending: 3 });
+  assert.deepEqual(d.launches, { samples: 4, pending: 3, running: 0, unverified: 3 });
   assert.equal(d.tasks.samples, 1);
   assert.equal(d.duration_ms.total, 1700);
   assert.equal(d.by_agent[0].duration_ms.total, null);

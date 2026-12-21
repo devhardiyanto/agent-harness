@@ -1,3 +1,4 @@
+import { breakdown, identities, categories } from './metrics-accounting.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { today } from './lib.mjs';
@@ -56,6 +57,8 @@ function workload(events) {
   const tasks = rows('task');
   const launches = rows('launch');
   const terminal = new Set(tasks.filter((e) => taskStatuses.includes(e.status) && e.status !== 'retry').map(taskKey));
+  const pending = launches.filter((e) => !terminal.has(taskKey(e)));
+  const running = count(pending, 'running');
   const linked = rows('link');
   const activity = rows('activity');
   const attributed = activity.filter((e) => role(e) !== 'unknown').length;
@@ -64,7 +67,11 @@ function workload(events) {
   const usage = rows('usage');
   return {
     tasks: tally(tasks, taskStatuses),
-    launches: { samples: launches.length, pending: launches.filter((e) => !terminal.has(taskKey(e))).length },
+    launches: { samples: launches.length, pending: pending.length, running, unverified: pending.length - running },
+    identities: breakdown(identities, linked, 'identity'),
+    writes: breakdown(categories, activity.filter((a) => a.status === 'write'), 'category'),
+    cache_read_input_tokens: sum(usage, 'cache_read_input_tokens'),
+    cache_creation_input_tokens: sum(usage, 'cache_creation_input_tokens'),
     links: { ...tally(linked, ['matched', 'missing', 'unknown']), percent: rate(count(linked, 'matched'), linked.length) },
     activity: { ...tally(activity, ['bash', 'read', 'write']), attributed, attributed_percent: rate(attributed, activity.length) },
     duration_ms: sum(tasks, 'duration_ms'),
