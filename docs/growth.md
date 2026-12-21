@@ -1,4 +1,4 @@
-# Growth 2.10.0
+# Growth 2.11.0
 
 Jalankan dari root project yang sudah dipasangi harness. `growth` tanpa opsi mempertahankan ringkasan lama, lalu menampilkan metrik periode kini. Ringkasan lama tetap memperbarui cache knowledge. Perintah laporan dengan filter atau JSON tidak menulis cache.
 
@@ -14,6 +14,39 @@ node .claude/hooks/harness.mjs growth --memory --knowledge
 - `--agent` memilih event dengan peran tersebut. Ringkasan topik lintas peran tidak ditampilkan. Filter bagian dapat digabungkan. `coverage_now` selalu untuk seluruh service saat ini, tanpa menyimpulkan cakupan masa lalu.
 - `--json` berisi agregat skema 1. `null` atau tanda — berarti belum ada data. Hitungan sampel nol tetap ditampilkan. `quality` memuat retensi dan jumlah duplikat atau baris tidak valid di seluruh penyimpanan. Setiap periode menampilkan versi pencatat.
 - `growth --arsip <skill>` tetap operasi terpisah yang memindahkan skill. Jangan gabungkan dengan filter.
+
+## Dashboard terminal
+
+Di terminal interaktif, jalankan perintah langsung dari root project. `metrics inspect` membaca sesi lokal tanpa memasukkan data ke Growth. `growth` membaca catatan yang sudah disimpan dan dokumen project.
+
+```sh
+node .claude/hooks/harness.mjs metrics inspect --limit 20
+node .claude/hooks/harness.mjs metrics inspect --session 1234abcd --detail
+node .claude/hooks/harness.mjs growth --compare
+node .claude/hooks/harness.mjs doctor --detail
+node .claude/hooks/harness.mjs knowledge --detail
+node .claude/hooks/harness.mjs memori
+```
+
+Inspeksi menampilkan distribusi peran berdasarkan jumlah panggilan dan hingga lima sesi terbaru. Gunakan `--detail` untuk melihat rincian seluruh sesi yang dipilih. Di Growth, panah membandingkan nilai periode ini dengan periode sebelumnya. Hari ini masih berjalan. Angka naik tidak selalu berarti perbaikan.
+
+Warna mengikuti kemampuan terminal. Gunakan `NO_COLOR=1` untuk mematikan warna. Terminal sempit mengganti grafik dengan rasio. Keluaran pipa memakai teks tanpa ANSI. Jika Git Bash meneruskan stdout sebagai pipa, minta grafik tanpa warna dengan:
+
+```sh
+HARNESS_DASHBOARD=1 node .claude/hooks/harness.mjs metrics inspect --limit 20
+```
+
+Untuk otomasi, gunakan `--json` pada `doctor`, `metrics inspect` atau `growth`. Kolom baru bersifat tambahan. Skema laporan Growth dan inspeksi tetap 1.
+
+### Kualitas pengukuran
+
+- `lifecycle` merangkum panggilan langsung per sesi. Hasil akhir meliputi selesai, gagal, timeout dan batal. `running` hanya jika ada status aktif eksplisit pada catatan terakhir yang relevan. Ini bukan pemantauan proses secara langsung. Tugas tanpa bukti masuk `unverified`.
+- Notifikasi XML harus berbentuk blok metadata sistem yang dikenali. ID sesi, ID tugas, waktu dan ID tool bila tersedia harus cocok dengan peluncuran. Kutipan dalam pesan pengguna biasa dan teks hasil tool tidak dapat menetapkan status akhir tugas latar.
+- `identities` memisahkan spesialis, alias, nama bawaan, nama dengan namespace plugin, peran kosong dan nama yang tak dikenal. Kategori plugin berdasarkan bentuk nama. Lima alias dari versi lama adalah `backend`, `frontend`, `devops`, `dba` dan `reviewer`. Peran lain tidak dipaksakan menjadi spesialis.
+- `dedup` membagi pengulangan menjadi pesan, alat, tumpang tindih antarberkas dan konflik. Jika dua nilai berbeda untuk ID yang sama, pemeriksaan mengutamakan nilai pertama dan menghitung konflik. Periksa konflik sebelum memakai angka untuk evaluasi.
+- `cache.read` dan `cache.creation` menghitung token pembacaan dan pembuatan cache yang dilaporkan per ID pesan. Growth menampilkan sampel dan total dalam `cache_read_input_tokens` dan `cache_creation_input_tokens`. Nilai kosong berbeda dari nol. Jangan menjumlahkan angka ini sebagai tagihan.
+- `writes` mengelompokkan panggilan alat tulis berdasarkan lokasi dan ekstensi menjadi kode, dokumentasi, metadata dan lainnya. Kategori ini juga mencakup percobaan gagal. Ketepatan delegasi hanya memakai edit service yang berhasil dan dapat diklasifikasikan.
+- Tidak perlu migrasi manual dari 2.9 atau 2.10. Impor ulang sesi yang sama pada topik semula dapat melengkapi bidang kosong, menghubungkan anak, dan menambahkan hasil tugas yang sebelumnya belum ada. Waktu, versi pencatat dan token yang sudah terisi tetap dipertahankan. Retensi yang dikonfigurasi tetap berlaku.
 
 ## Apa yang tercatat
 
@@ -46,7 +79,7 @@ Tambahkan bagian ini ke harness.config.json sesuai kebutuhan. Pemetaan bawaan ko
 
 File memuat waktu, versi, enum, angka dan hash SHA-256 untuk pengenal. Hash deterministik dapat dikaitkan antarcatatan. Perlakukan file sebagai data lokal privat. Jangan bagikan log mentah. Rujukan bukti disimpan sebagai hash, jadi pertahankan rujukan yang bisa dibaca dalam plan.md. Jangan memasukkan rahasia ke argumen terminal. Tidak ada layanan tambahan.
 
-## Inspeksi sesi dan impor 2.10.0
+## Inspeksi sesi dan impor
 
 Jalankan perintah berikut di setiap root. Perintah pertama hanya membaca lima sesi terbaru beserta transkrip anak yang dapat dihubungkan. Tidak ada penulisan metrik saat inspeksi. Gunakan `--limit 1` sampai `--limit 50` atau pilih satu sesi.
 
@@ -71,7 +104,7 @@ Tanpa `--with-subagents`, impor hanya membaca berkas induk seperti 2.9.0. Opsi i
 ### Membaca hasil
 
 - `links.percent` menghitung panggilan dengan transkrip yang cocok. `missing` menunjukkan file atau direktori yang belum ada. `unknown` mencakup bukti yang kurang atau bertentangan.
-- `launches.pending` menghitung peluncuran tanpa hasil akhir di periode yang sama. Status akhir memerlukan hasil tool atau notifikasi terstruktur dengan ID yang cocok. Teks notifikasi dan baris terakhir file tidak cukup. Durasi hanya berasal dari angka yang tersedia.
+- `launches.pending` menghitung peluncuran tanpa hasil akhir di periode yang sama. Status akhir memerlukan hasil tool atau notifikasi terstruktur dengan ID yang cocok. Notifikasi tanpa identitas yang cocok dan baris terakhir file tidak cukup. Durasi hanya berasal dari angka yang tersedia.
 - `activity` menghitung panggilan Bash, Read dan alat tulis termasuk yang belum berhasil. Atribusi aktivitas mencakup sesi utama. Edit service untuk metrik ketepatan hanya dihitung setelah sukses. Bash tidak dianggap bukti edit.
 - Token input dan output dihitung satu kali per ID pesan dalam sesi dan topik. Total token pada hasil delegasi diabaikan agar tidak menggandakan rincian. Nilai kosong berarti data tidak tersedia. Periksa `by_agent` dengan `growth --json`. Laporan dapat berbeda dari tagihan.
 - `pending` saat impor mencakup tugas dan edit tanpa hasil. `pendingEdits` memisahkan jumlah edit yang masih menunggu. `recorded` adalah jumlah catatan diterima, termasuk yang sudah ada. Periksa jumlah event Growth sebelum dan setelah impor ulang.
@@ -92,17 +125,9 @@ Atur hanya pemetaan yang sesuai dengan repo. Pemetaan bersifat opsional dan digu
 
 Untuk layout `single`, gunakan `root` sebagai nama service, misalnya `root/src/ui`. Direktori internal harness, memori, knowledge, topik dan sesi tidak masuk penyebut edit single. Gunakan slash dan huruf sesuai nama berkas. Migrasi dan workflow GitHub mendapat prioritas, kemudian jalur literal paling spesifik, lalu peran service. Jika peran aktual atau acuan tidak tersedia, edit tetap `unknown`.
 
-## Impor opsional
+## Batas impor
 
-Pilih hanya transkrip yang seluruhnya membahas satu topik. Periksa dahulu dengan skrip inspeksi. Perintah berikut membaca file yang disebut secara eksplisit.
-
-```sh
-node .claude/hooks/harness.mjs metrics 2026-01-01/contoh --transcript /path/sesi.jsonl
-```
-
-Importir memakai timestamp dalam retensi, ID pesan dan pasangan tool_use/tool_result. Pesan sistem, hasil tool dan prompt subagent dikecualikan dari hitungan pesan manusia sejauh dapat dikenali. Tugas asinkron yang baru diluncurkan belum dianggap selesai. `pending` menunjukkan pasangan yang belum lengkap. Periksa juga `invalid`, `skipped` dan `failed`. `recorded` mencakup event identik yang diterima ulang tanpa menggandakan penyimpanan.
-
-Edit sukses melalui Edit, Write, MultiEdit atau NotebookEdit harus berada dalam service terdaftar. Migrasi dan workflow memiliki prioritas peran khusus. Selebihnya gunakan service_agents. Peran aktual memerlukan agentType atau subagent_type yang dikenali. Identitas yang hilang masuk unknown. Edit lewat shell tidak dihitung. Token hanya input dan output yang dilaporkan langsung per ID pesan. Tidak ada estimasi biaya atau token cache.
+Importir memakai waktu dalam retensi, ID pesan dan pasangan tool_use/tool_result. Pesan sistem, hasil alat dan prompt subagent dikecualikan dari hitungan pesan manusia sejauh dapat dikenali. Periksa juga `invalid`, `skipped` dan `failed`. Perubahan melalui shell tidak dihitung sebagai edit. Satu panggilan dengan transkrip terkait belum membuktikan tugas selesai atau peran sesuai.
 
 ## Putusan berbukti
 
