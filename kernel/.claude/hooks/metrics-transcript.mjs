@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { followChildren, regular } from './metrics-children.mjs';
-import { finish, taskStatus, applyNotices } from './metrics-lifecycle.mjs';
+import { finish, taskStatus, applyNotices, parseNotice } from './metrics-lifecycle.mjs';
 import { expectedRole } from './metrics-path.mjs';
 import { AGENTS, recordMetrics } from './metrics-store.mjs';
 
@@ -124,10 +124,9 @@ async function scanFile(ctx, file, start, now, child) {
     const session = isText(row.sessionId) ? row.sessionId : child?.session;
     const time = isText(row.timestamp) ? Date.parse(row.timestamp) : NaN;
     if (time < start || time > now) { ctx.skipped++; continue; }
-    const notice = row.type === 'task-notification' || (row.type === 'system' && row.subtype === 'task_notification');
-    if (notice && Number.isFinite(time) && session) {
-      const id = row.agentId ?? row.taskId ?? row.task_id;
-      if (isText(id)) ctx.notices.push({ id, session, at: new Date(time).toISOString(), status: row.status, duration_ms: row.duration_ms });
+    const notice = parseNotice(row, session, time);
+    if (notice) {
+      ctx.notices.push(notice);
       continue;
     }
     if (!['assistant', 'user'].includes(row.type)) { ctx.skipped++; continue; }
