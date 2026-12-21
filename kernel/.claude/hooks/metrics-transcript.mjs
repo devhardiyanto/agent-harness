@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
+import { expectedRole } from './metrics-path.mjs';
 import { AGENTS, recordMetrics } from './metrics-store.mjs';
 
 const isText = (v) => typeof v === 'string' && !!v.trim();
@@ -31,8 +32,7 @@ function classifyEdit(root, cfg, row, input) {
   if (!cfg.services?.includes(service) || !parts.length) return;
   const name = parts.join('/');
   const agent = role(row.agentType ?? row.subagent_type);
-  const expected = /(^|\/)migrations?\//i.test(name) ? 'freya-dba'
-    : /^\.github\/workflows\//.test(name) ? 'kofi-ops' : role(cfg.metrics?.service_agents?.[service]);
+  const expected = expectedRole(cfg, service, name);
   const status = agent === 'unknown' || expected === 'unknown' ? 'unknown' : agent === expected ? 'matched' : 'mismatch';
   return { type: 'edit', agent, status };
 }

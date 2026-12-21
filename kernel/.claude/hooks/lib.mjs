@@ -22,7 +22,7 @@ export const DEFAULT_CONFIG = {
   git: { host: 'github.com', default_account: null, services: {} },
   remap: { legacy_months: 2 },
   tui: { statusline: true, theme: 'kapsul', max_width: 120, background: 'dark' }, // theme: kapsul | tenang | kontras | mono; background: dark | light
-  metrics: { enabled: true, retention_days: 90, service_agents: {} },
+  metrics: { enabled: true, retention_days: 90, service_agents: {}, path_agents: {} },
   knowledge_check: { stale_commits: 30, baseline: {} }, // baseline: {"<svc>": "production"} = branch deploy per service
   learn: { memory_chars: 3000, user_chars: 1500, skill_unused_days: 60, fact_unused_days: 120 },
   update: { autoPush: false },
