@@ -74,3 +74,17 @@ test('Q tolak kutipan, operasi asing dan identitas yang tidak sesuai', async t =
   assert.equal(r.lifecycle.unverified, 8);
   assert.deepEqual(r.unverifiedReasons, { missingId: 1, ambiguousId: 2, early: 1, noNotice: 1, conflict: 1, toolMismatch: 1, missingTool: 1 });
 });
+
+test('Q notifikasi datang tak berurutan, status aktif dan konflik tidak dihitung selesai', async t => {
+  const timeout = queue('a', 'timed_out');
+  const rows = [
+    { ...timeout, content: [{ type: 'text', text: timeout.content }] }, ...launch('a'),
+    ...launch('b'), queue('b', 'running'), queue('b', 'stopped', 'remove'),
+    ...launch('c'), queue('c', 'running'),
+    ...launch('d'), { ...queue('d'), taskId: 'e' },
+    ...launch('e'), { ...queue('e'), content: queue('e').content.replace('<status>', '<status>failed</status><status>') },
+  ];
+  const r = await inspect(t, rows);
+  assert.deepEqual(r.lifecycle, { completed: 0, failed: 0, timeout: 1, cancelled: 1, running: 1, unverified: 2 });
+  assert.equal(r.unverifiedReasons.noNotice, 2);
+});
