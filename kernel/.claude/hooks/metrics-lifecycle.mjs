@@ -15,7 +15,7 @@ export function finish(call, result, part, at) {
     if (call.id && call.id !== id) call.conflict = true;
     else call.id = id;
   }
-  const asyncCall = result?.isAsync === true || ['async_launched', 'running', 'pending'].includes(result?.status);
+  const asyncCall = call.background || result?.isAsync === true || ['async_launched', 'running', 'pending'].includes(result?.status);
   if (asyncCall && !call.ended) call.launched ??= at;
   const status = taskStatus(result, part, !!call.launched);
   if (!status || call.ended) return;

@@ -76,7 +76,7 @@ function format(data, explicit) {
     const roles = Object.entries(s.agents).map(([agent, n]) => `${agent} ${n}`).join(', ');
     lines.push(
       `Panggilan ${s.calls} · terhubung ${s.matched} · hilang ${s.missing} · tidak diketahui ${s.unknown} · subagent ${s.subagents}`,
-      `Peran ${roles || '—'} · tugas dengan hasil ${s.counts.task} · menunggu hasil ${s.pending}`,
+      `Peran ${roles || '—'} · tugas dengan hasil ${s.counts.task} · tugas tertunda ${s.pending - (s.pendingEdits ?? 0)} · edit tertunda ${s.pendingEdits ?? 0}`,
       `Pesan ${s.counts.message} · edit service ${s.counts.edit} · Bash ${s.activity.bash} · baca ${s.activity.read} · tulis ${s.activity.write}`,
       `Token masuk ${s.tokens.input ?? '—'} · keluar ${s.tokens.output ?? '—'} · sampel ${s.counts.usage}`,
       `Baris ${s.lines} · rusak ${s.invalid} · dilewati ${s.skipped} · duplikat ${s.duplicates}`,

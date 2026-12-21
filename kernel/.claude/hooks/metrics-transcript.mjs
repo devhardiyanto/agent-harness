@@ -65,7 +65,13 @@ function parseRow(ctx, row, at, session, child) {
     if (row.type === 'assistant' && part?.type === 'tool_use' && isText(part.id)) {
       const key = JSON.stringify([session, part.id]);
       if (['Agent', 'Task'].includes(part.name)) {
-        if (!ctx.calls.has(key)) ctx.calls.set(key, { key, session, at, agent: role(part.input?.subagent_type) });
+        const agent = role(part.input?.subagent_type);
+        const previous = ctx.calls.get(key);
+        if (!previous) ctx.calls.set(key, { key, session, at, agent, background: part.input?.run_in_background === true });
+        else if (previous.agent !== agent) {
+          previous.conflict = true;
+          previous.agent = 'unknown';
+        }
         continue;
       }
       const status = actions.get(part.name);
@@ -80,7 +86,8 @@ function parseRow(ctx, row, at, session, child) {
     const key = JSON.stringify([session, part.tool_use_id]);
     const result = single ? row.toolUseResult : undefined;
     const call = ctx.calls.get(key);
-    if (call) finish(call, result, part, at);
+    // Hasil ganda tidak memiliki metadata status per panggilan. Jangan simpulkan sukses dari teks peluncuran.
+    if (call && (single || part.is_error)) finish(call, result, part, at);
     const edit = ctx.edits.get(key);
     const status = edit && taskStatus(result, part);
     if (status) {
@@ -141,6 +148,7 @@ async function scanFile(ctx, file, start, now, child) {
 
 function outcomes(ctx, report, parent) {
   report.pending += ctx.edits.size;
+  if (ctx.extended) report.pendingEdits += ctx.edits.size;
   for (const call of ctx.calls.values()) {
     const { key, agent, session, at, launched, ended, duration_ms, status } = call;
     const add = (type, state, time, extra) => ctx.add(key, { type, agent, task: key, status: state, ...extra }, session, time);
@@ -162,7 +170,7 @@ export async function collectTranscript(root, cfg, topic, file, { withSubagents 
   const extended = inspect || withSubagents;
   const report = { lines: 0, invalid: 0, skipped: 0, pending: 0, recorded: 0, failed: 0, counts: { message: 0, task: 0, edit: 0, usage: 0 } };
   if (extended) Object.assign(report, {
-    calls: 0, matched: 0, missing: 0, unknown: 0, agents: {}, subagents: 0, duplicates: 0,
+    pendingEdits: 0, calls: 0, matched: 0, missing: 0, unknown: 0, agents: {}, subagents: 0, duplicates: 0,
     activity: { bash: 0, read: 0, write: 0 }, tokens: { input: null, output: null },
   });
   if (cfg.metrics?.enabled === false || cfg.configError) throw new Error('Pencatatan metrik tidak aktif.');
@@ -189,8 +197,8 @@ export async function collectTranscript(root, cfg, topic, file, { withSubagents 
       if (Object.hasOwn(report.counts, event.type)) report.counts[event.type]++;
       if (event.type === 'activity') report.activity[event.status]++;
       if (extended && event.type === 'usage') {
-        if (event.input_tokens !== undefined) report.tokens.input += event.input_tokens;
-        if (event.output_tokens !== undefined) report.tokens.output += event.output_tokens;
+        if (event.input_tokens !== undefined) report.tokens.input = (report.tokens.input ?? 0) + event.input_tokens;
+        if (event.output_tokens !== undefined) report.tokens.output = (report.tokens.output ?? 0) + event.output_tokens;
       }
       if (!inspect) batch.push({ ...event, topic });
     }

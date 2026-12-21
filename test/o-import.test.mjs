@@ -128,3 +128,17 @@ test('O-H CLI terpasang menginspeksi lalu mengimpor hanya sesi pilihan', (t) => 
   assert.equal(growth.launches.pending, 1);
   assert.equal(growth.activity.read, 1);
 });
+
+test('O-H tugas latar tidak selesai karena teks, notifikasi asing atau hasil gabungan', async (t) => {
+  const combined = result('b', { status: 'completed', agentId: 'x' });
+  combined.message.content.push(...result('c').message.content);
+  const { run, events } = fixture(t, [
+    use(tool('a', 'Task', { run_in_background: true })), result('a', { agentId: 'x' }),
+    { type: 'task-notification', agentId: 'x', sessionId: 'lain', status: 'completed' },
+    use(tool('b', 'Task')), use(tool('c', 'Task')), combined,
+  ]);
+  const r = await run();
+  assert.equal(r.pending, 3);
+  assert.equal(r.counts.task, 0);
+  assert.equal(events().filter((e) => e.type === 'launch').length, 1);
+});
