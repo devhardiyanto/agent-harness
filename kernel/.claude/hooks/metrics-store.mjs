@@ -145,7 +145,8 @@ function scan(dir, { start, now }, incoming = []) {
       else if (Date.parse(row.at) < start) {
         bucket.changed = true;
         continue;
-      } else if (Date.parse(row.at) <= now) {
+      } else if (incoming.length || Date.parse(row.at) <= now) {
+        // Penulis lain mungkin sudah mencatat ID saat proses ini menunggu kunci.
         if (seen.has(row.id)) result.duplicates++;
         else result.events.push(row);
         seen.add(row.id);
