@@ -16,6 +16,7 @@
 import { recordClean, recordOpinion, recordDraft } from './metrics-review.mjs';
 import { metricsCli } from './metrics-cli.mjs';
 import { doctor } from './doctor.mjs';
+import { growthReport } from './growth-report.mjs';
 import { growth } from './growth.mjs';
 import { table } from './format.mjs';
 import { checkedConfig } from './config-check.mjs';
@@ -133,7 +134,13 @@ switch (cmd) {
     break;
   }
   case 'growth': {
-    growth(root, cfg, opt, die);
+    if (flag('arsip')) {
+      if (args.length !== 2 || args[0] !== '--arsip' || args[1].startsWith('--')) die('pakai: growth --arsip <skill>');
+      growth(root, cfg, opt, die);
+      break;
+    }
+    if (!args.length) growth(root, cfg, opt, die);
+    growthReport(root, cfg, args, die);
     break;
   }
   case 'memori':
@@ -141,11 +148,23 @@ switch (cmd) {
     memoriCli(cmd, root, cfg, args, { flag, opt, die });
     break;
   case 'review': {
-    const target = args.find((a) => !a.startsWith('--'));
-    if (!target || !flag('clean')) die('pakai: harness.mjs review <service atau path repo> --clean (setelah lucia-rv VERDICT: clean, T-07)');
+    const usage = 'pakai: harness.mjs review <service atau path repo> --clean [--topic <tanggal/slug>] (setelah lucia-rv VERDICT: clean)';
+    let target, topicId, clean = false;
+    for (let i = 0; i < args.length; i++) {
+      const value = args[i];
+      if (value === '--clean' && !clean) clean = true;
+      else if (value === '--topic' && !topicId) {
+        const query = args[++i];
+        if (!query || query.startsWith('--')) die(usage);
+        topicId = resolveTopic(root, query).topic?.id;
+        if (!topicId) die('Topik tidak ada atau ambigu. Pakai tanggal/slug.');
+      } else if (value.startsWith('--') || target) die(usage);
+      else target = value;
+    }
+    if (!target || !clean) die(usage);
     const r = review.record(root, cfg, target);
     if (!r.ok) die(r.reason);
-    recordClean(root, cfg, opt('topic'), r.sha);
+    recordClean(root, cfg, topicId, r.sha);
     console.log(`review clean dicatat: ${r.repo} ${r.branch}@${r.sha.slice(0, 8)} · push branch ini diizinkan sampai ada commit baru`);
     break;
   }

@@ -39,6 +39,7 @@ Jangan meminta user menyebut slug.
    (path berkas, PR, topik terkait)
    ```
    Frontmatter `summary.md`: `koreksi: <jumlah koreksi user di topik ini>` (untuk laporan `growth`).
+   Bila seluruh riwayat topik tersedia, hitung pesan user setelah permintaan awal (kecualikan sistem, hasil tool dan pesan agent). Catat jumlah dan rujukannya di bagian aksi dalam `plan.md`. Jalankan `node .claude/hooks/harness.mjs metrics <tanggal/slug> interventions <jumlah> --evidence plan.md:<baris>` bila metrik aktif. Bila cakupan tidak lengkap, lewati. Jangan memperkirakan atau mengisi nol.
 2. `node .claude/hooks/harness.mjs topic close <tanggal/slug>` (status closed + baris di `docs/memory/INDEX.md`). Simpul teratas dari `ingat` sejak penutupan terakhir otomatis dikuatkan (`kuat` +1); jangan `--pakai` ulang simpul yang disebut di keluarannya.
 3. Rangkuman sesi: jalankan skill `summarize` (keluaran ke `docs/sessions/YYYY-MM-DD/<slug-topik>.md`).
 4. Knowledge: untuk tiap service yang kodenya berubah di topik ini, tambahkan baris ke `## Menunggu merge` di `docs/knowledge/<svc>/summary.md`:

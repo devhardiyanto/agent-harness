@@ -55,3 +55,36 @@ test('ingat menyimpan hit dan miss lintas penutupan tanpa menganggap fakta benar
   assert.equal(hx(root, 'metrics', topic, 'fact', 'satu', 'correct', '--evidence', 'plan.md:8').status, 0);
   assert.ok(rows().some((e) => e.type === 'fact' && e.status === 'correct'));
 });
+
+test('opsi topik tidak boleh menjadi target review. Tolak duplikasi sebelum mengizinkan push', async () => {
+  const { root } = fixture();
+  const { commitAll, sh } = await import('./helpers.mjs');
+  const { reviewed } = await import('../kernel/.claude/hooks/review.mjs');
+  const { join } = await import('node:path');
+  const sha = {};
+  for (const svc of ['api', 'web']) {
+    const dir = join(root, 'source-code', svc);
+    commitAll(dir, svc);
+    sha[svc] = sh('git', ['rev-parse', 'HEAD'], dir).stdout.trim();
+  }
+  wr(root, 'docs/topics/2026-01-02/api/topic.md', '# api');
+  for (const args of [['--topic', 'api'], ['--topic', 'api', '--topic', 'api', 'web'], ['api', 'web'], ['api', '--topic']]) {
+    assert.equal(hx(root, 'review', '--clean', ...args).status, 1);
+  }
+  assert.equal(hx(root, 'review', '--topic', 'api', 'web', '--clean').status, 0);
+  assert.equal(reviewed(root, sha.api), false);
+  assert.equal(reviewed(root, sha.web), true);
+});
+
+test('dua spesialis pada tugas sama tetap terhitung dan keputusan draf memperbarui status', async () => {
+  const { root } = fixture();
+  const { recordDraft } = await import('../kernel/.claude/hooks/metrics-review.mjs');
+  recordDraft(root, jr(root, 'harness.config.json'), topic, { ok: true, rec: { status: 'tuntas' }, file: 'draft.json', patchFile: 'draft.patch' });
+  const mark = (...args) => hx(root, 'metrics', topic, ...args, '--evidence', 'plan.md:8');
+  assert.equal(mark('patch', 'draft', 'modified').status, 0);
+  for (const role of ['nikola-be', 'hana-fe']) assert.equal(mark('task', 'task1', 'completed', '--agent', role).status, 0);
+  const result = JSON.parse(hx(root, 'growth', '--json').stdout).current;
+  assert.equal(result.delegation.tasks.completed, 2);
+  assert.equal(result.drafts.samples, 1);
+  assert.equal(result.drafts.modified, 1);
+});
