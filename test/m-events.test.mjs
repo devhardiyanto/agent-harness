@@ -43,3 +43,15 @@ test('review mengaitkan ID temuan dengan putusan dan bukti tanpa teks mentah', a
   assert.equal(list.filter((e) => e.type === 'patch').length, 1);
   assert.ok(!JSON.stringify(list).includes('teks privat'));
 });
+
+test('ingat menyimpan hit dan miss lintas penutupan tanpa menganggap fakta benar', () => {
+  const { root, rows } = fixture();
+  wr(root, 'docs/memory/f/contoh.md', 'hurufunik.');
+  for (const q of ['hurufunik', 'tidakditemukan']) assert.equal(hx(root, 'ingat', '--topic', topic, q).status, 0);
+  assert.equal(hx(root, 'topic', 'close', topic).status, 0);
+  assert.deepEqual(rows().filter((e) => e.type === 'recall').map((e) => e.status), ['found', 'missed']);
+  assert.ok(!JSON.stringify(rows()).includes('hurufunik'));
+  assert.ok(!rows().some((e) => e.type === 'fact'));
+  assert.equal(hx(root, 'metrics', topic, 'fact', 'satu', 'correct', '--evidence', 'plan.md:8').status, 0);
+  assert.ok(rows().some((e) => e.type === 'fact' && e.status === 'correct'));
+});

@@ -1,4 +1,7 @@
 // CLI memori: `memori [--rapikan|--pecah|--bangun|--pakai|--arsip|--hapus|--audit]` dan `ingat <kata>` (B-06 sampai B-09).
+import { randomUUID } from 'node:crypto';
+import { metricTopic } from './metrics-review.mjs';
+import { recordMetric } from './metrics-store.mjs';
 import { table } from './format.mjs';
 import * as memory from './memory.mjs';
 import * as simpul from './simpul.mjs';
@@ -100,10 +103,14 @@ export function memoriCli(cmd, root, cfg, args, { flag, opt, die }) {
     break;
   }
   case 'ingat': {
-    const q = args.join(' ');
+    const explicit = args[0] === '--topic';
+    const q = args.slice(explicit ? 2 : 0).join(' ');
     if (!q) die('pakai: harness.mjs ingat <kata>');
     if (!simpul.isSplit(root)) { console.log('memori belum dipecah: semua fakta project sudah dimuat dari MEMORY.md. Lanjut urutan B-04 (skill, knowledge, topic find).'); break; }
     const r = simpul.recall(root, q);
+    const topic = cfg.metrics.enabled && metricTopic(root, explicit ? args[1] : undefined);
+    if (topic) recordMetric(root, cfg, { type: 'recall', source: 'harness', topic, id: randomUUID(),
+      status: r.hits.length ? 'found' : 'missed', value: r.hits.length });
     if (!r.hits.length) { console.log('tidak ada simpul yang cocok → lanjut urutan B-04 (skill, knowledge, topic find)'); break; }
     noteRecall(root, r.hits);
     console.log(table(['skor', 'simpul', 'kuat', 'isi'], r.hits.map((n) => [n.score, n.slug, n.kuat, n.isi.replace(/\s*\n\s*/g, ' ')])));
