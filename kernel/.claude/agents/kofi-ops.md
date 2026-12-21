@@ -22,4 +22,4 @@ Aturan bersama spesialis:
 
 Laporan ke pemanggil: satu baris per berkas, maksimal 10 baris total termasuk titik perubahan. Simpan diff lengkap, keluaran curl, self-check, dan bukti panjang di `docs/topics/<topik>/lampiran/<nama-tugas>-<jenis>.md`, lalu sebut path-nya. Izin menulis ke `docs/` terbatas pada lampiran topik tugas ini (T-06).
 | berkas diubah | ringkas perubahan | bukti (perintah → hasil) | sisa/risiko |
-Titik perubahan: `path:baris — logika` (maksimal 8 titik). Ambil baris dari sisi baru `git diff -U0 <base>...HEAD -- <path>` di branch kerja. Pakai `path (baru) — logika` untuk berkas baru. Simpan titik yang tidak muat dalam batas laporan di `lampiran/` dan sebut path-nya.
+Titik perubahan: `path:baris — logika` (maksimal 8 titik). Ambil baris dari sisi baru `git diff -U0 <base>...HEAD -- <path>` di branch kerja. Pakai `path (baru) — logika` untuk berkas baru. Simpan titik yang tidak muat dalam batas laporan di `lampiran/` dan sebut path-nya. Sertakan `pola: patterns.md:<baris>` per titik, termasuk di lampiran. Jika dokumen belum tersedia atau tidak ada pola terkait, tulis `pola: belum tersedia` atau `pola: tidak relevan` beserta alasan singkat.

@@ -4,7 +4,7 @@ Sisa pekerjaan harness 2.x. Yang sudah rilis tercatat di `CHANGELOG.md`; rencana
 
 ## Urutan setelah v2.6.3
 
-[Kode v2.6.3](https://github.com/devhardiyanto/agent-harness/tree/v2.6.3) menjadi titik awal. Semua paket di bawah masih direncanakan. Nomor rilis adalah target. Setiap paket dimulai dari `main` setelah paket sebelumnya masuk.
+[Kode v2.6.3](https://github.com/devhardiyanto/agent-harness/tree/v2.6.3) menjadi titik awal. I sampai L sudah diimplementasikan. Sisa uji lapangan dicatat di bawah. Nomor rilis mendatang adalah target. Setiap paket dimulai dari `main` setelah paket sebelumnya masuk.
 
 | Paket | Target | Tujuan |
 |---|---|---|
@@ -69,6 +69,8 @@ Selesai di 2.8.0:
 Belum: uji lapangan bootstrap ringkas di service baru dan pembaruan setelah merge. Keputusan format D1 tetap terbuka.
 
 ### M · Growth dan delegasi
+
+Implementasi 2.9.0 dan prosedur QA ada di [panduan Growth](docs/growth.md). Pengujian otomatis memakai fixture sintetis. Validasi lapangan masih diperlukan untuk transkrip, kelengkapan pencatatan, atribusi agent dan biaya pengukuran. Target performa menunggu bukti. Perintah posisi branch tetap usulan terpisah.
 
 Simpan hitungan lokal per topik dengan ID tugas dan versi aturan. Hindari menyimpan isi percakapan atau kode. Tampilkan periode, jumlah sampel dan data yang hilang. Jangan mengubah data yang hilang menjadi nol.
 

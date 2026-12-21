@@ -329,6 +329,17 @@ Cara kerja berulang jadi `.claude/skills/<nama>/SKILL.md` dengan frontmatter `as
 
 ### 7.4 Laporan growth
 
+Sejak 2.9.0, `growth` menambahkan laporan 30 hari. Lihat [sumber data dan contoh CLI](docs/growth.md) serta [inspeksi sumber](docs/metrics-feasibility.md).
+Metrik lokal aktif secara bawaan di `.claude/state/metrics/` dengan retensi 90 hari. Atur `"metrics": {"enabled": false}` untuk berhenti mencatat dan membaca metrik. Tidak ada impor transkrip otomatis.
+
+```bash
+node .claude/hooks/harness.mjs growth --days 30 --compare
+node .claude/hooks/harness.mjs growth --agent scout --json
+node .claude/hooks/harness.mjs growth --review --memory --knowledge
+```
+
+Untuk laporan lengkap termasuk ringkasan lama, jalankan perintah berikut.
+
 ```bash
 node .claude/hooks/harness.mjs growth
 ```

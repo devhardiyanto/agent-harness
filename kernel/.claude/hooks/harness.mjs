@@ -13,7 +13,10 @@
 //   ingat <kata>                   panggil simpul memori yang cocok + tetangganya
 //   review <svc|path repo> --clean  catat VERDICT: clean lucia-rv untuk HEAD repo (syarat push, T-07)
 //   agy-review <topik> <svc> [--base <ref>] [--audit]   opini kedua dari Antigravity CLI di salinan sementara (T-11)
+import { recordClean, recordOpinion, recordDraft } from './metrics-review.mjs';
+import { metricsCli } from './metrics-cli.mjs';
 import { doctor } from './doctor.mjs';
+import { growthReport } from './growth-report.mjs';
 import { growth } from './growth.mjs';
 import { table } from './format.mjs';
 import { checkedConfig } from './config-check.mjs';
@@ -50,6 +53,9 @@ try { cfg = loadConfig(root, checkedConfig(root)); } catch (error) {
 }
 
 switch (cmd) {
+  case 'metrics':
+    await metricsCli(root, cfg, args, die);
+    break;
   case 'topic': {
     const sub = args[0];
     if (sub === 'new') {
@@ -121,12 +127,20 @@ switch (cmd) {
       r.svc, r.state, r.updated || '-', r.base ? `${r.base}@${r.baseSha.slice(0, 7)} (${r.baseReason})` : '-',
       r.pending.length ? r.pending.map((p) => `${p.branch}@${p.sha} ${p.merged ? 'merged: ya' : 'belum merged'}`).join('; ') : '-',
     ])));
+    const coverage = knowledge.patternCoverage(root, { ...cfg, services: svcs });
+    if (coverage.missing.length) console.log(`patterns.md belum tersedia: ${coverage.missing.join(', ')}. Jalankan bootstrap lengkap untuk mendokumentasikan pola.`);
     const todo = rows.filter((r) => r.state === 'belum ada').map((r) => r.svc);
     if (todo.length) console.log(`\nBelum ada knowledge: ${todo.join(', ')} → skill bootstrap (ringkas) sebelum topik menyentuhnya.`);
     break;
   }
   case 'growth': {
-    growth(root, cfg, opt, die);
+    if (flag('arsip')) {
+      if (args.length !== 2 || args[0] !== '--arsip' || args[1].startsWith('--')) die('pakai: growth --arsip <skill>');
+      growth(root, cfg, opt, die);
+      break;
+    }
+    if (!args.length) growth(root, cfg, opt, die);
+    growthReport(root, cfg, args, die);
     break;
   }
   case 'memori':
@@ -134,10 +148,23 @@ switch (cmd) {
     memoriCli(cmd, root, cfg, args, { flag, opt, die });
     break;
   case 'review': {
-    const target = args.find((a) => !a.startsWith('--'));
-    if (!target || !flag('clean')) die('pakai: harness.mjs review <service atau path repo> --clean (setelah lucia-rv VERDICT: clean, T-07)');
+    const usage = 'pakai: harness.mjs review <service atau path repo> --clean [--topic <tanggal/slug>] (setelah lucia-rv VERDICT: clean)';
+    let target, topicId, clean = false;
+    for (let i = 0; i < args.length; i++) {
+      const value = args[i];
+      if (value === '--clean' && !clean) clean = true;
+      else if (value === '--topic' && !topicId) {
+        const query = args[++i];
+        if (!query || query.startsWith('--')) die(usage);
+        topicId = resolveTopic(root, query).topic?.id;
+        if (!topicId) die('Topik tidak ada atau ambigu. Pakai tanggal/slug.');
+      } else if (value.startsWith('--') || target) die(usage);
+      else target = value;
+    }
+    if (!target || !clean) die(usage);
     const r = review.record(root, cfg, target);
     if (!r.ok) die(r.reason);
+    recordClean(root, cfg, topicId, r.sha);
     console.log(`review clean dicatat: ${r.repo} ${r.branch}@${r.sha.slice(0, 8)} · push branch ini diizinkan sampai ada commit baru`);
     break;
   }
@@ -154,9 +181,11 @@ switch (cmd) {
     const { topic, reason } = resolveTopic(root, q, { fuzzy: true });
     if (!topic) die(reason);
     const r = agy.review(root, cfg, { topic, svc, base, mode: flag('audit') ? 'audit' : 'review' });
+    const run = recordOpinion(root, cfg, topic.id, r);
     if (!r.ok) die(r.reason);
     const { rec } = r;
     console.log(`agy ${rec.mode} ${svc} (${rec.model}): ${rec.status} · ${rec.temuan.length} temuan · base: ${rec.base} → ${path.relative(root, r.file).replace(/\\/g, '/')}`);
+    if (run) console.log(`ID temuan untuk verifikasi: ${run}-<nomor>`);
     if (rec.temuan.length) console.log(table(['#', 'severity', 'lokasi', 'temuan', 'saran'], rec.temuan.map((t, i) => [i + 1, t.severity, t.lokasi, t.temuan, t.saran || ''])));
     if (rec.ditolak_agy.length) console.log(`Ditolak agy: ${rec.ditolak_agy.join(', ')} (tidak tuntas; jangan dianggap bersih).`);
     if (rec.mencoba_menulis.length) console.log(`agy mencoba menulis di salinan: ${rec.mencoba_menulis.join(', ')} (salinan sudah dibuang; repo tidak tersentuh).`);
@@ -173,6 +202,7 @@ switch (cmd) {
     const { topic } = resolveTopic(root, q);
     if (!topic) die(`topik ${q} tidak ditemukan atau ambigu (pakai ID tanggal/slug dari topic find).`);
     const r = agyTask(root, cfg, { topic, svc, instruction });
+    recordDraft(root, cfg, topic.id, r);
     if (!r.ok) die(r.reason);
     const rel = (file) => path.relative(root, file).split(path.sep).join('/');
     console.log(`agy task ${svc}: ${r.rec.status} → ${rel(r.file)}`);
@@ -200,6 +230,6 @@ switch (cmd) {
     console.log('harness.mjs doctor | update [--all|--rollback] | topic new|list|find|use|close|active'
       + ' | remap [--apply] | git-auth [--apply] | git-auth which|repo <svc> | knowledge [svc] | growth [--arsip <skill>] | memori [--rapikan|--pecah [--apply]]'
       + ' | memori --bangun|--audit|--pakai|--arsip|--hapus <simpul> | ingat <kata> | agy-review <topik> <svc> [--base <ref>] [--audit] [--legacy-exit]'
-      + ' | agy-task <topik> <svc> "<instruksi>" | review <svc> --clean');
+      + ' | metrics <topik> <jenis> <id> <status> | agy-task <topik> <svc> "<instruksi>" | review <svc> --clean');
     if (cmd && cmd !== 'help') process.exit(EXIT.FAIL);
 }

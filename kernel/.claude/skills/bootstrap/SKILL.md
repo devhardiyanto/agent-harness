@@ -9,7 +9,7 @@ Masukan: `$ARGUMENTS` = satu nama service di `harness.config.json` → `services
 
 ## Mode
 - **Lengkap** (diminta user): seluruh langkah di bawah.
-- **Ringkas** (otomatis sebelum topik menyentuh service tanpa knowledge): hanya `summary.md` ≤ 40 baris (stack, entry point, perintah test/lint, area yang disentuh topik). Satu panggilan `scout`.
+- **Ringkas** (otomatis sebelum topik menyentuh service tanpa knowledge): hanya `summary.md` ≤ 40 baris (stack, entry point, perintah test/lint, area yang disentuh topik). Satu panggilan `scout`. Jika `patterns.md` belum tersedia, laporkan service tersebut dan tawarkan mode lengkap. Jangan membuat berkas pola kosong.
 - **Konfirmasi merge**: `node .claude/hooks/harness.mjs knowledge <svc>`. Baris "menunggu merge" yang `merged: ya` → tulis faktanya ke bagian yang sesuai, hapus barisnya, perbarui `source_commit` dan `updated`. Yang belum merged dibiarkan.
 
 ## Langkah

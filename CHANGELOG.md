@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.9.0
+- Growth menampilkan delegasi, intervensi, review, draf, pemakaian fakta dan pola per periode. Gunakan `growth --json --days 30 --compare` untuk dua periode.
+- Pencatatan agregat lokal aktif secara bawaan dengan retensi 90 hari. Nonaktifkan lewat `metrics.enabled`. Impor transkrip memerlukan perintah eksplisit dan satu topik per berkas.
+- `knowledge` melaporkan pola yang belum tersedia. Spesialis merujuk pola dan reviewer memeriksa penyimpangan.
+- Laporan lama tetap muncul pada `growth` tanpa opsi. Pemanggil yang membaca teks perlu memperhitungkan bagian baru atau memakai `--json`.
+
 ## 2.8.4
 - Bentuk jawaban mengikuti pertanyaannya (O-16): pohon untuk sebab-akibat dan alur, jalur per branch untuk posisi branch/PR/env, kartu untuk satu keputusan. Commit ditulis `sha · objektif`. Output style `harness` memuat contoh ketiganya.
 

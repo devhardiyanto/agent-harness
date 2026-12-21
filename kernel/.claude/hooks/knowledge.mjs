@@ -32,6 +32,30 @@ export const preferredBaseline = (cfg, svc) => cfg.knowledge_check?.baseline?.[s
 
 export const summaryPath = (root, svc) => path.join(root, 'docs', 'knowledge', svc, 'summary.md');
 
+// Cakupan dokumen saja. Kepatuhan terhadap pola perlu dibuktikan saat review.
+function hasPatterns(root, svc) {
+  if (!svc || svc === '.' || svc === '..' || /[\\/]/.test(svc)) return false;
+  let dir = root;
+  try {
+    for (const name of ['docs', 'knowledge', svc]) {
+      dir = path.join(dir, name);
+      if (!fs.lstatSync(dir).isDirectory()) return false;
+    }
+    const file = path.join(dir, 'patterns.md');
+    if (!fs.lstatSync(file).isFile()) return false;
+    const text = fs.readFileSync(file, 'utf8').trim();
+    return text.replace(/^---\r?\n(?:[\s\S]*?\r?\n)?---(?:\r?\n|$)/, '').trim().length > 0;
+  } catch {
+    return false;
+  }
+}
+
+export function patternCoverage(root, cfg) {
+  const services = [...new Set(cfg.services)];
+  const missing = services.filter((svc) => !hasPatterns(root, svc));
+  return { total: services.length, available: services.length - missing.length, missing };
+}
+
 // Baris di "## Menunggu merge": - <tanggal> · <topik> · <branch>@<sha> · <ringkas>
 const PENDING = /^-\s*(\d{4}-\d{2}-\d{2})\s*·\s*([^·]+?)\s*·\s*([^@\s·]+)@([0-9a-f]{7,40})\s*·\s*(.+)$/i;
 export function pendingEntries(text) {

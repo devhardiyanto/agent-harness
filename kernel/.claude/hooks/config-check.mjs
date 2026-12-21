@@ -11,7 +11,12 @@ const positive = [(v) => Number.isInteger(v) && v > 0, 'bilangan bulat positif']
 const boolean = [(v) => typeof v === 'boolean', 'boolean'];
 const string = [(v) => typeof v === 'string', 'string'];
 const choices = (...values) => [(v) => values.includes(v), 'salah satu dari ' + values.join(', ')];
+const specialists = new Set(['nikola-be', 'hana-fe', 'freya-dba', 'kofi-ops']);
+const assignments = (v) => record(v) && Object.entries(v).every(([key, agent]) => service(key) && specialists.has(agent));
 const schema = {
+  'metrics.enabled': boolean,
+  'metrics.retention_days': [(v) => Number.isInteger(v) && v >= 1 && v <= 3650, 'bilangan bulat 1–3650'],
+  'metrics.service_agents': [assignments, 'pemetaan nama service ke spesialis'],
   services_dir: [(v) => folder(v) && !['.git', '.claude'].includes(v.split('/')[0]), 'path folder relatif yang valid'],
   services: [(v) => Array.isArray(v) && v.every(service), 'daftar nama service'],
   layout: choices('single', 'multi-repo'),
