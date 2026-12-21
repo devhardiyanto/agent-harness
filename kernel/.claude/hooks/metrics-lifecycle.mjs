@@ -79,7 +79,10 @@ export function parseNotice(row, session, time) {
   if (!session || row.sessionId !== session || !Number.isFinite(time)) return;
   const structured = row.type === 'task-notification' || (row.type === 'system' && row.subtype === 'task_notification');
   const metadata = row.type === 'user' && row.isMeta === true && !row.toolUseResult && (!row.message?.role || row.message.role === 'user');
-  if (!structured && !metadata) return;
+  const queued = row.type === 'queue-operation' && ['enqueue', 'remove'].includes(row.operation);
+  if (!structured && !metadata && !queued) return;
+  // Antrean membawa XML utuh di content. Jangan ambil teks percakapan atau salinan permintaan API.
+  if (queued && (row.message != null || row.toolUseResult != null)) return;
   const fields = xmlFields(row.message?.content ?? row.content);
   if (!fields && !structured) return;
   const id = fields?.id ?? row.taskId ?? row.task_id ?? row.agentId ?? row.agent_id;
@@ -91,21 +94,42 @@ export function parseNotice(row, session, time) {
   const raw = fields?.status ?? row.status;
   const status = raw === 'running' ? raw : taskStatus({ status: raw }, {}, true);
   if (!status) return;
-  return { id, tool, session, at: new Date(time).toISOString(), status, duration_ms: fields?.duration_ms ?? duration(row.duration_ms) };
+  return { id, tool, session, queued, at: new Date(time).toISOString(), status, duration_ms: fields?.duration_ms ?? duration(row.duration_ms) };
 }
 
 export function applyNotices(calls, notices) {
   const lookup = new Map();
   for (const call of calls.values()) {
     if (call.conflict) invalidate(call);
-    if (!call.id || !call.session) continue;
+    if (!validId(call.id) || !call.session) {
+      call.reason = 'missingId';
+      continue;
+    }
     const key = JSON.stringify([call.session, call.id]);
-    lookup.set(key, lookup.has(key) ? null : call);
+    if (lookup.has(key)) {
+      const previous = lookup.get(key);
+      if (previous) previous.reason = 'ambiguousId';
+      call.reason = 'ambiguousId';
+      lookup.set(key, null);
+    } else lookup.set(key, call);
   }
-  for (const { session, id, tool, status, duration_ms, at } of notices) {
+
+  // Urutkan bukti agar duplikat enqueue/remove memakai waktu pertama, termasuk bila berkas tidak berurutan.
+  for (const { session, id, tool, status, at, duration_ms, queued } of notices.toSorted((a, b) => a.at.localeCompare(b.at))) {
     const call = lookup.get(JSON.stringify([session, id]));
-    if (!call?.launched || call.conflict || at < call.launched) continue;
-    if (tool && call.key !== JSON.stringify([session, tool])) continue;
+    if (!call?.launched || call.conflict) continue;
+    if (at < call.launched) {
+      call.reason ??= 'early';
+      continue;
+    }
+    if (queued && !tool) {
+      call.reason ??= 'missingTool';
+      continue;
+    }
+    if (tool && call.key !== JSON.stringify([session, tool])) {
+      call.reason = 'toolMismatch';
+      continue;
+    }
     finish(call, { status, duration_ms }, {}, at);
   }
 }

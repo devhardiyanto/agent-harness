@@ -3,6 +3,10 @@ import { dashboard } from './terminal.mjs';
 const labels = {
   lifecycle: { completed: 'selesai', failed: 'gagal', timeout: 'timeout', cancelled: 'batal', running: 'aktif', unverified: 'belum terverifikasi' },
   identities: { specialist: 'spesialis', alias: 'alias', builtin: 'bawaan', plugin: 'plugin', missing: 'tanpa peran', unrecognized: 'tak dikenal' },
+  unverifiedReasons: {
+    missingId: 'ID tidak ada', ambiguousId: 'ID ambigu', noNotice: 'tanpa notifikasi',
+    toolMismatch: 'ID alat berbeda', missingTool: 'ID alat tidak ada', early: 'notifikasi terlalu awal', conflict: 'bukti bertentangan',
+  },
   dedup: { message: 'pesan', tool: 'alat', overlap: 'induk/anak', conflict: 'konflik' },
   writes: { source: 'kode', documentation: 'dokumen', metadata: 'metadata', other: 'lain' },
 };
@@ -22,6 +26,37 @@ export function breakdown(key, counts) {
 
 const num = (n) => n == null ? '—' : n.toLocaleString('id-ID');
 
+// Peran bawaan dan plugin tetap tersimpan sebagai unknown pada skema 1.
+function roleCounts({ agents, identities }) {
+  const counts = { ...agents };
+  for (const kind of ['builtin', 'plugin']) {
+    const n = Math.min(counts.unknown ?? 0, identities?.[kind] ?? 0);
+    if (!n) continue;
+    counts[labels.identities[kind]] = n;
+    counts.unknown -= n;
+  }
+  return Object.entries(counts).filter(([, n]) => n > 0);
+}
+
+export function roleList(session) {
+  return roleCounts(session).map(([agent, n]) => agent + ' ' + n).join(', ');
+}
+
+// lifecycle mencakup panggilan induk. counts.task dapat mencakup tugas bertingkat.
+function finalCount(tasks) {
+  return ['completed', 'failed', 'timeout', 'cancelled'].reduce((n, key) => n + (tasks?.[key] ?? 0), 0);
+}
+
+export function resultSummary(session) {
+  const { lifecycle, calls, counts } = session;
+  if (!lifecycle) return 'hasil ' + counts.task + ' · tanpa hasil ' + (session.pending - (session.pendingEdits ?? 0));
+  const final = finalCount(lifecycle);
+  const ratio = (n, d) => d ? n + '/' + d : '—';
+  const reasons = breakdown('unverifiedReasons', session.unverifiedReasons);
+  const text = 'Hasil akhir ' + ratio(final, calls) + ' · berhasil ' + ratio(lifecycle.completed ?? 0, final);
+  return reasons ? text + ' · alasan belum terverifikasi · ' + reasons : text;
+}
+
 function sessions(ui, data, detail) {
   ui.section('Sesi terbaru');
   for (const s of data.sessions.slice(0, detail ? undefined : 5)) {
@@ -29,10 +64,10 @@ function sessions(ui, data, detail) {
       ui.note(s.session + ' · tidak dapat dibaca', 'warn');
       continue;
     }
-    const roles = Object.entries(s.agents).map(([agent, n]) => agent + ' ' + n).join(', ');
-    ui.stat(s.session, roles || 'tanpa delegasi');
+    ui.stat(s.session, roleList(s) || 'tanpa delegasi');
     if (!detail) continue;
     ui.line(s.modified + ' · ' + s.matched + '/' + s.calls + ' transkrip terhubung');
+    if (s.calls) ui.line(resultSummary(s));
     ui.line('Pesan ' + s.counts.message + ' · edit service ' + s.counts.edit + ' · Bash ' + s.activity.bash + ' · baca ' + s.activity.read + ' · tulis ' + s.activity.write);
     ui.line('Token masuk ' + num(s.tokens.input) + ' · keluar ' + num(s.tokens.output) + ' · cache baca ' + num(s.cache?.read) + ' · buat ' + num(s.cache?.creation));
     ui.line('Baris ' + num(s.lines) + ' · rusak ' + s.invalid + ' · dilewati ' + s.skipped + ' · duplikat ' + s.duplicates);
@@ -58,12 +93,12 @@ export function metricsDashboard(data, { detail, project, version, explicit, ...
   const calls = count('calls');
   const roles = new Map();
   for (const s of rows) {
-    for (const [role, n] of Object.entries(s.agents)) roles.set(role, (roles.get(role) ?? 0) + n);
+    for (const [role, n] of roleCounts(s)) roles.set(role, (roles.get(role) ?? 0) + n);
   }
   ui.stat('Panggilan', num(calls));
   if (calls) {
     ui.bar('Transkrip terkait', count('matched'), calls);
-    ui.bar('Peran dikenali', calls - (roles.get('unknown') ?? 0), calls);
+    ui.bar('Kategori dikenali', calls - (roles.get('unknown') ?? 0), calls);
     ui.section('Delegasi');
     const sorted = [...roles].sort(([a, x], [b, y]) => y - x || a.localeCompare(b));
     for (const [role, n] of sorted) ui.bar(role, n, calls);
@@ -73,7 +108,14 @@ export function metricsDashboard(data, { detail, project, version, explicit, ...
 
   const tasks = totals(rows, 'lifecycle');
   ui.section('Tugas dan aktivitas');
+  if (calls && rows.every((s) => !s.calls || s.lifecycle)) {
+    const final = finalCount(tasks);
+    ui.bar('Hasil akhir', final, calls);
+    ui.bar('Berhasil dari hasil akhir', tasks.completed ?? 0, final);
+  }
+  const reasons = breakdown('unverifiedReasons', totals(rows, 'unverifiedReasons'));
   ui.line(breakdown('lifecycle', tasks) || 'Tidak ada status tugas.');
+  if (reasons) ui.line('Belum terverifikasi · ' + reasons);
   const toolCounts = ['bash', 'read', 'write'].map((key) => sum(rows, (s) => s.activity[key]));
   const toolTotal = toolCounts.reduce((total, n) => total + n, 0);
   if (toolTotal) {

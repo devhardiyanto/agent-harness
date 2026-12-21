@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { interactive } from './terminal.mjs';
-import { metricsDashboard, breakdown } from './dashboard-metrics.mjs';
+import { metricsDashboard, breakdown, roleList, resultSummary } from './dashboard-metrics.mjs';
 import { metricHash } from './metrics-store.mjs';
 
 const usage = 'Pakai metrics inspect [--limit 1..50 | --session <8 digit hex> | --transcript <berkas.jsonl>] [--detail] [--json]';
@@ -71,9 +71,8 @@ function format(data, explicit, detail) {
   const lines = [`Inspeksi lokal · ${data.sessions.length}/${data.total} sesi · hanya baca`];
   for (const s of data.sessions) {
     if (!s.error && !detail && data.sessions.length > 1) {
-      const roles = Object.entries(s.agents).map(([name, n]) => name + ' ' + n).join(', ') || 'tanpa peran';
-      const pending = s.pending - (s.pendingEdits ?? 0);
-      lines.push(`${s.session} · ${roles} · terkait ${s.matched}/${s.calls} · hasil ${s.counts.task} · tanpa hasil ${pending} · edit ${s.counts.edit} · rusak ${s.invalid}`);
+      const roles = roleList(s) || 'tanpa peran';
+      lines.push(`${s.session} · ${roles} · terkait ${s.matched}/${s.calls} · ${resultSummary(s)} · edit ${s.counts.edit} · rusak ${s.invalid}`);
       continue;
     }
     lines.push('', `${s.session} · diperbarui ${s.modified}`);
@@ -81,10 +80,9 @@ function format(data, explicit, detail) {
       lines.push('Transkrip tidak dapat dibaca.');
       continue;
     }
-    const roles = Object.entries(s.agents).map(([agent, n]) => `${agent} ${n}`).join(', ');
     lines.push(
       `Panggilan ${s.calls} · terhubung ${s.matched} · hilang ${s.missing} · tidak diketahui ${s.unknown} · subagent ${s.subagents}`,
-      `Peran ${roles || '—'} · tugas dengan hasil ${s.counts.task} · tugas tanpa hasil akhir ${s.pending - (s.pendingEdits ?? 0)} · edit tertunda ${s.pendingEdits ?? 0}`,
+      `Peran ${roleList(s) || '—'} · ${resultSummary(s)} · edit tertunda ${s.pendingEdits ?? 0}`,
       `Pesan ${s.counts.message} · edit service ${s.counts.edit} · Bash ${s.activity.bash} · baca ${s.activity.read} · tulis ${s.activity.write}`,
       `Token masuk ${s.tokens.input ?? '—'} · keluar ${s.tokens.output ?? '—'} · sampel ${s.counts.usage}`,
       `Baris ${s.lines} · rusak ${s.invalid} · dilewati ${s.skipped} · duplikat ${s.duplicates}`,

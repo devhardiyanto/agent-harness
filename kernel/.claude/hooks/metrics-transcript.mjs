@@ -165,6 +165,10 @@ function outcomes(ctx, report, parent) {
         report.agents[agent] = (report.agents[agent] ?? 0) + 1;
         report[call.link]++;
         report.lifecycle[ended ? status : call.running ? 'running' : 'unverified']++;
+        if (!ended && !call.running) {
+          const reason = call.conflict ? 'conflict' : call.reason ?? 'noNotice';
+          report.unverifiedReasons[reason]++;
+        }
         add('link', call.link, at, { identity: call.kind });
       }
       if (launched) add('launch', call.running ? 'running' : 'pending', launched);
@@ -178,6 +182,7 @@ export async function collectTranscript(root, cfg, topic, file, { withSubagents 
   const extended = inspect || withSubagents;
   const report = { lines: 0, invalid: 0, skipped: 0, pending: 0, recorded: 0, failed: 0, counts: { message: 0, task: 0, edit: 0, usage: 0 } };
   if (extended) Object.assign(report, {
+    unverifiedReasons: { missingId: 0, ambiguousId: 0, early: 0, noNotice: 0, conflict: 0, toolMismatch: 0, missingTool: 0 },
     ...diagnostics(), pendingEdits: 0, calls: 0, matched: 0, missing: 0, unknown: 0, agents: {}, subagents: 0, duplicates: 0,
     activity: { bash: 0, read: 0, write: 0 }, tokens: { input: null, output: null },
   });

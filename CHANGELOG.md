@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.11.1
+- Inspeksi dan impor mengenali hasil tugas latar dari antrean `enqueue` dan `remove` dengan ID sesi, tugas, alat dan waktu yang sesuai. Satu tugas dihitung sekali. Bukti akhir yang bertentangan dalam satu transkrip membuat status belum terverifikasi.
+- Dashboard memisahkan agen bawaan, plugin dan peran tak dikenal. Cakupan hasil akhir, persentase selesai dan alasan tugas belum terverifikasi ditampilkan terpisah.
+- Jalankan `metrics inspect --limit 20` untuk memeriksa riwayat lokal. Impor ulang sesi satu topik dapat melengkapi hasil yang sebelumnya kosong. Lihat [panduan QA](docs/growth.md#memeriksa-hasil-tugas-latar).
+
 ## 2.11.0
 - Dashboard terminal menampilkan distribusi delegasi, aktivitas dan tren. Gunakan `metrics inspect --detail`, `doctor --detail` atau `knowledge --detail` untuk melihat rincian.
 - Tugas latar mengenali notifikasi XML dari metadata dengan identitas yang sesuai. Tugas tanpa bukti akhir dipisahkan dari status aktif eksplisit.
