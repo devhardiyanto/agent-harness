@@ -10,6 +10,8 @@ import * as gitauth from './gitauth.mjs';
 import * as agy from './agy.mjs';
 import * as simpul from './simpul.mjs';
 import { junkTopics, misnamedTopics } from './topics.mjs';
+import { interactive } from './terminal.mjs';
+import { doctorView } from './dashboard-health.mjs';
 import { table, summaryHint } from './format.mjs';
 
 function checkMetrics(root, cfg, version, add) {
@@ -62,9 +64,11 @@ export function doctor(root, cfg, flag) {
       if (other.length) add('service di luar git-auth', 'INFO', other.map((r) => `${r.svc}: ${r.status}`).join(' | ').slice(0, 300));
     }
   }
+  let fresh = 0;
   if (cfg.services.length) {
     const kn = cfg.services.map((s) => knowledge.serviceStatus(root, cfg, s));
     knowledge.writeCache(root, kn);
+    fresh = kn.filter((r) => knowledge.cacheState(r) === 'ok').length;
     const miss = kn.filter((r) => r.state === 'belum ada').map((r) => r.svc);
     const old = kn.filter((r) => r.state.startsWith('usang')).map((r) => r.svc);
     const unknown = kn.filter((r) => knowledge.cacheState(r) === 'unknown').map((r) => r.svc);
@@ -124,6 +128,8 @@ export function doctor(root, cfg, flag) {
   const leftovers = ['docs/work', 'docs/topik', 'docs/reports', '.harness'].filter((p) => fs.existsSync(path.join(root, p)));
   if (leftovers.length) add('sisa 1.x', 'INFO', `${leftovers.join(', ')} → skill remap`);
   // --json: dibaca harness-update.mjs (tanpa mencocokkan teks tabel).
-  console.log(flag('json') ? JSON.stringify(rows.map(([cek, hasil, catatan]) => ({ cek, hasil, catatan }))) : table(['cek', 'hasil', 'catatan'], rows));
+  if (flag('json')) console.log(JSON.stringify(rows.map(([cek, hasil, catatan]) => ({ cek, hasil, catatan }))));
+  else if (interactive()) console.log(doctorView(root, cfg, { rows, fresh, present: cfg.services.length - bad.length, plan, split, detail: flag('detail') }));
+  else console.log(table(['cek', 'hasil', 'catatan'], rows));
   if (rows.some((r) => r[1] === 'GAGAL')) process.exit(2);
 }

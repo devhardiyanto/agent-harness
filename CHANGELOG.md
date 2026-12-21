@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.11.0
+- Dashboard terminal menampilkan distribusi delegasi, aktivitas dan tren. Gunakan `metrics inspect --detail`, `doctor --detail` atau `knowledge --detail` untuk melihat rincian.
+- Tugas latar mengenali notifikasi XML dari metadata dengan identitas yang sesuai. Tugas tanpa bukti akhir dipisahkan dari status aktif eksplisit.
+- Inspeksi membedakan lima alias historis, kategori peran, penyebab duplikat dan jenis berkas yang ditulis. Token baca dan pembuatan cache dihitung terpisah.
+- Impor ulang dapat melengkapi catatan lama tanpa menggandakan ID yang sama. Tidak perlu migrasi manual. Lihat [panduan dan batas pengukuran](docs/growth.md).
+
 ## 2.10.0
 - Periksa sesi lokal tanpa menulis data lewat `metrics inspect`. Impor satu sesi dengan `--session` atau `--transcript`, tambahkan `--with-subagents` untuk mengikuti anak yang cocok.
 - Growth merinci aktivitas, token, tugas asinkron, kecocokan transkrip dan cakupan klasifikasi per peran. Doctor memeriksa penyimpanan metrik.

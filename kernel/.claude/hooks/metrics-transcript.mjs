@@ -4,13 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { followChildren, regular } from './metrics-children.mjs';
-import { finish, taskStatus, applyNotices } from './metrics-lifecycle.mjs';
-import { expectedRole } from './metrics-path.mjs';
-import { AGENTS, recordMetrics } from './metrics-store.mjs';
+import { finish, taskStatus, applyNotices, parseNotice } from './metrics-lifecycle.mjs';
+import { expectedRole, writeCategory } from './metrics-path.mjs';
+import { role, classifyRole } from './metrics-identity.mjs';
+import { usageCounts, diagnostics, newDedup, insertEvent, addCounts } from './metrics-accounting.mjs';
+import { recordMetrics } from './metrics-store.mjs';
 
 const isText = (v) => typeof v === 'string' && !!v.trim();
-const count = (v) => Number.isSafeInteger(v) && v >= 0 ? v : undefined;
-const role = (name) => AGENTS.includes(name) ? name : 'unknown';
 const generated = /^<(?:system-reminder|task-notification|local-command-(?:stdout|stderr|caveat)|command-name|command-message|tool_use_error|teammate-message)\b/i;
 
 function userMessage(row, parts) {
@@ -22,11 +22,18 @@ function userMessage(row, parts) {
 }
 
 // Hanya Edit/Write/MultiEdit/NotebookEdit di repo service. Peran spesialis tidak ditebak dari ekstensi atau judul tugas.
-function classifyEdit(root, cfg, row, input) {
+function writePath(root, row, input) {
   const file = input?.file_path ?? input?.notebook_path;
   if (!isText(file)) return;
   const cwd = isText(row.cwd) ? path.resolve(root, row.cwd) : root;
   const target = path.resolve(cwd, file);
+  const name = path.relative(root, target);
+  return name && !path.isAbsolute(name) && name !== '..' && !name.startsWith('..' + path.sep) ? name.split(path.sep).join('/') : undefined;
+}
+
+function classifyEdit(root, cfg, row, file) {
+  if (!file) return;
+  const target = path.resolve(root, file);
   const single = cfg.layout === 'single';
   const dir = single ? root : path.resolve(root, cfg.services_dir || 'source-code');
   const relative = path.relative(dir, target);
@@ -56,29 +63,34 @@ function parseRow(ctx, row, at, session, child) {
     else emit(key, { type: 'message' });
   }
   if (row.type === 'assistant' && isText(id) && usage) {
-    const input_tokens = count(usage.input_tokens);
-    const output_tokens = count(usage.output_tokens);
-    if (input_tokens !== undefined || output_tokens !== undefined) emit(id, { type: 'usage', agent: actor, input_tokens, output_tokens });
+    const counts = usageCounts(usage);
+    if (counts) emit(id, { type: 'usage', agent: actor, ...counts });
   }
   const single = parts.filter((c) => c?.type === 'tool_result').length === 1;
   for (const part of parts) {
     if (row.type === 'assistant' && part?.type === 'tool_use' && isText(part.id)) {
       const key = JSON.stringify([session, part.id]);
       if (['Agent', 'Task'].includes(part.name)) {
-        const agent = role(part.input?.subagent_type);
+        const { agent, kind } = classifyRole(part.input?.subagent_type);
         const previous = ctx.calls.get(key);
-        if (!previous) ctx.calls.set(key, { key, session, at, agent, background: part.input?.run_in_background === true });
+        if (!previous) ctx.calls.set(key, { key, session, at, agent, kind, background: part.input?.run_in_background === true });
         else if (previous.agent !== agent) {
+          ctx.dedup.conflict++;
+          previous.kind = 'unrecognized';
           previous.conflict = true;
           previous.agent = 'unknown';
-        }
+        } else ctx.dedup.tool++;
         continue;
       }
       const status = actions.get(part.name);
-      if (ctx.extended && status) emit(key, { type: 'activity', status, agent: actor });
+      const file = status === 'write' ? writePath(ctx.root, row, part.input) : undefined;
+      if (ctx.extended && status) {
+        const category = status === 'write' ? writeCategory(file) : undefined;
+        emit(key, { type: 'activity', status, agent: actor, category });
+      }
       if (status === 'write') {
         const source = child ? { ...row, agentType: actor } : row;
-        const edit = classifyEdit(ctx.root, ctx.cfg, source, part.input);
+        const edit = classifyEdit(ctx.root, ctx.cfg, source, file);
         if (edit) ctx.edits.set(key, edit);
       }
     }
@@ -100,14 +112,10 @@ function parseRow(ctx, row, at, session, child) {
 function newContext(root, cfg, extended) {
   return {
     root, cfg, extended, calls: new Map(), edits: new Map(), notices: [], events: new Map(),
-    lines: 0, invalid: 0, skipped: 0, duplicates: 0, confirmed: false, conflict: false,
+    lines: 0, invalid: 0, skipped: 0, dedup: newDedup(), confirmed: false, conflict: false,
     add(key, event, session, at) {
       const id = JSON.stringify([session, event.type, key]);
-      if (this.events.has(id)) {
-        this.duplicates++;
-        return;
-      }
-      this.events.set(id, { ...event, at, id, session, source: 'transcript' });
+      insertEvent(this, { ...event, at, id, session, source: 'transcript' });
     },
   };
 }
@@ -124,10 +132,9 @@ async function scanFile(ctx, file, start, now, child) {
     const session = isText(row.sessionId) ? row.sessionId : child?.session;
     const time = isText(row.timestamp) ? Date.parse(row.timestamp) : NaN;
     if (time < start || time > now) { ctx.skipped++; continue; }
-    const notice = row.type === 'task-notification' || (row.type === 'system' && row.subtype === 'task_notification');
-    if (notice && Number.isFinite(time) && session) {
-      const id = row.agentId ?? row.taskId ?? row.task_id;
-      if (isText(id)) ctx.notices.push({ id, session, at: new Date(time).toISOString(), status: row.status, duration_ms: row.duration_ms });
+    const notice = parseNotice(row, session, time);
+    if (notice) {
+      ctx.notices.push(notice);
       continue;
     }
     if (!['assistant', 'user'].includes(row.type)) { ctx.skipped++; continue; }
@@ -157,9 +164,10 @@ function outcomes(ctx, report, parent) {
         report.calls++;
         report.agents[agent] = (report.agents[agent] ?? 0) + 1;
         report[call.link]++;
-        add('link', call.link, at);
+        report.lifecycle[ended ? status : call.running ? 'running' : 'unverified']++;
+        add('link', call.link, at, { identity: call.kind });
       }
-      if (launched) add('launch', 'pending', launched);
+      if (launched) add('launch', call.running ? 'running' : 'pending', launched);
     }
     if (ended) add('task', status, ended, { duration_ms });
     else report.pending++;
@@ -170,7 +178,7 @@ export async function collectTranscript(root, cfg, topic, file, { withSubagents 
   const extended = inspect || withSubagents;
   const report = { lines: 0, invalid: 0, skipped: 0, pending: 0, recorded: 0, failed: 0, counts: { message: 0, task: 0, edit: 0, usage: 0 } };
   if (extended) Object.assign(report, {
-    pendingEdits: 0, calls: 0, matched: 0, missing: 0, unknown: 0, agents: {}, subagents: 0, duplicates: 0,
+    ...diagnostics(), pendingEdits: 0, calls: 0, matched: 0, missing: 0, unknown: 0, agents: {}, subagents: 0, duplicates: 0,
     activity: { bash: 0, read: 0, write: 0 }, tokens: { input: null, output: null },
   });
   if (cfg.metrics?.enabled === false || cfg.configError) throw new Error('Pencatatan metrik tidak aktif.');
@@ -182,24 +190,18 @@ export async function collectTranscript(root, cfg, topic, file, { withSubagents 
     const merge = (ctx) => {
       outcomes(ctx, report, ctx === parent);
       for (const k of ['lines', 'invalid', 'skipped']) report[k] += ctx[k];
-      if (extended) report.duplicates += ctx.duplicates;
+      if (extended) for (const key of Object.keys(ctx.dedup)) report.dedup[key] += ctx.dedup[key];
       if (ctx === parent) return;
       report.subagents++;
-      for (const [id, event] of ctx.events) {
-        if (parent.events.has(id)) report.duplicates++;
-        else parent.events.set(id, event);
-      }
+      for (const event of ctx.events.values()) insertEvent(parent, event, true);
     };
     if (extended) await followChildren(file, parent.calls, scan, merge);
     merge(parent);
+    if (extended) report.duplicates = Object.values(report.dedup).reduce((sum, n) => sum + n, 0);
     const batch = [];
     for (const event of parent.events.values()) {
       if (Object.hasOwn(report.counts, event.type)) report.counts[event.type]++;
-      if (event.type === 'activity') report.activity[event.status]++;
-      if (extended && event.type === 'usage') {
-        if (event.input_tokens !== undefined) report.tokens.input = (report.tokens.input ?? 0) + event.input_tokens;
-        if (event.output_tokens !== undefined) report.tokens.output = (report.tokens.output ?? 0) + event.output_tokens;
-      }
+      if (extended) addCounts(report, event);
       if (!inspect) batch.push({ ...event, topic });
     }
     if (batch.length && recordMetrics(root, cfg, batch, now)) report.recorded = batch.length;

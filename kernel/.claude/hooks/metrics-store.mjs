@@ -1,4 +1,5 @@
 // Catatan lokal. Hanya kolom di bawah yang boleh masuk disk, tanpa prompt, isi kode atau nama topik.
+import { enrich, categories, identities, usageFields } from './metrics-accounting.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -9,16 +10,16 @@ export const TYPES = Object.freeze([
   'activity', 'link', 'launch', 'task', 'edit', 'message', 'review', 'finding', 'escape', 'recall', 'fact', 'patch', 'pattern', 'test', 'usage', 'closed',
 ]);
 export const STATUSES = Object.freeze([
-  'read', 'bash', 'write', 'pending', 'missing',
+  'read', 'bash', 'write', 'pending', 'running', 'missing',
   'completed', 'failed', 'timeout', 'cancelled', 'retry', 'matched', 'mismatch', 'unknown', 'clean', 'blockers', 'incomplete',
   'confirmed', 'rejected', 'unverified', 'found', 'missed', 'correct', 'incorrect', 'generated', 'applied', 'modified', 'discarded', 'passed', 'skipped',
 ]);
 export const SOURCES = Object.freeze(['lucia', 'agy', 'manual', 'transcript', 'harness']);
 export const metricHash = (value) => createHash('sha256').update(value).digest('hex');
 
-const enums = { type: TYPES, agent: AGENTS, source: SOURCES, status: STATUSES };
+const enums = { identity: identities, category: categories, type: TYPES, agent: AGENTS, source: SOURCES, status: STATUSES };
 const identifiers = ['id', 'topic', 'task', 'session', 'evidence'];
-const numbers = ['duration_ms', 'input_tokens', 'output_tokens', 'value'];
+const numbers = ['duration_ms', ...usageFields, 'value'];
 const fields = new Set([...identifiers, ...numbers, ...Object.keys(enums), 'at']);
 const nonempty = (s) => typeof s === 'string' && s.trim().length > 0;
 const isVersion = (s) => typeof s === 'string' && /^\d+\.\d+\.\d+$/.test(s);
@@ -129,8 +130,7 @@ function scan(dir, { start, now }, incoming = []) {
   const result = empty();
   const seen = new Set();
   const files = new Map();
-  // Impor ulang bisa menemukan berkas anak yang sebelumnya belum ada.
-  const links = new Map(incoming.filter((r) => r.type === 'link' && r.status === 'matched').map((r) => [r.id, r]));
+  const updates = new Map(incoming.filter((r) => r.source === 'transcript').map((r) => [r.id, r]));
   for (const name of fs.readdirSync(dir).sort()) {
     if (!/^\d{4}-(0[1-9]|1[0-2])\.jsonl$/.test(name)) continue;
     const file = path.join(dir, name);
@@ -142,7 +142,7 @@ function scan(dir, { start, now }, incoming = []) {
     }
     const bucket = { lines: [], changed: false };
     files.set(name, bucket);
-    for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+    for (let line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
       if (!line) continue;
       let row;
       try { row = JSON.parse(line); } catch { /* dihitung sebagai baris rusak */ }
@@ -151,9 +151,12 @@ function scan(dir, { start, now }, incoming = []) {
         bucket.changed = true;
         continue;
       } else if (incoming.length || Date.parse(row.at) <= now) {
-        if (row.type === 'link' && row.status !== 'matched' && links.has(row.id)) {
-          bucket.changed = true;
-          continue;
+        if (updates.has(row.id)) {
+          const next = enrich(row, updates.get(row.id));
+          if (next) {
+            line = JSON.stringify(next);
+            bucket.changed = true;
+          }
         }
         // Penulis lain mungkin sudah mencatat ID saat proses ini menunggu kunci.
         if (seen.has(row.id)) result.duplicates++;

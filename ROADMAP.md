@@ -15,7 +15,8 @@ Sisa pekerjaan harness 2.x. Yang sudah rilis tercatat di `CHANGELOG.md`; rencana
 | L | 2.7.0 · minor (temuan U4) · 2.8.0 (sisanya) | Tutup celah memori dan review dari U4; tambahkan audit memori dan pilihan baseline knowledge per service. |
 | M | 2.9.0 · minor | Ukur hasil delegasi, review dan penggunaan memori di `growth`. |
 | O | 2.10.0 · minor | Inspeksi sesi dan pengukuran aktivitas per peran sebelum benchmark. |
-| N | Evaluasi setelah O | Jalankan benchmark setelah mengecek cakupan data. |
+| P | 2.11.0 · minor | Validasi hasil tugas, rincian pengukuran dan dashboard terminal. |
+| N | Evaluasi setelah P | Jalankan benchmark setelah mengecek cakupan data. |
 
 Patch memperbaiki perilaku yang dijanjikan. Minor menambah kemampuan yang kompatibel. Perubahan kontrak publik yang memutus kompatibilitas perlu migrasi atau rilis mayor. Perubahan roadmap dan hasil eksperimen saja tidak menaikkan versi.
 
@@ -141,6 +142,10 @@ Ditutup tanpa uji:
 ## O · Atribusi aktivitas dan kualitas data
 
 Lihat [panduan Growth](docs/growth.md). Inspeksi lokal, korelasi anak langsung, status tugas latar, deduplikasi dan pemetaan jalur diuji dengan data sintetis. Uji lapangan perlu memeriksa kecocokan ID, notifikasi akhir, edit spesialis dan token. Ulangi impor sesi satu topik, lalu pastikan total tidak berubah. Jangan menyimpulkan biaya atau ketepatan delegasi dari jumlah file.
+
+## P · Kualitas metrik dan tampilan terminal
+
+Prosedur QA per root ada di [panduan Growth](docs/growth.md#dashboard-terminal). Cocokkan status dengan hasil tugas asli, tinjau peran yang belum teridentifikasi dan hitung konflik sebelum membandingkan produktivitas. Uji pembacaan metadata XML memakai data sintetis. Verifikasi lapangan tetap diperlukan.
 
 ## N · Evaluasi harness
 

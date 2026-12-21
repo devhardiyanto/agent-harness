@@ -15,6 +15,8 @@
 //   agy-review <topik> <svc> [--base <ref>] [--audit]   opini kedua dari Antigravity CLI di salinan sementara (T-11)
 import { recordClean, recordOpinion, recordDraft } from './metrics-review.mjs';
 import { metricsCli } from './metrics-cli.mjs';
+import { interactive } from './terminal.mjs';
+import { knowledgeView } from './dashboard-health.mjs';
 import { doctor } from './doctor.mjs';
 import { growthReport } from './growth-report.mjs';
 import { growth } from './growth.mjs';
@@ -119,15 +121,20 @@ switch (cmd) {
     break;
   }
   case 'knowledge': {
-    const svcs = args[0] ? [args[0]] : cfg.services;
-    if (args[0] && !cfg.services.includes(args[0])) die(`service ${args[0]} tidak ada di harness.config.json → services`);
+    const service = args.find((arg) => arg !== '--detail');
+    const svcs = service ? [service] : cfg.services;
+    if (service && !cfg.services.includes(service)) die(`service ${service} tidak ada di harness.config.json → services`);
     const rows = svcs.map((s) => knowledge.serviceStatus(root, cfg, s));
-    knowledge.writeCache(root, rows, { partial: !!args[0] });
+    knowledge.writeCache(root, rows, { partial: !!service });
+    const coverage = knowledge.patternCoverage(root, { ...cfg, services: svcs });
+    if (interactive()) {
+      console.log(knowledgeView(root, cfg, rows, coverage, !!service || flag('detail')));
+      break;
+    }
     console.log(table(['service', 'status', 'diperbarui', 'baseline', 'menunggu merge'], rows.map((r) => [
       r.svc, r.state, r.updated || '-', r.base ? `${r.base}@${r.baseSha.slice(0, 7)} (${r.baseReason})` : '-',
       r.pending.length ? r.pending.map((p) => `${p.branch}@${p.sha} ${p.merged ? 'merged: ya' : 'belum merged'}`).join('; ') : '-',
     ])));
-    const coverage = knowledge.patternCoverage(root, { ...cfg, services: svcs });
     if (coverage.missing.length) console.log(`patterns.md belum tersedia: ${coverage.missing.join(', ')}. Jalankan bootstrap lengkap untuk mendokumentasikan pola.`);
     const todo = rows.filter((r) => r.state === 'belum ada').map((r) => r.svc);
     if (todo.length) console.log(`\nBelum ada knowledge: ${todo.join(', ')} → skill bootstrap (ringkas) sebelum topik menyentuhnya.`);
@@ -139,8 +146,8 @@ switch (cmd) {
       growth(root, cfg, opt, die);
       break;
     }
-    if (!args.length) growth(root, cfg, opt, die);
-    growthReport(root, cfg, args, die);
+    const overview = !args.length ? growth(root, cfg, opt, die) : undefined;
+    growthReport(root, cfg, args, die, overview);
     break;
   }
   case 'memori':
