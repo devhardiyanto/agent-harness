@@ -13,6 +13,7 @@
 //   ingat <kata>                   panggil simpul memori yang cocok + tetangganya
 //   review <svc|path repo> --clean  catat VERDICT: clean lucia-rv untuk HEAD repo (syarat push, T-07)
 //   agy-review <topik> <svc> [--base <ref>] [--audit]   opini kedua dari Antigravity CLI di salinan sementara (T-11)
+import { metricsCli } from './metrics-cli.mjs';
 import { doctor } from './doctor.mjs';
 import { growth } from './growth.mjs';
 import { table } from './format.mjs';
@@ -50,6 +51,9 @@ try { cfg = loadConfig(root, checkedConfig(root)); } catch (error) {
 }
 
 switch (cmd) {
+  case 'metrics':
+    await metricsCli(root, cfg, args, die);
+    break;
   case 'topic': {
     const sub = args[0];
     if (sub === 'new') {
@@ -200,6 +204,6 @@ switch (cmd) {
     console.log('harness.mjs doctor | update [--all|--rollback] | topic new|list|find|use|close|active'
       + ' | remap [--apply] | git-auth [--apply] | git-auth which|repo <svc> | knowledge [svc] | growth [--arsip <skill>] | memori [--rapikan|--pecah [--apply]]'
       + ' | memori --bangun|--audit|--pakai|--arsip|--hapus <simpul> | ingat <kata> | agy-review <topik> <svc> [--base <ref>] [--audit] [--legacy-exit]'
-      + ' | agy-task <topik> <svc> "<instruksi>" | review <svc> --clean');
+      + ' | metrics <topik> <jenis> <id> <status> | agy-task <topik> <svc> "<instruksi>" | review <svc> --clean');
     if (cmd && cmd !== 'help') process.exit(EXIT.FAIL);
 }

@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { project, hx, wr, jr } from './helpers.mjs';
+import { readMetrics } from '../kernel/.claude/hooks/metrics-store.mjs';
+
+const topic = '2026-01-01/demo';
+function fixture() {
+  const root = project({ v1: true });
+  wr(root, 'docs/topics/' + topic + '/topic.md', '---\nstatus: open\n---\n# Demo');
+  return { root, rows: () => readMetrics(root, jr(root, 'harness.config.json')).events };
+}
+
+test('metrics memerlukan topik unik dan bukti, data identik dihitung sekali', () => {
+  const { root, rows } = fixture();
+  const log = (...flags) => hx(root, 'metrics', topic, 'task', 't1', 'timeout', '--agent', 'scout', ...flags);
+  assert.equal(log().status, 1);
+  for (let n = 0; n < 2; n++) assert.equal(log('--evidence', 'plan.md:22').status, 0);
+  assert.deepEqual(rows().map((row) => row.status), ['timeout']);
+  assert.ok(!JSON.stringify(rows()).includes('plan.md'));
+  wr(root, 'harness.config.json', '{"metrics":{"enabled":false}}');
+  assert.equal(log('--evidence', 'plan.md:24').status, 1);
+  assert.equal(hx(root, 'growth').status, 0);
+  wr(root, 'harness.config.json', '{"metrics":{"service_agents":{"api":"lain"}}}');
+  assert.equal(hx(root, 'growth').status, 2);
+});
