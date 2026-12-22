@@ -35,6 +35,7 @@
   },
   "metrics": {
     "enabled": true,
+    "auto_import": true,
     "retention_days": 90,
     "service_agents": {},
     "path_agents": {}

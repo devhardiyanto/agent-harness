@@ -20,6 +20,7 @@ function servicePath(key) {
 }
 const schema = {
   'metrics.enabled': boolean,
+  'metrics.auto_import': boolean,
   'metrics.retention_days': [(v) => Number.isInteger(v) && v >= 1 && v <= 3650, 'bilangan bulat 1–3650'],
   'metrics.service_agents': [assignments(service), 'pemetaan nama service ke spesialis'],
   'metrics.path_agents': [assignments(servicePath), 'pemetaan service/path relatif ke spesialis'],

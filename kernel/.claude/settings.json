@@ -51,6 +51,20 @@
           }
         ]
       }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/metrics-auto.mjs"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }

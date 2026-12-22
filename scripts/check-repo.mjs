@@ -149,9 +149,15 @@ check('hook settings.json memakai exec form (command: node + args)', (bad) => {
     if (h.command !== 'node' || !Array.isArray(h.args) || !h.args.length) bad(`${ev}: hook harus {command:"node", args:[...]} (ditemukan ${JSON.stringify(h.command)})`);
     else if (!/^\$\{CLAUDE_PROJECT_DIR\}\/\.claude\/hooks\/[\w.-]+\.mjs$/.test(h.args[0])) bad(`${ev}: args[0] bukan path hook di \${CLAUDE_PROJECT_DIR}: ${h.args[0]}`);
   }
-  // 2.0 (K4): hanya guard keamanan. Hook alur (Stop, UserPromptSubmit, SessionStart, ...) tidak boleh kembali.
-  if (!(st.hooks || {}).PreToolUse) bad('hook PreToolUse (guard) tidak terpasang');
-  for (const ev of Object.keys(st.hooks || {})) if (ev !== 'PreToolUse') bad(`hook ${ev} terpasang; kernel hanya memakai PreToolUse (guard)`);
+  // Guard tetap memblokir kesalahan. Pencatatan di akhir sesi tidak boleh menjadi gerbang alur.
+  const expected = { PreToolUse: 'guard.mjs', SessionEnd: 'metrics-auto.mjs' };
+  for (const ev of Object.keys(st.hooks || {})) if (!Object.hasOwn(expected, ev)) bad(`hook ${ev} di luar kernel`);
+  for (const [ev, name] of Object.entries(expected)) {
+    const entries = (st.hooks?.[ev] || []).flatMap((group) => group.hooks || []);
+    const [hook] = entries;
+    if (entries.length !== 1 || hook.type !== 'command' || hook.args?.[0] !== '${CLAUDE_PROJECT_DIR}/.claude/hooks/' + name) bad(`${ev} harus menjalankan ${name} tepat sekali`);
+    else if ((hook.onFailure === 'block') !== (ev === 'PreToolUse')) bad(`kebijakan kegagalan hook ${ev} tidak sesuai`);
+  }
 });
 
 // 11. agent: frontmatter lengkap, model dikenal; scout/runner Haiku, lucia-rv/iris-au Opus; effort: sonnet high, opus medium (2.2.6)

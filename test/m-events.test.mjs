@@ -20,6 +20,10 @@ test('metrics memerlukan topik unik dan bukti, data identik dihitung sekali', ()
   wr(root, 'harness.config.json', '{"metrics":{"enabled":false}}');
   assert.equal(log('--evidence', 'plan.md:24').status, 1);
   assert.equal(hx(root, 'growth').status, 0);
+  wr(root, 'harness.config.json', '{"metrics":{"auto_import":false}}');
+  assert.equal(log('--evidence', 'plan.md:24').status, 0);
+  wr(root, 'harness.config.json', '{"metrics":{"auto_import":"false"}}');
+  assert.equal(hx(root, 'growth').status, 2);
   wr(root, 'harness.config.json', '{"metrics":{"service_agents":{"api":"lain"}}}');
   assert.equal(hx(root, 'growth').status, 2);
 });
