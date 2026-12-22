@@ -77,6 +77,7 @@ function workload(events) {
     duration_ms: sum(tasks, 'duration_ms'),
     edits: {
       ...tally(edits, ['matched', 'mismatch', 'unknown']), classified, classified_percent: rate(classified, edits.length),
+      direct: edits.filter((e) => role(e) === 'main').length,
       percent: rate(matched, classified), target: 90, goal: goal(classified, edits.length - classified, matched * 100 >= 90 * classified),
     },
     input_tokens: sum(usage, 'input_tokens'), output_tokens: sum(usage, 'output_tokens'),

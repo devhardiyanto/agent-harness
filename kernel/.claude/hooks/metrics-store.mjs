@@ -21,7 +21,8 @@ export const UNASSIGNED = '-';
 export const metricHash = (value) => createHash('sha256').update(value).digest('hex');
 
 const enums = { identity: identities, category: categories, type: TYPES, agent: AGENTS, source: SOURCES, status: STATUSES };
-const identifiers = ['id', 'topic', 'task', 'session', 'evidence'];
+// `origin`: identitas aktivitas tanpa sesi, untuk mengenali percakapan yang disalin ke sesi cabang.
+const identifiers = ['id', 'topic', 'task', 'session', 'evidence', 'origin'];
 const numbers = ['duration_ms', ...usageFields, 'value'];
 const fields = new Set([...identifiers, ...numbers, ...Object.keys(enums), 'at']);
 const nonempty = (s) => typeof s === 'string' && s.trim().length > 0;
@@ -209,11 +210,17 @@ export function readMetrics(root, cfg, clock = Date.now) {
   } catch { return { ...empty(), invalid: 1 }; }
 }
 
-export function recordSession(root, cfg, session, status, events, at) {
+// Snapshot dengan dasar berbeda perlu dihitung ulang: format berubah atau pemetaan service berubah.
+export function snapshotBasis(cfg) {
+  const { service_agents: services = {}, path_agents: paths = {} } = cfg.metrics ?? {};
+  return metricHash(JSON.stringify([2, cfg.layout, cfg.services_dir, cfg.services, services, paths])).slice(0, 16);
+}
+
+export function recordSession(root, cfg, session, { status, events, copied = false }, at) {
   const now = Date.now();
   if (cfg.configError || !cfg.metrics.enabled || !cfg.metrics.auto_import) return false;
   const dir = directory(root, true);
   const version = isVersion(cfg.harness_version) ? cfg.harness_version : DEFAULT_CONFIG.harness_version;
   const rows = events.map((e) => encode(e, version, now));
-  return locked(dir, () => saveSnapshot(dir, settings(cfg, now), metricHash(session), { at: new Date(at).toISOString(), status }, rows, replace, valid));
+  return locked(dir, () => saveSnapshot(dir, settings(cfg, now), metricHash(session), { at: new Date(at).toISOString(), status, copied, basis: snapshotBasis(cfg) }, rows, replace, valid));
 }

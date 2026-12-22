@@ -121,7 +121,9 @@ test('S: sesi yang ditutup paksa disusulkan oleh SessionEnd berikutnya atau metr
   const other = '12345678-0000-0000-0000-000000000002';
   const lost = path.join(dir, other + '.jsonl');
   write(proof + launch);
-  wr(dir, other + '.jsonl', (proof + launch + notice).replaceAll(sessionId, other));
+  // Sesi terpisah punya ID alat sendiri. ID yang sama berarti salinan.
+  wr(dir, other + '.jsonl', (proof + launch + notice).replaceAll(sessionId, other)
+    .replaceAll('"t"', '"t2"').replaceAll('>t<', '>t2<').replaceAll('"r"', '"r2"'));
   // Sesi paralel yang masih aktif tidak disentuh hook.
   end();
   assert.equal(growth().auto_coverage.observed, 1);
@@ -159,4 +161,58 @@ test('S: impor manual sesi yang sama ke topik kedua ditolak agar tidak dihitung 
   assert.match(second.stderr + second.stdout, /sudah diimpor manual ke topik lain/);
   assert.deepEqual(growth().current, before);
   assert.equal(load(topic).status, 0);
+});
+
+test('S: percakapan yang disalin ke sesi cabang dihitung sekali dan sesi asal yang dipakai', (t) => {
+  const { root, dir, file, growth, write } = setup(t);
+  const fork = '02345678-0000-0000-0000-000000000003';
+  const edit = use('e', 'Edit', { file_path: 'source-code/api/a.js' }) + result('e');
+  const said = line({ type: 'user', uuid: 'u1', message: { content: 'privat' } });
+  const usage = line({ type: 'assistant', message: { id: 'm1', content: [], usage: { output_tokens: 10 } } });
+  write(proof + launch + notice + edit + said + usage);
+  const agent = (id) => line({ type: 'assistant', agentId: 'a123', message: { id: 'jawab' + id, content: [], usage: { output_tokens: 32 } } });
+  wr(dir, sessionId + '/subagents/agent-a123.jsonl', agent(''));
+  const copy = (text) => text.trimEnd().split('\n').map((row) => {
+    const { uuid, ...rest } = JSON.parse(row);
+    return JSON.stringify({ ...rest, uuid: 'salin-' + uuid, sessionId: fork, forkedFrom: { sessionId, messageUuid: uuid } }) + '\n';
+  }).join('');
+  const added = line({ type: 'assistant', message: { id: 'm2', content: [], usage: { output_tokens: 5 } } }).replaceAll(sessionId, fork);
+  wr(dir, fork + '.jsonl', copy(proof + launch + notice + edit + said + usage) + added);
+  wr(dir, fork + '/subagents/agent-a123.jsonl', agent(''));
+  // Berkas cabang lebih lama pun tidak boleh mengalahkan sesi asal.
+  old(path.join(dir, fork + '.jsonl'), 7200000);
+  old(file, 3600000);
+  assert.match(hx(root, 'metrics', 'sync').stdout, /Diperiksa 2 sesi/);
+  const { delegation: d } = growth().current;
+  assert.equal(d.links.samples, 1);
+  assert.equal(d.links.matched, 1);
+  assert.equal(d.tasks.completed, 1);
+  assert.equal(d.edits.samples, 1);
+  assert.equal(d.output_tokens.total, 10 + 32 + 5);
+  assert.equal(growth().auto_coverage.observed, 2);
+});
+
+test('S: edit service oleh sesi utama terlihat, dan pemetaan baru menghitung ulang lewat sync', (t) => {
+  const { root, file, growth, write } = setup(t);
+  write(proof + use('e', 'Edit', { file_path: 'source-code/api/a.js' }) + result('e') + use('d', 'Write', { file_path: 'docs/x.md' }) + result('d'));
+  old(file, 3600000);
+  const sync = () => hx(root, 'metrics', 'sync').stdout;
+  sync();
+  const { edits } = growth().current.delegation;
+  assert.deepEqual([edits.samples, edits.direct, edits.mismatch, edits.percent], [1, 1, 1, 0]);
+  assert.match(hx(root, 'growth', '--days', '30').stdout, /edit langsung sesi utama \| 1 · seharusnya lewat spesialis/);
+  assert.match(sync(), /Semua sesi/);
+  const cfg = jr(root, 'harness.config.json');
+  cfg.metrics.service_agents = { api: 'nikola-be' };
+  wr(root, 'harness.config.json', JSON.stringify(cfg));
+  assert.equal(growth().auto_coverage.unprocessed, 1);
+  assert.match(sync(), /Diperiksa 1 sesi/);
+  assert.equal(growth().auto_coverage.unprocessed, 0);
+  // Snapshot 2.12.0 tidak punya dasar, jadi ikut dihitung ulang setelah update.
+  const store = path.join(root, '.claude/state/metrics');
+  const snapshot = path.join(store, fs.readdirSync(store)[0]);
+  const [head, ...rest] = fs.readFileSync(snapshot, 'utf8').split('\n');
+  const { at, status } = JSON.parse(head);
+  fs.writeFileSync(snapshot, [JSON.stringify({ at, status }), ...rest].join('\n'));
+  assert.match(sync(), /Diperiksa 1 sesi/);
 });

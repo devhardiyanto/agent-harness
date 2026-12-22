@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { listSessions } from './metrics-discover.mjs';
-import { metricHash, readMetrics, recordSession } from './metrics-store.mjs';
+import { metricHash, readMetrics, recordSession, snapshotBasis } from './metrics-store.mjs';
 import { collectTranscript } from './metrics-transcript.mjs';
 import { newTopicProof } from './metrics-topic.mjs';
 
@@ -34,16 +34,17 @@ export async function importSession(root, cfg, session, file) {
     const after = inspect(root, session, file);
     if (after.ino !== before.ino || after.size < before.size) throw new Error();
   } catch { result = { status: 'failed', events: [] }; }
-  return recordSession(root, cfg, session, result.status, result.events, at) ? result.status : undefined;
+  return recordSession(root, cfg, session, result, at) ? result.status : undefined;
 }
 
-// Sesi tanpa snapshot atau yang berubah setelah snapshot terakhir. Hanya metadata berkas yang dibaca.
-export function pendingSessions(root, seen = [], { retry = false } = {}) {
+// Sesi tanpa snapshot, yang berubah setelah snapshot terakhir, atau yang dihitung dengan format dan pemetaan lama. Hanya metadata berkas yang dibaca.
+export function pendingSessions(root, cfg, seen = [], { retry = false } = {}) {
+  const basis = snapshotBasis(cfg);
   const known = new Map(seen.map((row) => [row.session, row]));
   return listSessions(root).map(({ file, modified }) => ({ file, modified, session: path.basename(file, '.jsonl') }))
     .filter(({ session, modified }) => {
       const row = validSession(session) && known.get(metricHash(session));
-      return !row || Date.parse(modified) - Date.parse(row.at) > TRAILING_MS || (retry && row.status === 'failed');
+      return !row || row.basis !== basis || Date.parse(modified) - Date.parse(row.at) > TRAILING_MS || (retry && row.status === 'failed');
     });
 }
 
@@ -51,7 +52,7 @@ export function pendingSessions(root, seen = [], { retry = false } = {}) {
 export async function catchUp(root, cfg, { days, idleMs = 0, limit = Infinity, budgetMs = Infinity, skip, retry }) {
   const started = Date.now();
   const counts = { recorded: 0, ambiguous: 0, unlinked: 0, failed: 0, unsaved: 0 };
-  const files = pendingSessions(root, readMetrics(root, cfg).autoSessions, { retry }).filter(({ session, modified }) => {
+  const files = pendingSessions(root, cfg, readMetrics(root, cfg).autoSessions, { retry }).filter(({ session, modified }) => {
     const age = started - Date.parse(modified);
     return validSession(session) && session !== skip && age >= idleMs && age <= days * 86400000;
   });

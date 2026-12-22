@@ -45,6 +45,8 @@ function classifyEdit(root, cfg, row, file) {
   if (single && /^(?:\.claude\/|\.git\/|docs\/(?:knowledge|memory|topics|sessions)\/|harness\.config\.json$)/.test(name)) return;
   const agent = role(row.agentType ?? row.subagent_type);
   const expected = expectedRole(cfg, service, name);
+  // T-01: di layout multi-repo sesi utama tidak mengedit service, apa pun pemetaannya.
+  if (agent === 'main' && !single) return { type: 'edit', agent, status: 'mismatch' };
   const status = agent === 'unknown' || expected === 'unknown' ? 'unknown' : agent === expected ? 'matched' : 'mismatch';
   return { type: 'edit', agent, status };
 }
@@ -56,11 +58,11 @@ function parseRow(ctx, row, at, session, child) {
   const parts = Array.isArray(content) ? content : [{ type: 'text', text: content }];
   const explicit = row.agentType ?? row.subagent_type;
   const actor = child?.agent ?? role(explicit ?? (ctx.extended && !row.agentId && !row.isSidechain ? 'main' : 'unknown'));
-  const emit = (key, data) => ctx.add(key, data, session, at);
+  const emit = (key, data, origin) => ctx.add(key, data, session, at, origin);
   if (!child && row.type === 'user' && userMessage(row, parts)) {
     const key = row.uuid ?? id;
     if (!isText(key)) ctx.invalid++;
-    else emit(key, { type: 'message' });
+    else emit(key, { type: 'message' }, row.forkedFrom?.messageUuid);
   }
   if (row.type === 'assistant' && isText(id) && usage) {
     const counts = usageCounts(usage);
@@ -89,8 +91,7 @@ function parseRow(ctx, row, at, session, child) {
         emit(key, { type: 'activity', status, agent: actor, category });
       }
       if (status === 'write') {
-        const source = child ? { ...row, agentType: actor } : row;
-        const edit = classifyEdit(ctx.root, ctx.cfg, source, file);
+        const edit = classifyEdit(ctx.root, ctx.cfg, { ...row, agentType: actor }, file);
         if (edit) ctx.edits.set(key, edit);
       }
     }
@@ -113,9 +114,11 @@ function newContext(root, cfg, extended) {
   return {
     root, cfg, extended, calls: new Map(), edits: new Map(), notices: [], events: new Map(),
     lines: 0, invalid: 0, skipped: 0, dedup: newDedup(), confirmed: false, conflict: false,
-    add(key, event, session, at) {
+    add(key, event, session, at, origin = key) {
       const id = JSON.stringify([session, event.type, key]);
-      insertEvent(this, { ...event, at, id, session, source: 'transcript' });
+      // Kunci alat berbentuk [sesi, id]. ID pesan dan alat tetap sama saat percakapan disalin.
+      const raw = String(origin).startsWith('[') ? JSON.parse(origin)[1] : origin;
+      insertEvent(this, { ...event, at, id, session, source: 'transcript', origin: JSON.stringify([event.type, raw]) });
     },
   };
 }
@@ -130,6 +133,7 @@ async function scanFile(ctx, file, start, now, child, queueXml, proof) {
     try { row = JSON.parse(line); } catch { ctx.invalid++; ctx.broken = true; continue; }
     if (!isText(row?.type)) { ctx.invalid++; continue; }
     proof?.observe(row);
+    if (row.forkedFrom) ctx.copied = true;
     const session = isText(row.sessionId) ? row.sessionId : child?.session;
     const time = isText(row.timestamp) ? Date.parse(row.timestamp) : NaN;
     if (time < start || time > now) { ctx.skipped++; continue; }
@@ -220,7 +224,7 @@ export async function collectTranscript(root, cfg, topic, file, { withSubagents 
       if (extended) addCounts(report, event);
       if (!inspect) batch.push({ ...event, topic });
     }
-    if (proof) return { status: batch.length || outcome !== 'recorded' ? outcome : 'failed', events: batch };
+    if (proof) return { status: batch.length || outcome !== 'recorded' ? outcome : 'failed', events: batch, copied: !!parent.copied };
     if (batch.length && !inspect) {
       const { manualTopics } = readMetrics(root, cfg, now);
       const elsewhere = ({ session }) => [...manualTopics?.get(metricHash(String(session))) ?? []].some((t) => t !== metricHash(topic));

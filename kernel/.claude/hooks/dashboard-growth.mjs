@@ -30,7 +30,7 @@ function overview(ui, info) {
 export function coverageNotes(c) {
   if (!c.enabled) return ['Impor otomatis nonaktif.'];
   const extra = c.unprocessed === null ? ['Inventaris sesi tidak dapat dibaca.'] : c.unprocessed
-    ? ['Berkas sesi tanpa pemeriksaan terbaru: ' + c.unprocessed + '. Termasuk sesi aktif, ditutup paksa atau sebelum update. Jalankan metrics sync.'] : [];
+    ? ['Berkas sesi tanpa pemeriksaan terbaru: ' + c.unprocessed + '. Termasuk sesi aktif, ditutup paksa, atau dihitung sebelum update atau perubahan pemetaan. Jalankan metrics sync.'] : [];
   if (!c.observed) return ['Belum ada sesi yang diperiksa dalam periode ini.', ...extra];
   const notes = ['Cakupan hanya menghitung sesi yang sudah diperiksa pada periode ini.'];
   notes.push('Ambigu ' + c.ambiguous + ' · tanpa topik ' + c.unlinked + ' · impor manual ' + c.manual + ' · gagal ' + c.failed);
@@ -57,6 +57,7 @@ function delegation(ui, d, prior) {
   if (activity.samples) ui.bar('Peran dikenali', activity.attributed, activity.samples);
   ui.bar('Edit terklasifikasi', edits.classified, edits.samples);
   ui.bar('Edit sesuai', edits.matched, edits.classified);
+  if (edits.direct) ui.note(edits.direct + ' edit service langsung oleh sesi utama. Seharusnya lewat spesialis (T-01).', 'warn');
   ui.stat('Target ≥90%', edits.goal);
   if (prior) ui.stat('Kesesuaian', trend(edits.percent, prior.edits.percent, '%'));
   if (edits.unknown) ui.note('Ada edit tanpa klasifikasi. Periksa peran dan pemetaan service sebelum mengimpor sesi baru.', 'warn');

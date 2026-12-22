@@ -21,7 +21,7 @@ test('S qa-growth menguji root tanpa meninggalkan jejak dan tidak mencetak nama 
   const r = sh('node', [script, root], root);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /Delegasi +0 → +1\n/);
-  assert.match(r.stdout, /inspeksi 1 · Growth 1/);
+  assert.match(r.stdout, /transkrip 1 · Growth 1/);
   assert.match(r.stdout, /topik tanpa tanggal 1/);
   assert.doesNotMatch(r.stdout, /FAIL|CEK|privat|rahasia|12345678/);
   assert.equal(fs.existsSync(store), false);
