@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.11.2
+- Inspeksi dan impor kini membaca notifikasi tugas dengan elemen `<note>`. Isi catatan tidak menentukan identitas, durasi atau status tugas.
+- `metrics inspect --detail` menampilkan jumlah notifikasi XML yang diterima dan alasan penolakan sebelum pencocokan dengan tugas. JSON skema 1 mendapat penghitung `queueXml`.
+- Lihat [bukti uji kandidat dan langkah verifikasi setelah update](docs/qa-2.11.2.md). Tidak perlu migrasi manual.
+
 ## 2.11.1
 - Inspeksi dan impor mengenali hasil tugas latar dari antrean `enqueue` dan `remove` dengan ID sesi, tugas, alat dan waktu yang sesuai. Satu tugas dihitung sekali. Bukti akhir yang bertentangan dalam satu transkrip membuat status belum terverifikasi.
 - Dashboard memisahkan agen bawaan, plugin dan peran tak dikenal. Cakupan hasil akhir, persentase selesai dan alasan tugas belum terverifikasi ditampilkan terpisah.

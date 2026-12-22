@@ -17,7 +17,8 @@ Sisa pekerjaan harness 2.x. Yang sudah rilis tercatat di `CHANGELOG.md`; rencana
 | O | 2.10.0 · minor | Inspeksi sesi dan pengukuran aktivitas per peran sebelum benchmark. |
 | P | 2.11.0 · minor | Validasi hasil tugas, rincian pengukuran dan dashboard terminal. |
 | Q | 2.11.1 · patch | Cocokkan hasil antrean dengan peluncuran dan jelaskan penyebab tugas belum terverifikasi. |
-| N | Evaluasi setelah QA paket Q | Jalankan benchmark setelah mengecek cakupan data. |
+| R | 2.11.2 · patch | Baca notifikasi berisi `<note>` dan jelaskan penolakan XML. [Bukti kandidat dan QA](docs/qa-2.11.2.md). |
+| N | Evaluasi setelah QA paket R | Jalankan benchmark setelah mengecek cakupan data. |
 
 Patch memperbaiki perilaku yang dijanjikan. Minor menambah kemampuan yang kompatibel. Perubahan kontrak publik yang memutus kompatibilitas perlu migrasi atau rilis mayor. Perubahan roadmap dan hasil eksperimen saja tidak menaikkan versi.
 
@@ -147,6 +148,10 @@ Lihat [panduan Growth](docs/growth.md). Inspeksi lokal, korelasi anak langsung, 
 ## P · Kualitas metrik dan tampilan terminal
 
 Prosedur QA per root ada di [panduan Growth](docs/growth.md#dashboard-terminal). Cocokkan status dengan hasil tugas asli, tinjau peran yang belum teridentifikasi dan hitung konflik sebelum membandingkan produktivitas. Uji pembacaan metadata XML memakai data sintetis. Verifikasi lapangan tetap diperlukan.
+
+## Q dan R · Verifikasi tugas latar
+
+Kandidat R memulihkan hasil akhir pada 261 dari 281 panggilan di tiga project. [Catatan QA](docs/qa-2.11.2.md) memisahkan bukti kandidat dari pemeriksaan setelah rilis. Urutan berikutnya adalah verifikasi hasil di tiga root, uji impor ulang Growth pada satu sesi satu topik, lalu benchmark N. Selidiki transkrip anak yang tidak terkait dan peran yang belum dikenali secara terpisah.
 
 ## N · Evaluasi harness
 
