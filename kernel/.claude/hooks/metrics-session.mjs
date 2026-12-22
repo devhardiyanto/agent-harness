@@ -1,0 +1,63 @@
+// Impor satu sesi ke snapshot otomatis. Dipakai hook SessionEnd, susulan, dan `metrics sync`.
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { listSessions } from './metrics-discover.mjs';
+import { metricHash, readMetrics, recordSession } from './metrics-store.mjs';
+import { collectTranscript } from './metrics-transcript.mjs';
+import { newTopicProof } from './metrics-topic.mjs';
+
+// Claude Code dapat menambahkan metadata sesaat setelah hook berjalan.
+const TRAILING_MS = 60000;
+const validSession = (id) => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(id);
+
+function inspect(root, session, file) {
+  const home = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+  const projects = path.join(home, 'projects');
+  const dir = path.join(projects, root.replace(/[^a-zA-Z0-9]/g, '-'));
+  if (!path.isAbsolute(file) || path.relative(path.join(dir, session + '.jsonl'), file)) throw new Error();
+  for (const parent of [home, projects, dir]) if (!fs.lstatSync(parent).isDirectory()) throw new Error();
+  const stat = fs.lstatSync(file);
+  if (!stat.isFile() || stat.nlink !== 1) throw new Error();
+  return stat;
+}
+
+export async function importSession(root, cfg, session, file) {
+  if (!validSession(session)) return;
+  let result;
+  let at = Date.now();
+  try {
+    const before = inspect(root, session, file);
+    at = Math.min(at, before.mtimeMs);
+    result = await collectTranscript(root, cfg, undefined, file, { withSubagents: true, proof: newTopicProof(root, session) });
+    // Penambahan di ekor aman karena sesi akan diperiksa ulang. Penggantian atau pemotongan berkas tidak.
+    const after = inspect(root, session, file);
+    if (after.ino !== before.ino || after.size < before.size) throw new Error();
+  } catch { result = { status: 'failed', events: [] }; }
+  return recordSession(root, cfg, session, result.status, result.events, at) ? result.status : undefined;
+}
+
+// Sesi tanpa snapshot atau yang berubah setelah snapshot terakhir. Hanya metadata berkas yang dibaca.
+export function pendingSessions(root, seen = [], { retry = false } = {}) {
+  const known = new Map(seen.map((row) => [row.session, row]));
+  return listSessions(root).map(({ file, modified }) => ({ file, modified, session: path.basename(file, '.jsonl') }))
+    .filter(({ session, modified }) => {
+      const row = validSession(session) && known.get(metricHash(session));
+      return !row || Date.parse(modified) - Date.parse(row.at) > TRAILING_MS || (retry && row.status === 'failed');
+    });
+}
+
+// Sesi yang ditutup paksa tidak memanggil SessionEnd. Urutan terbaru dulu.
+export async function catchUp(root, cfg, { days, idleMs = 0, limit = Infinity, budgetMs = Infinity, skip, retry }) {
+  const started = Date.now();
+  const counts = { recorded: 0, ambiguous: 0, unlinked: 0, failed: 0, unsaved: 0 };
+  const files = pendingSessions(root, readMetrics(root, cfg).autoSessions, { retry }).filter(({ session, modified }) => {
+    const age = started - Date.parse(modified);
+    return validSession(session) && session !== skip && age >= idleMs && age <= days * 86400000;
+  });
+  for (const { session, file } of files.slice(0, limit)) {
+    if (Date.now() - started > budgetMs) break;
+    counts[await importSession(root, cfg, session, file) ?? 'unsaved']++;
+  }
+  return counts;
+}

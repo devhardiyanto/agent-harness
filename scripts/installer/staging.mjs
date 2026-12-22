@@ -73,7 +73,8 @@ export function renderStage({ target, kernel, version, stamp, services, worktree
       ...(update && installedVer ? { previous: installedVer } : {}),
     }, null, 2) + '\n');
     // verifikasi staging
-    for (const f of ['AGENTS.md', 'CLAUDE.md', 'harness.config.json', '.claude/settings.json', '.claude/hooks/guard.mjs', '.claude/hooks/lib.mjs', 'docs/_map.md']) {
+    for (const f of ['AGENTS.md', 'CLAUDE.md', 'harness.config.json', '.claude/settings.json', 'docs/_map.md',
+      '.claude/hooks/guard.mjs', '.claude/hooks/lib.mjs', '.claude/hooks/metrics-auto.mjs', '.claude/hooks/metrics-session.mjs']) {
       if (!fs.existsSync(path.join(stage, f))) throw new Error(`staging tidak lengkap: ${f}`);
     }
     JSON.parse(fs.readFileSync(setP, 'utf8')); JSON.parse(fs.readFileSync(cfgP, 'utf8'));

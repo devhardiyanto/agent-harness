@@ -82,7 +82,14 @@ test('hasil instalasi: tanpa gerbang alur, guard keamanan aktif (2.0)', () => {
   const root = existingProject();
   assert.equal(install(root, '--yes').status, 0);
   const st = JSON.parse(fs.readFileSync(path.join(root, '.claude/settings.json'), 'utf8'));
-  assert.deepEqual(Object.keys(st.hooks), ['PreToolUse']);
+  assert.deepEqual(Object.keys(st.hooks), ['PreToolUse', 'SessionEnd']);
+  assert.deepEqual(st.hooks.SessionEnd, [{ hooks: [{
+    type: 'command', command: 'node', args: ['${CLAUDE_PROJECT_DIR}/.claude/hooks/metrics-auto.mjs'], timeout: 10,
+  }] }]);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'harness.config.json'), 'utf8')).metrics.auto_import, true);
+  const end = hook(root, 'metrics-auto.mjs', { hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' });
+  assert.equal(end.status, 0, end.stderr);
+  assert.equal(end.stdout + end.stderr, '');
   const file = path.join(root, 'source-code/shop-api/src/a.ts');
   assert.equal(hook(root, 'guard.mjs', { hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: file, old_string: 'a', new_string: 'b' } }).status, 0);
   assert.equal(hook(root, 'guard.mjs', { hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: path.join(root, 'source-code/shop-api/.env'), content: 'x' } }).status, 2);

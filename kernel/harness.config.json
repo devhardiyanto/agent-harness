@@ -1,5 +1,5 @@
 {
-  "harness_version": "2.11.3",
+  "harness_version": "2.12.0",
   "project": "",
   "root_branch": "main",
   "layout": "multi-repo",
@@ -35,6 +35,7 @@
   },
   "metrics": {
     "enabled": true,
+    "auto_import": true,
     "retention_days": 90,
     "service_agents": {},
     "path_agents": {}

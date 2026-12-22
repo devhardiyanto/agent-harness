@@ -1,4 +1,5 @@
 // Catatan lokal. Hanya kolom di bawah yang boleh masuk disk, tanpa prompt, isi kode atau nama topik.
+import { mergeSnapshots, saveSnapshot } from './metrics-auto-store.mjs';
 import { enrich, categories, identities, usageFields } from './metrics-accounting.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,6 +16,8 @@ export const STATUSES = Object.freeze([
   'confirmed', 'rejected', 'unverified', 'found', 'missed', 'correct', 'incorrect', 'generated', 'applied', 'modified', 'discarded', 'passed', 'skipped',
 ]);
 export const SOURCES = Object.freeze(['lucia', 'agy', 'manual', 'transcript', 'harness']);
+// Penanda untuk sesi tanpa satu topik yang pasti. Tidak pernah sama dengan ID tanggal/slug.
+export const UNASSIGNED = '-';
 export const metricHash = (value) => createHash('sha256').update(value).digest('hex');
 
 const enums = { identity: identities, category: categories, type: TYPES, agent: AGENTS, source: SOURCES, status: STATUSES };
@@ -167,7 +170,7 @@ function scan(dir, { start, now }, incoming = []) {
     }
   }
   if (!incoming.length) {
-    result.events.sort((a, b) => a.at.localeCompare(b.at));
+    mergeSnapshots(dir, { start, now }, result, valid, enrich);
     return result;
   }
   for (const row of incoming) {
@@ -204,4 +207,13 @@ export function readMetrics(root, cfg, clock = Date.now) {
     const dir = directory(root, false);
     return dir ? scan(dir, settings(cfg, clock)) : empty();
   } catch { return { ...empty(), invalid: 1 }; }
+}
+
+export function recordSession(root, cfg, session, status, events, at) {
+  const now = Date.now();
+  if (cfg.configError || !cfg.metrics.enabled || !cfg.metrics.auto_import) return false;
+  const dir = directory(root, true);
+  const version = isVersion(cfg.harness_version) ? cfg.harness_version : DEFAULT_CONFIG.harness_version;
+  const rows = events.map((e) => encode(e, version, now));
+  return locked(dir, () => saveSnapshot(dir, settings(cfg, now), metricHash(session), { at: new Date(at).toISOString(), status }, rows, replace, valid));
 }

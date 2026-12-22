@@ -92,7 +92,7 @@ function delegation(events) {
   return { ...workload(work), by_agent };
 }
 
-function validDate(s) {
+export function validDate(s) {
   return /^\d{4}-\d\d-\d\d$/.test(s) && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().startsWith(s);
 }
 
@@ -110,6 +110,7 @@ function correction(topic) {
 function outcomes(topics, rows, from, to) {
   const closed = topics.filter((t) => t.status === 'closed');
   const dated = closed.filter((t) => validDate(t.closed));
+  const missing = closed.filter((t) => !t.closed).length;
   const cohort = dated.filter((t) => t.closed >= from && t.closed <= to);
   const counts = new Map();
   const verified = new Map();
@@ -123,6 +124,7 @@ function outcomes(topics, rows, from, to) {
   const corrections = cohort.map(correction).filter(Number.isFinite);
   return {
     closed: cohort.length, undated_all: closed.length - dated.length,
+    closed_date_issues: { missing, invalid: closed.length - dated.length - missing },
     corrections: { samples: corrections.length, missing: cohort.length - corrections.length, mean: average(corrections) },
     interventions: {
       goal: goal(distribution.length, cohort.length - distribution.length, distribution.every((n) => n <= 3)),

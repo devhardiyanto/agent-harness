@@ -1,4 +1,4 @@
-# Growth 2.11.2
+# Growth 2.12.0
 
 Jalankan dari root project yang sudah dipasangi harness. `growth` tanpa opsi mempertahankan ringkasan lama, lalu menampilkan metrik periode kini. Ringkasan lama tetap memperbarui cache knowledge. Perintah laporan dengan filter atau JSON tidak menulis cache.
 
@@ -14,6 +14,19 @@ node .claude/hooks/harness.mjs growth --memory --knowledge
 - `--agent` memilih event dengan peran tersebut. Ringkasan topik lintas peran tidak ditampilkan. Filter bagian dapat digabungkan. `coverage_now` selalu untuk seluruh service saat ini, tanpa menyimpulkan cakupan masa lalu.
 - `--json` berisi agregat skema 1. `null` atau tanda — berarti belum ada data. Hitungan sampel nol tetap ditampilkan. `quality` memuat retensi dan jumlah duplikat atau baris tidak valid di seluruh penyimpanan. Setiap periode menampilkan versi pencatat.
 - `growth --arsip <skill>` tetap operasi terpisah yang memindahkan skill. Jangan gabungkan dengan filter.
+
+## Impor otomatis
+
+Mulai 2.12.0, `SessionEnd` aktif secara bawaan pada instalasi baru dan update. Buka sesi baru. Pilih satu topik dengan `topic new` atau `topic use`, bekerja seperti biasa, kemudian keluar. Jalankan `growth --days 30 --compare` di root. Untuk memasukkan sesi lama dalam retensi atau sesi yang ditutup paksa, jalankan `node .claude/hooks/harness.mjs metrics sync`. Perintah ini aman diulang.
+
+- **Pilihan lokal.** `metrics.auto_import: false` menghentikan hook dan inventaris berkas, sementara impor eksplisit serta laporan lama tetap tersedia. `metrics.enabled: false` mematikan seluruh metrik. Tidak ada panggilan model atau pengiriman transkrip.
+- **Bukti.** Hook memeriksa ID dan lokasi transkrip induk dalam direktori Claude untuk root itu. Perlu hasil tool yang sukses untuk perintah `topic new`, `topic use` atau `topic close`, termasuk di dalam perintah gabungan, atau akses ke berkas dalam folder satu topik yang ada. Teks chat dan topik terakhir di status line tidak cukup. Membuat, memakai, menutup atau menulis topik adalah bukti kerja dan mengalahkan topik yang hanya dibaca atau disebut. Bukti kerja di dua topik membuat sesi ambigu. Tanpa bukti kerja, dua topik yang dirujuk juga membuatnya ambigu.
+- **Tanpa topik pasti.** Aktivitas sesi ambigu dan sesi tanpa topik masuk total project, tetapi tidak ke angka per topik. Baris transkrip yang tak terbaca juga membuat topik tidak pasti.
+- **Penyimpanan.** Setiap sesi yang diamati memiliki satu berkas `auto-<hash>.jsonl` di direktori metrik lokal. Baris pertama memuat waktu perubahan terakhir transkrip saat diperiksa dan status. Baris berikutnya hanya berisi metrik tersaring dengan ID yang di-hash. Tidak ada prompt, keluaran alat, nama topik atau jalur kode. Berkas kedaluwarsa dibersihkan saat hook berikutnya berhasil menulis. Retensi juga berlaku saat membaca.
+- **Sesi lanjutan.** Sesi yang berakhir diproses beserta anak langsungnya. Setelah itu hook menyusulkan maksimal lima sesi dari tujuh hari terakhir yang belum diperiksa dan tidak berubah selama sepuluh menit. Susulan berikutnya tidak dimulai setelah 1,5 detik. Seluruh bukti sesi itu diperiksa ulang agar konflik dan hasil yang terlambat terdeteksi. Hanya snapshot sesi yang berubah yang diganti secara atomik. Jika sesi menjadi ambigu, atribusi ke topik sebelumnya ditarik. Impor eksplisit untuk topik yang berbeda diprioritaskan. Satu sesi hanya dapat diimpor manual ke satu topik. Untuk topik sama, ID identik digabung saat pelaporan.
+- **Cakupan.** `auto_coverage` di laporan global menghitung sesi unik yang sudah diperiksa menurut waktu perubahan terakhirnya pada periode kini. Waktu setiap event menentukan periode pekerjaan. `unprocessed` menghitung berkas induk lokal yang dimodifikasi dalam periode ini tanpa pemeriksaan terbaru, termasuk sesi aktif, sesi sebelum update atau sesi yang berakhir paksa. Nilai ini terpisah dari penyebut. Inventaris hanya membaca metadata. Sesi yang tidak tersedia di mesin ini tidak bisa dihitung.
+- **Batas.** Jika hook terhenti, penyimpanan terkunci atau batas waktu klien terlewati, laporan bisa tetap memakai snapshot terakhir. Jalankan `metrics sync` untuk memeriksa ulang. Panggilan reviewer tidak membuktikan verdict. Pesan pengguna tidak membuktikan intervensi. Tanggal tutup dan fakta memori tidak diubah.
+- **Topik tanpa tanggal tutup.** `topic dates` menampilkan usulan beserta buktinya. Commit yang menambah empat rangkuman atau lebih dianggap migrasi dan tidak dipakai. Tinjau usulan, lalu jalankan `topic dates --apply`. Tanggal dari git menunjukkan kapan `summary.md` dibuat, jadi cek bila topik ditutup jauh setelahnya.
 
 ## Dashboard terminal
 
@@ -106,6 +119,7 @@ Tanpa `--topic`, review clean dan ingat mencatat metrik hanya bila ada tepat sat
 {
   "metrics": {
     "enabled": true,
+    "auto_import": true,
     "retention_days": 90,
     "service_agents": { "api": "nikola-be", "web": "hana-fe" }
   }

@@ -38,6 +38,7 @@ test('pasang menulis harness.version dan manifest; doctor melaporkan versi', () 
   assert.equal(v.version, VERSION);
   const m = jr(root, '.claude/harness.manifest.json');
   assert.ok(m.files.includes('.claude/hooks/guard.mjs') && m.files.includes('.claude/rules/svc-api.md'));
+  assert.ok(m.files.includes('.claude/hooks/metrics-auto.mjs'));
   const d = hx(root, 'doctor');
   assert.equal(d.status, 0, d.stdout);
   assert.match(d.stdout, /harness\.version \| OK/);
@@ -89,6 +90,9 @@ test('--update dari versi lama: hook diperbarui, data user dan berkas buatan use
   // meniru instalasi lama: versi lebih rendah, hook rusak/usang, berkas usang milik harness
   const v = jr(root, '.claude/harness.version'); v.version = '1.0.0';
   wr(root, '.claude/harness.version', JSON.stringify(v));
+  const previous = jr(root, 'harness.config.json');
+  previous.metrics = { enabled: false, retention_days: 15 };
+  wr(root, 'harness.config.json', JSON.stringify(previous));
   wr(root, '.claude/hooks/guard.mjs', '// versi lama');
   const man = jr(root, '.claude/harness.manifest.json'); man.files.push('.claude/hooks/usang.mjs');
   wr(root, '.claude/harness.manifest.json', JSON.stringify(man));
@@ -107,6 +111,8 @@ test('--update dari versi lama: hook diperbarui, data user dan berkas buatan use
   assert.equal(fs.existsSync(path.join(root, '.claude/hooks/usang.mjs')), false, 'berkas usang milik harness dibuang');
   intact(root);
   assert.equal(jr(root, '.claude/harness.version').previous, '1.0.0');
+  const { auto_import, enabled, retention_days } = jr(root, 'harness.config.json').metrics;
+  assert.deepEqual([auto_import, enabled, retention_days], [true, false, 15]);
   assert.equal(jr(root, 'harness.config.json').harness_version, VERSION);
   assert.match(sh('git', ['tag'], root).stdout, /harness-pre-update-/);
   assert.equal(sh('git', ['branch', '--show-current'], root).stdout.trim(), 'harness-update');
@@ -118,6 +124,10 @@ test('--update membawa pengaturan user di settings.json (izin dan kunci lain)', 
   const root = project({ v1: true });
   const st = jr(root, '.claude/settings.json');
   st.permissions.allow.push('Bash(npm run lint)'); st.env = { FOO: 'bar' };
+  delete st.hooks.SessionEnd;
+  const cfg = jr(root, 'harness.config.json');
+  cfg.metrics.auto_import = false;
+  wr(root, 'harness.config.json', JSON.stringify(cfg));
   wr(root, '.claude/settings.json', JSON.stringify(st, null, 2));
   const v = jr(root, '.claude/harness.version'); v.version = '1.0.0'; wr(root, '.claude/harness.version', JSON.stringify(v));
   commitAll(root, 'settings user');
@@ -126,7 +136,8 @@ test('--update membawa pengaturan user di settings.json (izin dan kunci lain)', 
   assert.ok(after.permissions.allow.includes('Bash(npm run lint)'));
   assert.ok(after.permissions.allow.includes('Bash(node .claude/hooks/harness.mjs *)'));
   assert.deepEqual(after.env, { FOO: 'bar' });
-  assert.deepEqual(Object.keys(after.hooks), ['PreToolUse'], '2.0: hook alur lama tidak dibawa');
+  assert.deepEqual(Object.keys(after.hooks), ['PreToolUse', 'SessionEnd']);
+  assert.equal(jr(root, 'harness.config.json').metrics.auto_import, false);
 });
 
 test('config rusak: installer berhenti, config tidak ditimpa', () => {

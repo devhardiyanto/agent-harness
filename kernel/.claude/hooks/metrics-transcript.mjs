@@ -8,7 +8,7 @@ import { finish, taskStatus, applyNotices, parseNotice } from './metrics-lifecyc
 import { expectedRole, writeCategory } from './metrics-path.mjs';
 import { role, classifyRole } from './metrics-identity.mjs';
 import { usageCounts, diagnostics, newDedup, insertEvent, addCounts } from './metrics-accounting.mjs';
-import { recordMetrics } from './metrics-store.mjs';
+import { UNASSIGNED, metricHash, readMetrics, recordMetrics } from './metrics-store.mjs';
 
 const isText = (v) => typeof v === 'string' && !!v.trim();
 const generated = /^<(?:system-reminder|task-notification|local-command-(?:stdout|stderr|caveat)|command-name|command-message|tool_use_error|teammate-message)\b/i;
@@ -120,15 +120,16 @@ function newContext(root, cfg, extended) {
   };
 }
 
-async function scanFile(ctx, file, start, now, child, queueXml) {
+async function scanFile(ctx, file, start, now, child, queueXml, proof) {
   if (!isText(file) || !/\.jsonl$/i.test(file) || !regular(file)) throw new Error();
   const stream = fs.createReadStream(file, { encoding: 'utf8' });
   const lines = createInterface({ input: stream, crlfDelay: Infinity });
   for await (const line of lines) {
     ctx.lines++;
     let row;
-    try { row = JSON.parse(line); } catch { ctx.invalid++; continue; }
+    try { row = JSON.parse(line); } catch { ctx.invalid++; ctx.broken = true; continue; }
     if (!isText(row?.type)) { ctx.invalid++; continue; }
+    proof?.observe(row);
     const session = isText(row.sessionId) ? row.sessionId : child?.session;
     const time = isText(row.timestamp) ? Date.parse(row.timestamp) : NaN;
     if (time < start || time > now) { ctx.skipped++; continue; }
@@ -178,7 +179,7 @@ function outcomes(ctx, report, parent) {
   }
 }
 
-export async function collectTranscript(root, cfg, topic, file, { withSubagents = false, inspect = false } = {}) {
+export async function collectTranscript(root, cfg, topic, file, { withSubagents = false, inspect = false, proof } = {}) {
   const extended = inspect || withSubagents;
   const report = { lines: 0, invalid: 0, skipped: 0, pending: 0, recorded: 0, failed: 0, counts: { message: 0, task: 0, edit: 0, usage: 0 } };
   if (extended) Object.assign(report, {
@@ -190,8 +191,9 @@ export async function collectTranscript(root, cfg, topic, file, { withSubagents 
   if (cfg.metrics?.enabled === false || cfg.configError) throw new Error('Pencatatan metrik tidak aktif.');
   const now = Date.now();
   const start = now - (cfg.metrics?.retention_days ?? 90) * 86400000;
+  let outcome;
   try {
-    const scan = (source, child) => scanFile(newContext(root, cfg, extended), source, start, now, child, child ? undefined : report.queueXml);
+    const scan = (source, child) => scanFile(newContext(root, cfg, extended), source, start, now, child, child ? undefined : report.queueXml, child ? undefined : proof);
     const parent = await scan(file);
     const merge = (ctx) => {
       outcomes(ctx, report, ctx === parent);
@@ -201,6 +203,14 @@ export async function collectTranscript(root, cfg, topic, file, { withSubagents 
       report.subagents++;
       for (const event of ctx.events.values()) insertEvent(parent, event, true);
     };
+    if (proof) {
+      const decision = proof.result();
+      if (decision.status === 'failed') return { status: 'failed', events: [] };
+      // Tanpa satu topik yang pasti, aktivitas tetap masuk total project.
+      ({ status: outcome, topic = UNASSIGNED } = decision);
+      // Baris yang tak terbaca bisa memuat bukti topik lain. Baris tanpa ID pesan tidak.
+      if (parent.broken && outcome === 'recorded') { outcome = 'unlinked'; topic = UNASSIGNED; }
+    }
     if (extended) await followChildren(file, parent.calls, scan, merge);
     merge(parent);
     if (extended) report.duplicates = Object.values(report.dedup).reduce((sum, n) => sum + n, 0);
@@ -209,6 +219,12 @@ export async function collectTranscript(root, cfg, topic, file, { withSubagents 
       if (Object.hasOwn(report.counts, event.type)) report.counts[event.type]++;
       if (extended) addCounts(report, event);
       if (!inspect) batch.push({ ...event, topic });
+    }
+    if (proof) return { status: batch.length || outcome !== 'recorded' ? outcome : 'failed', events: batch };
+    if (batch.length && !inspect) {
+      const { manualTopics } = readMetrics(root, cfg, now);
+      const elsewhere = ({ session }) => [...manualTopics?.get(metricHash(String(session))) ?? []].some((t) => t !== metricHash(topic));
+      if (batch.some(elsewhere)) return { ...report, failed: batch.length, reason: 'other-topic' };
     }
     if (batch.length && recordMetrics(root, cfg, batch, now)) report.recorded = batch.length;
     else report.failed = batch.length;

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.12.0
+- Growth mencatat delegasi, hasil tugas, durasi dan token di mesin lokal saat sesi berakhir. Buka sesi baru setelah update. Untuk tetap memakai impor manual saja, atur `metrics.auto_import` ke `false`.
+- Sesi dengan satu topik kerja masuk angka topik itu. Sesi lintas topik atau tanpa topik tetap masuk total project. Membaca topik lama sebagai rujukan tidak membuat sesi ambigu.
+- `metrics sync` memeriksa sesi dalam retensi yang belum tercatat, termasuk sesi sebelum update dan yang ditutup paksa. `SessionEnd` juga menyusulkan maksimal lima sesi dari tujuh hari terakhir.
+- `topic dates` mengusulkan tanggal tutup dari `INDEX.md`, `summary.md` atau riwayat git. Berkas baru berubah dengan `--apply`.
+- Perhatikan: impor manual sesi yang sudah tercatat manual di topik lain kini ditolak. Sebelumnya tugas dan tokennya dihitung dua kali.
+- Dashboard menampilkan cakupan sesi, distribusi panggilan dan durasi rata-rata. [Panduan uji](docs/qa-2.12.0.md).
+
 ## 2.11.3
 - Sesi utama baru, Lucia dan Iris memakai Opus 5.6. Nikola, Hana, Freya dan Kofi memakai Sonnet 5.6. Scout dan Runner tetap memakai Haiku. Tingkat effort tidak berubah.
 - Update memigrasikan dua ID model resmi 5.5 di pengaturan project ke 5.6 dalam keluarga yang sama. Alias serta ID kustom tetap dipertahankan.

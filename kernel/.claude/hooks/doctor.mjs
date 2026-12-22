@@ -22,7 +22,7 @@ function checkMetrics(root, cfg, version, add) {
   if (invalid || duplicates) {
     return add(label, 'PERINGATAN', `${info} · ${invalid} masalah baca/format · ${duplicates} duplikat · periksa .claude/state/metrics/`);
   }
-  if (!events.length) return add(label, 'INFO', `${info} · belum ada catatan dalam retensi → metrics inspect`);
+  if (!events.length) return add(label, 'INFO', `${info} · belum ada catatan dalam retensi → metrics sync`);
   add(label, 'OK', `${info} · ${events.length} catatan · versi pencatat terakhir ${events.at(-1).version}`);
 }
 
