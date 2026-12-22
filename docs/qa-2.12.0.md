@@ -36,6 +36,8 @@ Hasil kandidat pada 22 Desember 2026 di Windows. Semua pemeriksaan lulus di tiga
 | B | 27 (6 / 8 / 13) | 166 | 146 | 2 | 18 | 177 = 177 | 693 ms · 40 MB |
 | C | 10 (0 / 2 / 8) | 39 | 38 | 0 | 1 | 53 = 53 | 939 ms · 136 MB |
 
+Koreksi 23 Desember: angka A dan B masih memuat percakapan yang disalin ke sesi cabang. Dari 206 dan 181 panggilan, 194 dan 165 yang unik. Diperbaiki di 2.12.1.
+
 Sebelum kandidat, delegasi yang tercatat di ketiga root adalah nol. Angka per topik hanya mewakili sesi dengan satu topik. Dari 26 topik tanpa tanggal, empat punya bukti dari git.
 
 ## Uji lapangan 2.12.0 yang masih perlu dijalankan

@@ -1,4 +1,4 @@
-# Growth 2.12.0
+# Growth 2.12.1
 
 Jalankan dari root project yang sudah dipasangi harness. `growth` tanpa opsi mempertahankan ringkasan lama, lalu menampilkan metrik periode kini. Ringkasan lama tetap memperbarui cache knowledge. Perintah laporan dengan filter atau JSON tidak menulis cache.
 
@@ -24,6 +24,8 @@ Mulai 2.12.0, `SessionEnd` aktif secara bawaan pada instalasi baru dan update. B
 - **Tanpa topik pasti.** Aktivitas sesi ambigu dan sesi tanpa topik masuk total project, tetapi tidak ke angka per topik. Baris transkrip yang tak terbaca juga membuat topik tidak pasti.
 - **Penyimpanan.** Setiap sesi yang diamati memiliki satu berkas `auto-<hash>.jsonl` di direktori metrik lokal. Baris pertama memuat waktu perubahan terakhir transkrip saat diperiksa dan status. Baris berikutnya hanya berisi metrik tersaring dengan ID yang di-hash. Tidak ada prompt, keluaran alat, nama topik atau jalur kode. Berkas kedaluwarsa dibersihkan saat hook berikutnya berhasil menulis. Retensi juga berlaku saat membaca.
 - **Sesi lanjutan.** Sesi yang berakhir diproses beserta anak langsungnya. Setelah itu hook menyusulkan maksimal lima sesi dari tujuh hari terakhir yang belum diperiksa dan tidak berubah selama sepuluh menit. Susulan berikutnya tidak dimulai setelah 1,5 detik. Seluruh bukti sesi itu diperiksa ulang agar konflik dan hasil yang terlambat terdeteksi. Hanya snapshot sesi yang berubah yang diganti secara atomik. Jika sesi menjadi ambigu, atribusi ke topik sebelumnya ditarik. Impor eksplisit untuk topik yang berbeda diprioritaskan. Satu sesi hanya dapat diimpor manual ke satu topik. Untuk topik sama, ID identik digabung saat pelaporan.
+- **Sesi cabang.** Percakapan yang disalin ke sesi baru membawa ID pesan dan alat yang sama. Aktivitas itu dihitung sekali, dari sesi asal. Hanya aktivitas baru di sesi cabang yang ditambahkan.
+- **Hitung ulang.** Snapshot menyimpan penanda format dan pemetaan. Setelah `services`, `service_agents` atau `path_agents` berubah, sesi yang transkripnya masih ada berstatus belum diperiksa sampai `metrics sync` atau susulan hook berjalan.
 - **Cakupan.** `auto_coverage` di laporan global menghitung sesi unik yang sudah diperiksa menurut waktu perubahan terakhirnya pada periode kini. Waktu setiap event menentukan periode pekerjaan. `unprocessed` menghitung berkas induk lokal yang dimodifikasi dalam periode ini tanpa pemeriksaan terbaru, termasuk sesi aktif, sesi sebelum update atau sesi yang berakhir paksa. Nilai ini terpisah dari penyebut. Inventaris hanya membaca metadata. Sesi yang tidak tersedia di mesin ini tidak bisa dihitung.
 - **Batas.** Jika hook terhenti, penyimpanan terkunci atau batas waktu klien terlewati, laporan bisa tetap memakai snapshot terakhir. Jalankan `metrics sync` untuk memeriksa ulang. Panggilan reviewer tidak membuktikan verdict. Pesan pengguna tidak membuktikan intervensi. Tanggal tutup dan fakta memori tidak diubah.
 - **Topik tanpa tanggal tutup.** `topic dates` menampilkan usulan beserta buktinya. Commit yang menambah empat rangkuman atau lebih dianggap migrasi dan tidak dipakai. Tinjau usulan, lalu jalankan `topic dates --apply`. Tanggal dari git menunjukkan kapan `summary.md` dibuat, jadi cek bila topik ditutup jauh setelahnya.
@@ -200,7 +202,7 @@ Gunakan ID percobaan atau edit yang berbeda untuk setiap aktivitas. Untuk memper
 
 ## Interpretasi
 
-- Ketepatan delegasi membagi edit sesuai peran dengan seluruh edit yang bisa diklasifikasi. Target 90%. Edit unknown dilaporkan terpisah.
+- Ketepatan delegasi membagi edit sesuai peran dengan seluruh edit yang bisa diklasifikasi. Target 90%. Edit unknown dilaporkan terpisah. Di layout multi-repo, edit service oleh sesi utama selalu tidak sesuai (T-01) dan jumlahnya tampil di `edits.direct`. Impor manual tanpa `--with-subagents` tetap mencatatnya sebagai unknown.
 - Pesan teramati dihitung per topik selesai dari seluruh pesan tersimpan dikurangi satu permintaan awal. Cakupan dapat terpotong. Terapkan target maksimal tiga intervensi per topik hanya pada jumlah lengkap yang diverifikasi. Distribusi tersedia dalam JSON. Koreksi eksplisit dihitung terpisah.
 - Label target memerlukan sedikitnya sepuluh sampel dan tidak ada kasus yang diketahui belum terklasifikasi atau belum dinilai pada metrik tersebut. Ini batas awal, bukan jaminan statistik.
 - Presisi per reviewer memakai confirmed dibagi confirmed dan rejected. Unverified serta kegagalan review dilaporkan terpisah. Masalah lolos adalah hitungan temuan yang dikonfirmasi kemudian. Ketiadaan laporan tidak membuktikan nihil masalah.

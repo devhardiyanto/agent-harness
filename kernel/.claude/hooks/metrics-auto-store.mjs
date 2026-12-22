@@ -22,14 +22,14 @@ export function autoCoverage(cfg, days, sessions = []) {
 
 function parse(text, session, valid) {
   const [head, ...lines] = text.trimEnd().split('\n');
-  const { at, status } = JSON.parse(head);
+  const { at, status, copied = false, basis } = JSON.parse(head);
   if (!states.includes(status) || typeof at !== 'string' || new Date(at).toISOString() !== at) throw new Error();
   const events = lines.map((line) => JSON.parse(line));
   if ((status === 'recorded' && !events.length) || (status === 'failed' && events.length)) throw new Error();
   for (const row of events) {
     if (!valid(row, true) || row.source !== 'transcript' || row.session !== session || row.topic !== events[0].topic) throw new Error();
   }
-  return { at, status, events };
+  return { at, status, copied, basis, events };
 }
 
 export function mergeSnapshots(dir, period, result, valid, enrich) {
@@ -43,6 +43,7 @@ export function mergeSnapshots(dir, period, result, valid, enrich) {
     index.set(e.id, i);
   });
   result.manualTopics = manual;
+  const snapshots = [];
   for (const name of fs.readdirSync(dir)) {
     const session = filename.exec(name)?.[1];
     if (!session) continue;
@@ -50,19 +51,28 @@ export function mergeSnapshots(dir, period, result, valid, enrich) {
       const file = path.join(dir, name);
       const stat = fs.lstatSync(file);
       if (!stat.isFile() || stat.nlink !== 1) throw new Error();
-      const { at, status, events } = parse(fs.readFileSync(file, 'utf8'), session, valid);
-      if (Date.parse(at) < period.start || Date.parse(at) > period.now) continue;
-      const topics = manual.get(session);
-      const conflict = topics && (topics.size !== 1 || !topics.has(events[0]?.topic));
-      (result.autoSessions ??= []).push({ session, at, status: conflict ? 'manual' : status });
-      if (conflict) continue;
-      for (const row of events) {
-        if (Date.parse(row.at) < period.start || Date.parse(row.at) > period.now) continue;
-        const i = index.get(row.id);
-        if (i === undefined) index.set(row.id, result.events.push(row) - 1);
-        else result.events[i] = enrich(result.events[i], row) ?? result.events[i];
-      }
+      const snapshot = parse(fs.readFileSync(file, 'utf8'), session, valid);
+      const at = Date.parse(snapshot.at);
+      if (at >= period.start && at <= period.now) snapshots.push({ session, ...snapshot });
     } catch { result.invalid++; }
+  }
+  // Sesi cabang membawa salinan percakapan asal. Sesi asal diproses dulu agar salinannya yang dilewati.
+  snapshots.sort((a, b) => a.copied - b.copied || a.at.localeCompare(b.at));
+  const origins = new Map(result.events.filter((e) => e.origin).map((e) => [e.origin, e.session]));
+  for (const { session, at, status, basis, events } of snapshots) {
+    const topics = manual.get(session);
+    const conflict = topics && (topics.size !== 1 || !topics.has(events[0]?.topic));
+    (result.autoSessions ??= []).push({ session, at, status: conflict ? 'manual' : status, basis });
+    if (conflict) continue;
+    for (const row of events) {
+      if (Date.parse(row.at) < period.start || Date.parse(row.at) > period.now) continue;
+      const owner = row.origin && origins.get(row.origin);
+      if (owner && owner !== session) continue;
+      if (row.origin) origins.set(row.origin, session);
+      const i = index.get(row.id);
+      if (i === undefined) index.set(row.id, result.events.push(row) - 1);
+      else result.events[i] = enrich(result.events[i], row) ?? result.events[i];
+    }
   }
   result.events.sort((a, b) => a.at.localeCompare(b.at));
 }

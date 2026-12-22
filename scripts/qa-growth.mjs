@@ -5,12 +5,11 @@
 // Keluaran hanya agregat: tanpa nama topik, ID sesi atau isi transkrip.
 import fs from 'node:fs';
 import path from 'node:path';
+import { createInterface } from 'node:readline';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { listSessions } from '../kernel/.claude/hooks/metrics-discover.mjs';
-import { collectTranscript } from '../kernel/.claude/hooks/metrics-transcript.mjs';
-import { loadConfig } from '../kernel/.claude/hooks/lib.mjs';
 import { dateProposals } from '../kernel/.claude/hooks/topic-dates.mjs';
 
 const hooks = path.join(path.dirname(fileURLToPath(import.meta.url)), '../kernel/.claude/hooks');
@@ -35,11 +34,21 @@ function rows(before, after) {
     ['Sesi diperiksa', c.observed], ['  satu topik', c.recorded], ['  ambigu', c.ambiguous], ['  tanpa topik', c.unlinked],
     ['  gagal', c.failed], ['  belum diperiksa', c.unprocessed],
     ['Delegasi', d.links.samples], ['Tugas selesai', d.tasks.completed], ['Tugas gagal', d.tasks.failed],
-    ['Belum terverifikasi', d.launches.unverified], ['Edit sesuai peran', d.edits.matched], ['Edit tak terklasifikasi', d.edits.unknown],
+    ['Belum terverifikasi', d.launches.unverified], ['Edit sesuai peran', d.edits.matched], ['Edit sesi utama', d.edits.direct], ['Edit tak terklasifikasi', d.edits.unknown],
     ['Token keluar', d.output_tokens.total], ['Cache baca', d.cache_read_input_tokens.total],
   ];
   const next = pick(after);
   return pick(before).map(([label, value], i) => `  ${label.padEnd(24)} ${num(value).padStart(15)} → ${num(next[i][1]).padStart(15)}`);
+}
+
+async function* agentCalls(file, start) {
+  for await (const line of createInterface({ input: fs.createReadStream(file, 'utf8'), crlfDelay: Infinity })) {
+    if (!line.includes('"tool_use"')) continue;
+    let row;
+    try { row = JSON.parse(line); } catch { continue; }
+    if (row.type !== 'assistant' || !Array.isArray(row.message?.content) || Date.parse(row.timestamp) < start) continue;
+    for (const part of row.message.content) if (part?.type === 'tool_use' && ['Agent', 'Task'].includes(part.name)) yield part.id;
+  }
 }
 
 async function qa(root, keep) {
@@ -67,14 +76,14 @@ async function qa(root, keep) {
     cli(root, 'metrics', 'sync');
     check(isDeepStrictEqual(growth(root).current, after.current), 'sync kedua tidak mengubah angka (tutup sesi Claude di root ini bila gagal)');
 
-    // Sumber pembanding terpisah: inspeksi membaca transkrip langsung tanpa penyimpanan.
+    // Sumber pembanding terpisah: baca transkrip langsung tanpa modul metrik.
     const days = after.quality.retention_days;
     if (sessions.length) {
-      const cfg = loadConfig(root);
-      let calls = 0;
-      for (const { file } of sessions) calls += (await collectTranscript(root, cfg, undefined, file, { inspect: true })).calls;
+      // Percakapan yang disalin ke sesi cabang membawa ID panggilan yang sama, jadi hitung ID unik.
+      const calls = new Set();
+      for (const { file } of sessions) for await (const id of agentCalls(file, Date.now() - days * 86400000)) calls.add(id);
       const stored = growth(root, days).current.delegation.links.samples;
-      report(calls === stored ? 'PASS ' : 'CEK  ', `delegasi ${days} hari · inspeksi ${calls} · Growth ${stored}`);
+      report(calls.size === stored ? 'PASS ' : 'CEK  ', `delegasi ${days} hari · transkrip ${calls.size} · Growth ${stored}`);
     }
 
     const largest = sessions.map((s) => ({ ...s, size: fs.statSync(s.file).size })).sort((a, b) => b.size - a.size)[0];

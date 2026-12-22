@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.12.1
+- Percakapan yang disalin ke sesi cabang kini dihitung sekali. Di dua project uji, 2.12.0 menghitung delegasi 6–10% dan token 4–6% terlalu tinggi.
+- Edit service yang dilakukan langsung oleh sesi utama tampil sebagai pelanggaran T-01 dan mengurangi persentase kesesuaian. Sebelumnya edit ini tersembunyi di "tidak terklasifikasi".
+- `metrics sync` menghitung ulang sesi setelah update ini atau setelah pemetaan service berubah. Tidak perlu lagi menghapus berkas `auto-*.jsonl`.
+- Setelah update, jalankan `metrics sync` sekali per root. Persentase kesesuaian dapat turun karena edit sesi utama ikut dihitung.
+
 ## 2.12.0
 - Growth mencatat delegasi, hasil tugas, durasi dan token di mesin lokal saat sesi berakhir. Buka sesi baru setelah update. Untuk tetap memakai impor manual saja, atur `metrics.auto_import` ke `false`.
 - Sesi dengan satu topik kerja masuk angka topik itu. Sesi lintas topik atau tanpa topik tetap masuk total project. Membaca topik lama sebagai rujukan tidak membuat sesi ambigu.

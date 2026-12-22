@@ -75,6 +75,7 @@ function period(r, prior = false) {
     if (launches.samples && launches.running !== undefined) rows.push(['status asinkron', `${launches.running} aktif · ${launches.unverified} belum terverifikasi`]);
     if (activity.samples) rows.push(['aktivitas berperan jelas', `${pct(activity.attributed_percent)} · ${ratio(activity.attributed, activity.samples)} · termasuk sesi utama`]);
     if (e.samples) rows.push(['edit terklasifikasi', `${pct(e.classified_percent)} · ${ratio(e.classified, e.samples)}`]);
+    if (e.direct) rows.push(['edit langsung sesi utama', `${e.direct} · seharusnya lewat spesialis (T-01)`]);
     const { cache_read_input_tokens: read, cache_creation_input_tokens: creation } = r.delegation;
     if (read?.samples || creation?.samples) rows.push(['token cache', `baca ${val(read?.total)} · buat ${val(creation?.total)}`]);
     rows.push(['delegasi sesuai', `${pct(e.percent)} · ${ratio(e.matched, e.classified)} · tidak terklasifikasi ${val(e.unknown)} · ≥90% ${e.goal}`],
@@ -120,7 +121,7 @@ export function growthReport(root, cfg, args, die, overview) {
     if (c.enabled) {
       // Hanya metadata berkas. Sesi aktif dan sesi sebelum update juga bisa masuk hitungan.
       try {
-        c.unprocessed = pendingSessions(root, autoSessions)
+        c.unprocessed = pendingSessions(root, cfg, autoSessions)
           .filter(({ modified }) => today(new Date(modified)) >= data.current.from && Date.parse(modified) <= now).length;
       } catch { c.unprocessed = null; }
     }
