@@ -28,6 +28,16 @@ node scripts/qa-growth.mjs /path/root-a /path/root-b
 
 Bandingkan kolom `sebelum → sesudah` dengan baseline. `FAIL` harus diselesaikan sebelum rilis. `CEK` berarti jumlah dari inspeksi dan Growth berbeda, misalnya karena impor manual lama. Keluaran hanya memuat agregat. Ukuran waktu hook memakai sesi terbesar.
 
+Hasil kandidat pada 22 Desember 2026 di Windows. Semua pemeriksaan lulus di tiga root. Hitungan Growth 90 hari sama dengan hitungan langsung dari transkrip.
+
+| Root | Sesi (satu topik / ambigu / tanpa topik) | Delegasi 30 hari | Selesai | Gagal | Belum terverifikasi | Delegasi 90 hari | Hook pada sesi terbesar |
+|---|---|---:|---:|---:|---:|---:|---|
+| A | 58 (18 / 10 / 30) | 170 | 162 | 2 | 6 | 188 = 188 | 571 ms · 44 MB |
+| B | 27 (6 / 8 / 13) | 166 | 146 | 2 | 18 | 177 = 177 | 693 ms · 40 MB |
+| C | 10 (0 / 2 / 8) | 39 | 38 | 0 | 1 | 53 = 53 | 939 ms · 136 MB |
+
+Sebelum kandidat, delegasi yang tercatat di ketiga root adalah nol. Angka per topik hanya mewakili sesi dengan satu topik. Dari 26 topik tanpa tanggal, empat punya bukti dari git.
+
 ## Uji lapangan 2.12.0 yang masih perlu dijalankan
 
 1. Setelah update, periksa versi, `metrics.enabled`, `metrics.auto_import` dan hook `SessionEnd`. Ambil laporan awal dari setiap root. Gunakan terminal di root saat memulai sesi baru. Jalankan `node .claude/hooks/harness.mjs metrics sync` dua kali. Pemanggilan pertama memeriksa sesi lama. Hitungan delegasi Growth harus terisi sesudahnya dan tidak berubah setelah pemanggilan kedua, kecuali dari sesi aktif.
