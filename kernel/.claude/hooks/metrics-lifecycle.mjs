@@ -42,7 +42,7 @@ export function finish(call, result, part, at) {
   call.duration_ms = duration(result?.totalDurationMs ?? result?.duration_ms);
 }
 
-// Bentuk XML terbatas. Baca kolom langsung, jangan menafsirkan tag di dalam ringkasan atau hasil.
+// Bentuk XML terbatas. Baca kolom langsung, jangan menafsirkan tag di dalam ringkasan, catatan atau hasil.
 function xmlFields(content) {
   if (Array.isArray(content)) {
     if (content.length !== 1 || content[0]?.type !== 'text') return;
@@ -57,44 +57,61 @@ function xmlFields(content) {
   if (body.includes(open) || body.includes(close)) return;
   const fields = new Map();
   let payload = false;
-  const field = /<(task-id|tool-use-id|output-file|status|summary|result|usage)>([\s\S]*?)<\/\1>\s*/y;
+  const field = /<(task-id|tool-use-id|output-file|status|summary|note|result|usage)>([\s\S]*?)<\/\1>\s*/y;
   while (field.lastIndex < body.length) {
     const m = field.exec(body);
-    if (!m || fields.has(m[1])) return;
-    if (['summary', 'result', 'usage'].includes(m[1])) payload = true;
+    if (!m) return;
+    if (fields.has(m[1])) return 'duplicate';
+    if (['summary', 'note', 'result', 'usage'].includes(m[1])) payload = true;
     else if (payload || m[2].includes('<')) return;
-    fields.set(m[1], m[2].trim());
+    // Simpan hanya nilai yang dipakai. Kunci lain cukup ditandai untuk mendeteksi pengulangan.
+    fields.set(m[1], ['task-id', 'tool-use-id', 'status', 'usage'].includes(m[1]) ? m[2].trim() : '');
   }
   const status = fields.get('status');
   const id = fields.get('task-id');
   const tool = fields.get('tool-use-id');
-  if (!validId(id) || (tool !== undefined && !validId(tool))) return;
+  if (!validId(id) || (tool !== undefined && !validId(tool))) return 'identity';
   // Durasi opsional. Jangan jumlahkan total token karena pesan rinciannya dihitung terpisah.
   const usage = fields.get('usage') ?? '';
   const ms = /^(?:<(total_tokens|tool_uses)>\d+<\/\1>\s*){0,2}<duration_ms>(\d+)<\/duration_ms>$/.exec(usage);
   return { id, tool, status, duration_ms: ms ? duration(Number(ms[2])) : undefined };
 }
 
-export function parseNotice(row, session, time) {
+function decodeNotice(row, session, time, queued) {
   if (!session || row.sessionId !== session || !Number.isFinite(time)) return;
   const structured = row.type === 'task-notification' || (row.type === 'system' && row.subtype === 'task_notification');
   const metadata = row.type === 'user' && row.isMeta === true && !row.toolUseResult && (!row.message?.role || row.message.role === 'user');
-  const queued = row.type === 'queue-operation' && ['enqueue', 'remove'].includes(row.operation);
   if (!structured && !metadata && !queued) return;
   // Antrean membawa XML utuh di content. Jangan ambil teks percakapan atau salinan permintaan API.
   if (queued && (row.message != null || row.toolUseResult != null)) return;
   const fields = xmlFields(row.message?.content ?? row.content);
-  if (!fields && !structured) return;
+  if (typeof fields === 'string') return fields;
+  if (!fields && !structured) return 'structure';
   const id = fields?.id ?? row.taskId ?? row.task_id ?? row.agentId ?? row.agent_id;
   const tool = fields?.tool ?? row.toolUseId ?? row.tool_use_id;
-  if (!validId(id) || (tool !== undefined && !validId(tool))) return;
-  if ([row.taskId, row.task_id, row.agentId, row.agent_id].some((value) => value !== undefined && value !== id)) return;
-  if ([row.toolUseId, row.tool_use_id].some((value) => value !== undefined && value !== tool)) return;
-  if (fields && row.status != null && row.status !== fields.status) return;
+  if (!validId(id) || (tool !== undefined && !validId(tool))) return 'identity';
+  if ([row.taskId, row.task_id, row.agentId, row.agent_id].some((value) => value !== undefined && value !== id)) return 'identity';
+  if ([row.toolUseId, row.tool_use_id].some((value) => value !== undefined && value !== tool)) return 'identity';
+  if (fields && row.status != null && row.status !== fields.status) return 'status';
   const raw = fields?.status ?? row.status;
   const status = raw === 'running' ? raw : taskStatus({ status: raw }, {}, true);
-  if (!status) return;
+  if (!status) return 'status';
   return { id, tool, session, queued, at: new Date(time).toISOString(), status, duration_ms: fields?.duration_ms ?? duration(row.duration_ms) };
+}
+
+// Hitung catatan XML sebelum korelasi. Satu tugas bisa menghasilkan beberapa catatan.
+export function parseNotice(row, session, time, queueXml) {
+  const queued = row.type === 'queue-operation' && ['enqueue', 'remove'].includes(row.operation);
+  const result = decodeNotice(row, session, time, queued);
+  const notice = typeof result === 'object' ? result : undefined;
+  if (queued && queueXml) {
+    const content = row.message?.content ?? row.content;
+    const hasXml = text => typeof text === 'string' && text.includes('<task-notification>');
+    if (hasXml(content) || (Array.isArray(content) && content.some(part => hasXml(part?.text)))) {
+      queueXml[notice ? 'accepted' : result ?? 'metadata']++;
+    }
+  }
+  return notice;
 }
 
 export function applyNotices(calls, notices) {

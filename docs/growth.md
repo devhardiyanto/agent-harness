@@ -1,4 +1,4 @@
-# Growth 2.11.1
+# Growth 2.11.2
 
 Jalankan dari root project yang sudah dipasangi harness. `growth` tanpa opsi mempertahankan ringkasan lama, lalu menampilkan metrik periode kini. Ringkasan lama tetap memperbarui cache knowledge. Perintah laporan dengan filter atau JSON tidak menulis cache.
 
@@ -55,6 +55,14 @@ Baca angka dalam urutan berikut.
 4. Di JSON setiap sesi, jumlah semua nilai `lifecycle` harus sama dengan `calls`. Jumlah `unverifiedReasons` harus sama dengan `lifecycle.unverified`. Periksa `--detail` jika jumlahnya besar. Bandingkan ID sesi yang sama karena daftar sesi terbaru berubah seiring waktu.
 
 Untuk `queue-operation`, hanya `enqueue` dan `remove` dengan satu blok XML utuh yang dapat memberikan bukti. ID tugas harus cocok dengan satu peluncuran di sesi itu, ID alat wajib cocok, dan waktu notifikasi harus paling cepat saat peluncuran. Kedua operasi bisa membawa salinan bukti yang sama. Status diambil dari isi notifikasi. Menghapus entri antrean saja tidak menandakan tugas selesai. Salinan di `api-request-blob` dan pesan pengguna biasa diabaikan.
+
+Sejak 2.11.2, parser menerima `<note>` sebagai isi tambahan. Tag di dalam catatan tidak menentukan status, identitas maupun durasi. Untuk diagnosis, buka `metrics inspect --detail` atau lihat `sessions[].queueXml` pada `--json`. Angka ini menghitung catatan antrean induk yang memuat penanda XML sebelum dicocokkan dengan tugas. Satu catatan yang diterima belum tentu cocok dengan peluncuran.
+
+- `accepted` menghitung notifikasi yang lolos pembacaan awal.
+- `structure` mencakup bentuk, tag atau urutan yang tidak didukung. `duplicate` berarti satu kolom XML berulang di dalam satu notifikasi.
+- `identity`, `status` dan `metadata` menandai penolakan terkait identitas, status atau metadata pembungkus. Hanya satu alasan dihitung per catatan.
+
+Lihat [prosedur QA](qa-2.11.2.md). Setelah pencocokan, periksa `unverifiedReasons` per tugas.
 
 | Alasan di JSON | Makna |
 |---|---|

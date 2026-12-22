@@ -120,7 +120,7 @@ function newContext(root, cfg, extended) {
   };
 }
 
-async function scanFile(ctx, file, start, now, child) {
+async function scanFile(ctx, file, start, now, child, queueXml) {
   if (!isText(file) || !/\.jsonl$/i.test(file) || !regular(file)) throw new Error();
   const stream = fs.createReadStream(file, { encoding: 'utf8' });
   const lines = createInterface({ input: stream, crlfDelay: Infinity });
@@ -132,7 +132,7 @@ async function scanFile(ctx, file, start, now, child) {
     const session = isText(row.sessionId) ? row.sessionId : child?.session;
     const time = isText(row.timestamp) ? Date.parse(row.timestamp) : NaN;
     if (time < start || time > now) { ctx.skipped++; continue; }
-    const notice = parseNotice(row, session, time);
+    const notice = parseNotice(row, session, time, queueXml);
     if (notice) {
       ctx.notices.push(notice);
       continue;
@@ -182,6 +182,7 @@ export async function collectTranscript(root, cfg, topic, file, { withSubagents 
   const extended = inspect || withSubagents;
   const report = { lines: 0, invalid: 0, skipped: 0, pending: 0, recorded: 0, failed: 0, counts: { message: 0, task: 0, edit: 0, usage: 0 } };
   if (extended) Object.assign(report, {
+    queueXml: { accepted: 0, structure: 0, duplicate: 0, identity: 0, status: 0, metadata: 0 },
     unverifiedReasons: { missingId: 0, ambiguousId: 0, early: 0, noNotice: 0, conflict: 0, toolMismatch: 0, missingTool: 0 },
     ...diagnostics(), pendingEdits: 0, calls: 0, matched: 0, missing: 0, unknown: 0, agents: {}, subagents: 0, duplicates: 0,
     activity: { bash: 0, read: 0, write: 0 }, tokens: { input: null, output: null },
@@ -190,7 +191,7 @@ export async function collectTranscript(root, cfg, topic, file, { withSubagents 
   const now = Date.now();
   const start = now - (cfg.metrics?.retention_days ?? 90) * 86400000;
   try {
-    const scan = (source, child) => scanFile(newContext(root, cfg, extended), source, start, now, child);
+    const scan = (source, child) => scanFile(newContext(root, cfg, extended), source, start, now, child, child ? undefined : report.queueXml);
     const parent = await scan(file);
     const merge = (ctx) => {
       outcomes(ctx, report, ctx === parent);
