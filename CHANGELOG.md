@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.11.3
+- Sesi utama baru, Lucia dan Iris memakai Opus 5.6. Nikola, Hana, Freya dan Kofi memakai Sonnet 5.6. Scout dan Runner tetap memakai Haiku. Tingkat effort tidak berubah.
+- Update memigrasikan dua ID model resmi 5.5 di pengaturan project ke 5.6 dalam keluarga yang sama. Alias serta ID kustom tetap dipertahankan.
+- Gunakan Claude Code 2.1.354 atau lebih baru dan buka sesi baru sesudah update. Pastikan model tersedia untuk akun dan penyedia yang digunakan.
+
 ## 2.11.2
 - Inspeksi dan impor kini membaca notifikasi tugas dengan elemen `<note>`. Isi catatan tidak menentukan identitas, durasi atau status tugas.
 - `metrics inspect --detail` menampilkan jumlah notifikasi XML yang diterima dan alasan penolakan sebelum pencocokan dengan tugas. JSON skema 1 mendapat penghitung `queueXml`.
