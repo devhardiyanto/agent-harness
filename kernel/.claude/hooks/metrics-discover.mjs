@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { interactive } from './terminal.mjs';
-import { metricsDashboard, breakdown, roleList, resultSummary } from './dashboard-metrics.mjs';
+import { metricsDashboard, breakdown, roleList, resultSummary, queueSummary } from './dashboard-metrics.mjs';
 import { metricHash } from './metrics-store.mjs';
 
 const usage = 'Pakai metrics inspect [--limit 1..50 | --session <8 digit hex> | --transcript <berkas.jsonl>] [--detail] [--json]';
@@ -88,6 +88,8 @@ function format(data, explicit, detail) {
       `Baris ${s.lines} · rusak ${s.invalid} · dilewati ${s.skipped} · duplikat ${s.duplicates}`,
     );
     if (detail) {
+      const queue = queueSummary(s.queueXml);
+      if (queue) lines.push(queue);
       lines.push('Token cache baca ' + (s.cache?.read ?? '—') + ' · buat ' + (s.cache?.creation ?? '—'));
       for (const key of ['lifecycle', 'identities', 'writes', 'dedup']) {
         const text = breakdown(key, s[key]);

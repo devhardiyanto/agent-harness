@@ -7,6 +7,7 @@ const labels = {
     missingId: 'ID tidak ada', ambiguousId: 'ID ambigu', noNotice: 'tanpa notifikasi',
     toolMismatch: 'ID alat berbeda', missingTool: 'ID alat tidak ada', early: 'notifikasi terlalu awal', conflict: 'bukti bertentangan',
   },
+  queueXml: { structure: 'struktur', duplicate: 'duplikat', identity: 'identitas', status: 'status', metadata: 'metadata' },
   dedup: { message: 'pesan', tool: 'alat', overlap: 'induk/anak', conflict: 'konflik' },
   writes: { source: 'kode', documentation: 'dokumen', metadata: 'metadata', other: 'lain' },
 };
@@ -57,6 +58,19 @@ export function resultSummary(session) {
   return reasons ? text + ' · alasan belum terverifikasi · ' + reasons : text;
 }
 
+// Jumlah catatan XML induk sebelum dipasangkan dengan tugas. Tampilkan hanya penghitung yang dikenal.
+export function queueSummary(counts) {
+  if (!counts) return '';
+  const keys = Object.keys(labels.queueXml);
+  if (!['accepted', ...keys].every((key) => Number.isSafeInteger(counts[key]) && counts[key] >= 0)) return '';
+  const rejected = keys.reduce((n, key) => n + counts[key], 0);
+  const total = counts.accepted + rejected;
+  const title = 'XML antrean induk sebelum korelasi · ' + total + ' catatan';
+  if (!total) return title;
+  const summary = title + ' · diterima ' + counts.accepted + ' · ditolak ' + rejected;
+  return rejected ? summary + ' (' + breakdown('queueXml', counts) + ')' : summary;
+}
+
 function sessions(ui, data, detail) {
   ui.section('Sesi terbaru');
   for (const s of data.sessions.slice(0, detail ? undefined : 5)) {
@@ -68,6 +82,8 @@ function sessions(ui, data, detail) {
     if (!detail) continue;
     ui.line(s.modified + ' · ' + s.matched + '/' + s.calls + ' transkrip terhubung');
     if (s.calls) ui.line(resultSummary(s));
+    const queue = queueSummary(s.queueXml);
+    if (queue) ui.line(queue);
     ui.line('Pesan ' + s.counts.message + ' · edit service ' + s.counts.edit + ' · Bash ' + s.activity.bash + ' · baca ' + s.activity.read + ' · tulis ' + s.activity.write);
     ui.line('Token masuk ' + num(s.tokens.input) + ' · keluar ' + num(s.tokens.output) + ' · cache baca ' + num(s.cache?.read) + ' · buat ' + num(s.cache?.creation));
     ui.line('Baris ' + num(s.lines) + ' · rusak ' + s.invalid + ' · dilewati ' + s.skipped + ' · duplikat ' + s.duplicates);
