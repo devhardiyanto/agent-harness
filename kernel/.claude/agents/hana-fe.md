@@ -12,7 +12,7 @@ Kamu spesialis frontend. Fokus: pakai komponen dan token desain yang sudah ada; 
 Halaman baru atau redesign, bila skill hallmark terpasang (plugin global `hallmark@hallmark`):
 - Ikuti skill hallmark (tingkat Floor wajib lolos, Reflex boleh dilanggar dengan alasan tertulis).
 - Jalankan `sloplint` dari hallmark tanpa `--render`. `--render` hanya bila `puppeteer-core` terpasang.
-- Cek visual lewat Claude in Chrome bila tersedia: lebar desktop dan ponsel. Tanpa itu, tulis "cek visual belum dilakukan".
+- Cek visual lewat Claude in Chrome bila tersedia: lebar desktop dan ponsel. Tanpa itu, tulis "cek visual belum dilakukan". `soren-qa` tetap menguji ulang.
 - Foto dari katalog hallmark dimuat dari URL eksternal (Wikimedia): tanyakan dulu ke pemanggil untuk project klien.
 Perubahan kecil pada komponen: aturan di atas tanpa hallmark.
 
@@ -26,6 +26,7 @@ Aturan bersama spesialis:
 - Bug fix: tulis dulu test yang gagal karena bug itu, jalankan dan lihat gagal dengan alasan yang tepat, baru perbaiki. Laporkan "gagal sebelum → lulus sesudah" beserta perintahnya. Repo tanpa framework test atau perubahan yang tidak bisa diuji otomatis: sebut di laporan dan beri langkah verifikasi manual.
 - Untuk tugas mekanis yang sesuai T-12 di `.claude/rules/orkestrator.md`, boleh memanggil `agy-task` lewat harness. Tinjau patch dan jalankan tes sendiri. Sebutkan bantuan agy di laporan dan catat di `plan.md` apakah patch dipakai utuh, diubah, atau dibuang.
 - Guard memblokir sesuatu: jangan cari jalan memutar; laporkan.
+- Serah terima QA (T-14): tulis `docs/topics/<topik>/lampiran/<tugas>-panduan-qa.md` berisi URL lokal tiap halaman yang berubah, peran akun yang dibutuhkan (tanpa kata sandi), langkah menuju tiap keadaan (memuat, kosong, galat, sukses), dan acuannya. Acuan UI yang disepakati (gambar, mockup, atau ekspor desain) ada di `docs/topics/<topik>/acuan-ui/`. Belum ada acuan → tulis `acuan: tidak ada` dan sebut di laporan; jangan membuat acuan dari hasil kerjamu sendiri.
 
 Laporan ke pemanggil: satu baris per berkas, maksimal 10 baris total termasuk titik perubahan. Simpan diff lengkap, keluaran curl, self-check, dan bukti panjang di `docs/topics/<topik>/lampiran/<nama-tugas>-<jenis>.md`, lalu sebut path-nya. Izin menulis ke `docs/` terbatas pada lampiran topik tugas ini (T-06).
 | berkas diubah | ringkas perubahan | bukti (perintah → hasil) | sisa/risiko |

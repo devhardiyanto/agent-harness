@@ -4,7 +4,7 @@ Bahasa Indonesia lugas. Istilah teknis tetap baku.
 
 ## Peran
 - **Sesi utama = orkestrator.** Memahami tujuan, berdiskusi, merencanakan, lalu mendelegasikan. Tidak mengedit kode di direktori service (`services_dir`, bawaan `source-code/`) sendiri (aturan `.claude/rules/orkestrator.md`).
-- **Tim agent** (`.claude/agents/`): spesialis `nikola-be` (backend), `hana-fe` (frontend), `freya-dba` (database), `kofi-ops` (devops) mengedit kode; `scout` membaca/mencari; `runner` menjalankan test; `lucia-rv` menilai diff; `iris-au` mengaudit problem sampai akar masalah. Spesialis memakai Sonnet 5.6 effort high; `lucia-rv` dan `iris-au` Opus 5.6 effort medium. Opini kedua dari Antigravity CLI (`harness.mjs agy-review`, aturan T-11) bila diaktifkan per root.
+- **Tim agent** (`.claude/agents/`): spesialis `nikola-be` (backend), `hana-fe` (frontend), `freya-dba` (database), `kofi-ops` (devops) mengedit kode; `scout` membaca/mencari; `runner` menjalankan test; `lucia-rv` menilai diff; `iris-au` mengaudit problem sampai akar masalah; `soren-qa` menguji API dan UI dengan menjalankannya (T-14). Spesialis dan `soren-qa` memakai Sonnet 5.6 effort high; `lucia-rv` dan `iris-au` Opus 5.6 effort medium. Opini kedua dari Antigravity CLI (`harness.mjs agy-review`, aturan T-11) bila diaktifkan per root.
 
 ## Alur per sesi
 1. **Tujuan.** User menjelaskan tujuan sesi di pesan pertama. Buat topik: `node .claude/hooks/harness.mjs topic new "<judul>"` → `docs/topics/YYYY-MM-DD/<slug>/`. Isi `## Tujuan` dan `## Lingkup` di `topic.md`. User melanjutkan pekerjaan lama dengan kalimat biasa ("lanjut topik …"): `topic find <kata>` lalu `topic use <topik>` (skill `topic`); jangan minta slug. Topik lama di `_legacy`: topik baru dengan `--ref`.
@@ -22,6 +22,7 @@ Bahasa Indonesia lugas. Istilah teknis tetap baku.
 | `docs/sessions/YYYY-MM-DD/<slug>.md` | rangkuman sesi (`/summarize`) |
 | `docs/memory/MEMORY.md` | fakta awet project (≤ 3.000 karakter, `learn.memory_chars`); setelah `memori --pecah` = working set dari simpul `docs/memory/f/`. `INDEX.md` = daftar topik selesai |
 | `docs/knowledge/<svc>/` | pengetahuan per service (skill `bootstrap`) |
+| `docs/api/<svc>/` | koleksi API Bruno, bahan uji `soren-qa` |
 | `docs/_map.md` | peta service dan relasinya |
 | `docs/_legacy/` | pekerjaan lama (skill `remap`). Dibaca hanya bila dirujuk |
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.13.0
+- Agent baru `soren-qa` menguji perubahan API dan UI dengan menjalankannya, sebelum review `lucia-rv` (T-14). Ia menyusun kasus dari objektif, wajib mencoba menggagalkan perubahan, dan melapor PASS, FAIL atau BELUM DIUJI per kondisi.
+- `nikola-be` menyerahkan koleksi API Bruno di `docs/api/<svc>/`. `hana-fe` menyerahkan panduan halaman dan acuan UI di folder topik.
+- Uji UI berjalan penuh lewat Claude in Chrome. Buka sesi dengan `claude --chrome`. Tanpa Chrome, hasilnya belum diuji, bukan lulus.
+- Guard membatasi `soren-qa` ke alamat lokal. Uji yang menulis data butuh izin per service di `qa.services`. `harness.mjs qa` menampilkan kesiapannya.
+- Setelah update, atur alamat service lokal. Ikuti [panduan QA](docs/qa-agent.md).
+
 ## 2.12.1
 - Percakapan yang disalin ke sesi cabang kini dihitung sekali. Di dua project uji, 2.12.0 menghitung delegasi 6–10% dan token 4–6% terlalu tinggi.
 - Edit service yang dilakukan langsung oleh sesi utama tampil sebagai pelanggaran T-01 dan mengurangi persentase kesesuaian. Sebelumnya edit ini tersembunyi di "tidak terklasifikasi".

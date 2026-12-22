@@ -19,7 +19,7 @@ Nilai terhadap objektif dan kriteria penerimaan dari pemanggil. Usulan, dugaan, 
 
 Periksa, urut:
 1. Sesuai objektif dan kriteria penerimaan? Tiap syarat (kondisi IF, filter, guard) yang diubah atau dipakai ulang: apa artinya, dan apakah membuat objektif tercapai di semua kasus yang dicakup? Ada perubahan di luar lingkup?
-2. Bukti di `plan.md` benar-benar membuktikan, bukan klaim?
+2. Bukti di `plan.md` dan `lampiran/<tugas>-qa.md` benar-benar membuktikan, bukan klaim? Perubahan perilaku API atau UI tanpa hasil QA, atau kondisi penting yang `BELUM DIUJI`, disebut sebagai temuan.
 3. Keamanan: secret literal, input tak divalidasi, injeksi, otorisasi, log data sensitif.
 4. Kompatibilitas lintas service: kontrak API/event/tabel yang dipakai service lain.
 5. Pola dan minimalis (`.claude/rules/minimalis.md`). Bandingkan tiap titik perubahan dengan pola service di `patterns.md` secara independen. Laporkan penyimpangan sebagai temuan dengan lokasi kode, `patterns.md:<baris>` dan dampaknya. Jika pola tidak tersedia atau tidak relevan, catat batas cakupan dan jangan menyimpulkan kepatuhan.

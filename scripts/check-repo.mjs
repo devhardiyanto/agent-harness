@@ -165,7 +165,7 @@ check('agent: frontmatter valid dan routing model sesuai', (bad) => {
   const opus = 'claude-opus-5-6';
   const sonnet = 'claude-sonnet-5-6';
   if (json('kernel/.claude/settings.json').model !== opus) bad('model sesi utama harus ' + opus);
-  const want = { scout: 'haiku', runner: 'haiku', 'lucia-rv': opus, 'iris-au': opus, 'nikola-be': sonnet, 'hana-fe': sonnet, 'freya-dba': sonnet, 'kofi-ops': sonnet };
+  const want = { scout: 'haiku', runner: 'haiku', 'lucia-rv': opus, 'iris-au': opus, 'nikola-be': sonnet, 'hana-fe': sonnet, 'freya-dba': sonnet, 'kofi-ops': sonnet, 'soren-qa': sonnet };
   const effortOf = { [sonnet]: 'high', [opus]: 'medium' };
   for (const f of walk('kernel/.claude/agents').filter((x) => x.endsWith('.md'))) {
     const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(read(f));
@@ -265,6 +265,16 @@ check('tindak lanjut verdict reviewer', (bad) => {
   }
   if (!rule.includes('harness.mjs review')) bad('T-07 belum mewajibkan catatan review sebelum push');
   if (!read('kernel/.claude/agents/lucia-rv.md').includes('tanpa BLOCKER dan MAJOR')) bad('lucia-rv: clean harus tanpa BLOCKER dan MAJOR');
+});
+
+check('serah terima dan verdict QA', (bad) => {
+  const rule = read('kernel/.claude/rules/orkestrator.md').split(/^- T-14\. /m)[1]?.split(/^- T-\d+\. /m)[0] || '';
+  const soren = read('kernel/.claude/agents/soren-qa.md');
+  for (const v of ['clean', 'blockers', 'incomplete']) if (![rule, soren].every((t) => t.includes('VERDICT: ' + v))) bad('verdict QA belum lengkap: ' + v);
+  if (!/^tools:.*mcp__claude-in-chrome__\*/m.test(soren) || !rule.includes('claude --chrome')) bad('uji UI harus lewat Claude in Chrome');
+  for (const [agent, path] of [['nikola-be', 'docs/api/<svc>/'], ['hana-fe', 'acuan-ui/']]) {
+    if (!read(`kernel/.claude/agents/${agent}.md`).includes(path)) bad(`${agent} belum menyerahkan ${path}`);
+  }
 });
 
 check('batas 300 baris per modul dan 200 karakter per baris', (bad) => {

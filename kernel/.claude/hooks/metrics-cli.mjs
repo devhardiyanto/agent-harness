@@ -83,11 +83,11 @@ export async function metricsCli(root, cfg, args, die) {
   }
   const source = opt['--source'] ?? (['patch', 'test'].includes(type) ? 'agy' : 'manual');
   if (['patch', 'test'].includes(type) && source !== 'agy') return die('Draf dan tes draf memakai sumber agy.');
-  const agent = opt['--agent'] ?? (source === 'agy' ? 'agy' : source === 'lucia' ? 'lucia-rv' : 'unknown');
+  const agent = opt['--agent'] ?? (source === 'agy' ? 'agy' : source === 'lucia' ? 'lucia-rv' : source === 'soren' ? 'soren-qa' : 'unknown');
   const evidence = opt['--evidence'];
-  if (!['manual', 'lucia', 'agy'].includes(source) || !AGENTS.includes(agent)) return die('Peran atau sumber tidak dikenal.');
+  if (!['manual', 'lucia', 'agy', 'soren'].includes(source) || !AGENTS.includes(agent)) return die('Peran atau sumber tidak dikenal.');
   if (status !== 'unverified' && status !== 'unknown' && !evidence) return die('Perlu --evidence berupa rujukan ke bukti pemeriksaan.');
-  if (['review', 'finding', 'escape'].includes(type) && source === 'manual') return die('Pilih --source lucia atau agy.');
+  if (['review', 'finding', 'escape'].includes(type) && source === 'manual') return die('Pilih --source lucia, agy atau soren.');
   const id = JSON.stringify([source, agent, task, status, evidence]);
   if (!recordMetric(root, cfg, { topic, type, task, status, agent, source, evidence, id })) return die('Gagal menyimpan metrik lokal.');
   console.log('Metrik diterima. ID yang sama dengan bukti dan status sama dihitung sekali.');

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { localUrl } from './guard-qa.mjs';
 
 const record = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const text = (v) => typeof v === 'string' && v.trim().length > 0;
@@ -24,6 +25,8 @@ const schema = {
   'metrics.retention_days': [(v) => Number.isInteger(v) && v >= 1 && v <= 3650, 'bilangan bulat 1–3650'],
   'metrics.service_agents': [assignments(service), 'pemetaan nama service ke spesialis'],
   'metrics.path_agents': [assignments(servicePath), 'pemetaan service/path relatif ke spesialis'],
+  'qa.services': [(v) => record(v) && Object.entries(v).every(([key, s]) => service(key) && record(s) && localUrl(s.url) && [undefined, true, false].includes(s.write)),
+    'objek service → {"url": "http://localhost:<port>", "write": true|false}'],
   services_dir: [(v) => folder(v) && !['.git', '.claude'].includes(v.split('/')[0]), 'path folder relatif yang valid'],
   services: [(v) => Array.isArray(v) && v.every(service), 'daftar nama service'],
   layout: choices('single', 'multi-repo'),

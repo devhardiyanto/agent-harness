@@ -30,7 +30,7 @@ Harness untuk Claude Code di root project multi-repo (`source-code/<repo git>`).
 | konsep | arti |
 |---|---|
 | orkestrator | sesi chat utama: memahami tujuan, diskusi, merencanakan, mendelegasikan. Tidak mengedit kode di `source-code/` |
-| tim agent | spesialis yang mengedit kode (`nikola-be`, `hana-fe`, `freya-dba`, `kofi-ops`), membaca (`scout`), menjalankan test (`runner`), menilai diff (`lucia-rv`), mengaudit problem (`iris-au`) |
+| tim agent | spesialis yang mengedit kode (`nikola-be`, `hana-fe`, `freya-dba`, `kofi-ops`), membaca (`scout`), menjalankan test (`runner`), menilai diff (`lucia-rv`), mengaudit problem (`iris-au`), menguji hasilnya (`soren-qa`) |
 | topik | satu pekerjaan = satu folder `docs/topics/YYYY-MM-DD/<slug>/` |
 | memori | fakta awet project dan profil user, dimuat otomatis tiap sesi |
 | knowledge | ringkasan tiap service di `docs/knowledge/<svc>/`, dicek kesegarannya |
@@ -219,7 +219,7 @@ docs/
 
 ## 6. Tim agent
 
-Sesi utama baru memakai `claude-opus-5-6` dengan effort medium. Enam agen menggunakan ID lengkap `claude-sonnet-5-6` atau `claude-opus-5-6` agar versinya jelas. Pastikan akun atau penyedia mendukung model tersebut. Pengaturan sesi atau parameter saat memanggil agen bisa mengubah model efektif. Lihat [konfigurasi model](https://code.claude.com/docs/en/model-config) dan [urutan pemilihan model agen](https://code.claude.com/docs/en/sub-agents#choose-a-model).
+Sesi utama baru memakai `claude-opus-5-6` dengan effort medium. Tujuh agen menggunakan ID lengkap `claude-sonnet-5-6` atau `claude-opus-5-6` agar versinya jelas. Pastikan akun atau penyedia mendukung model tersebut. Pengaturan sesi atau parameter saat memanggil agen bisa mengubah model efektif. Lihat [konfigurasi model](https://code.claude.com/docs/en/model-config) dan [urutan pemilihan model agen](https://code.claude.com/docs/en/sub-agents#choose-a-model).
 
 | agent | peran | model · effort | sebut dengan |
 |---|---|---|---|
@@ -229,6 +229,7 @@ Sesi utama baru memakai `claude-opus-5-6` dengan effort medium. Enam agen menggu
 | `kofi-ops` | CI/CD, deploy, konfigurasi, container | Sonnet 5.6 · high | "ops", "devops", "Kofi" |
 | `lucia-rv` | review diff read-only | Opus 5.6 · medium | "review", "Lucia" |
 | `iris-au` | audit problem/issue sampai akar masalah, read-only; tanya-jawab dengan spesialis lewat orkestrator | Opus 5.6 · medium | "audit", "investigasi", "Iris" |
+| `soren-qa` | uji API (curl) dan UI (Claude in Chrome) dengan menjalankannya di lokal, tidak mengubah kode; lihat [panduan QA](docs/qa-agent.md) | Sonnet 5.6 · high | "qa", "uji", "Soren" |
 | `scout` | cari/baca kode cepat | haiku | otomatis |
 | `runner` | jalankan test/lint/build | haiku | otomatis |
 

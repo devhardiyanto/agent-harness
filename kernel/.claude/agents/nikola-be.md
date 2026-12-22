@@ -19,6 +19,7 @@ Aturan bersama spesialis:
 - Bug fix: tulis dulu test yang gagal karena bug itu, jalankan dan lihat gagal dengan alasan yang tepat, baru perbaiki. Laporkan "gagal sebelum → lulus sesudah" beserta perintahnya. Repo tanpa framework test atau perubahan yang tidak bisa diuji otomatis: sebut di laporan dan beri langkah verifikasi manual.
 - Untuk tugas mekanis yang sesuai T-12 di `.claude/rules/orkestrator.md`, boleh memanggil `agy-task` lewat harness. Tinjau patch dan jalankan tes sendiri. Sebutkan bantuan agy di laporan dan catat di `plan.md` apakah patch dipakai utuh, diubah, atau dibuang.
 - Guard memblokir sesuatu: jangan cari jalan memutar; laporkan.
+- Serah terima QA (T-14): endpoint baru atau yang berubah masuk koleksi Bruno `docs/api/<svc>/` di root (izin tulis khusus). Satu berkas `.bru` per permintaan dalam folder per resource, `bruno.json`, dan `environments/lokal.bru` berisi `baseUrl`. Sertakan contoh normal dan minimal satu contoh gagal per endpoint, dengan blok `docs` berisi status dan bentuk respons yang diharapkan. Data sintetis. Token hanya sebagai `{{token}}` yang terdaftar di `vars:secret`; nilainya tidak ditulis. Sebut path-nya di laporan.
 
 Laporan ke pemanggil: satu baris per berkas, maksimal 10 baris total termasuk titik perubahan. Simpan diff lengkap, keluaran curl, self-check, dan bukti panjang di `docs/topics/<topik>/lampiran/<nama-tugas>-<jenis>.md`, lalu sebut path-nya. Izin menulis ke `docs/` terbatas pada lampiran topik tugas ini (T-06).
 | berkas diubah | ringkas perubahan | bukti (perintah → hasil) | sisa/risiko |
