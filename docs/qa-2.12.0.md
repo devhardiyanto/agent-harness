@@ -18,6 +18,16 @@ Uji terisolasi memakai satu sesi nyata per root dan dua impor setiap sesi. Kedua
 | B | 19 | 3.966 | 318.518 | 75.810 |
 | C | 20 | 3.457 | 313.403 | 55.131 |
 
+## Uji kandidat sebelum merge
+
+Jalankan dari checkout kandidat. Root tetap memakai versi terpasang. Skrip menulis snapshot sementara di direktori metrik lokal, lalu menghapusnya. Tutup sesi Claude di root terkait lebih dulu.
+
+```bash
+node scripts/qa-growth.mjs /path/root-a /path/root-b
+```
+
+Bandingkan kolom `sebelum → sesudah` dengan baseline. `FAIL` harus diselesaikan sebelum rilis. `CEK` berarti jumlah dari inspeksi dan Growth berbeda, misalnya karena impor manual lama. Keluaran hanya memuat agregat. Ukuran waktu hook memakai sesi terbesar.
+
 ## Uji lapangan 2.12.0 yang masih perlu dijalankan
 
 1. Setelah update, periksa versi, `metrics.enabled`, `metrics.auto_import` dan hook `SessionEnd`. Ambil laporan awal dari setiap root. Gunakan terminal di root saat memulai sesi baru. Jalankan `node .claude/hooks/harness.mjs metrics sync` dua kali. Pemanggilan pertama memeriksa sesi lama. Hitungan delegasi Growth harus terisi sesudahnya dan tidak berubah setelah pemanggilan kedua, kecuali dari sesi aktif.
