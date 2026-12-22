@@ -9,6 +9,9 @@ export function mergeSettings(st, { target, hadV1, layout, warnings }) {
     for (const k of Object.keys(oldSt)) if (!(k in st)) st[k] = oldSt[k];
     // Preferensi pribadi milik user menang atas bawaan kernel. statusLine kustom (bukan statusline harness) juga dipertahankan.
     for (const k of ['model', 'effortLevel', 'outputStyle', 'includeCoAuthoredBy', 'attribution']) if (k in oldSt) st[k] = oldSt[k];
+    // Migrasikan hanya ID resmi 5.5. Alias, ID penyedia lain dan pilihan versi lain tetap milik pengguna.
+    if (oldSt.model === 'claude-opus-5-5') st.model = 'claude-opus-5-6';
+    if (oldSt.model === 'claude-sonnet-5-5') st.model = 'claude-sonnet-5-6';
     if (oldSt.statusLine && !JSON.stringify(oldSt.statusLine).includes('.claude/hooks/statusline')) st.statusLine = oldSt.statusLine;
     // Pendaftaran plugin tingkat project dari versi lama dibuang agar tidak ada salinan project yang tertinggal versinya.
     for (const [k, id] of [['enabledPlugins', 'harness@harness-marketplace'], ['extraKnownMarketplaces', 'harness-marketplace']]) {
