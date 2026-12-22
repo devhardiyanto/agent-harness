@@ -2,8 +2,8 @@ import { growthDashboard, coverageNotes, dateHint } from './dashboard-growth.mjs
 import { interactive } from './terminal.mjs';
 import path from 'node:path';
 import { readJson, today } from './lib.mjs';
-import { AGENTS, readMetrics, metricHash } from './metrics-store.mjs';
-import { listSessions } from './metrics-discover.mjs';
+import { AGENTS, readMetrics } from './metrics-store.mjs';
+import { pendingSessions } from './metrics-session.mjs';
 import { autoCoverage } from './metrics-auto-store.mjs';
 import { summarize } from './metrics-report.mjs';
 import { patternCoverage } from './knowledge.mjs';
@@ -119,13 +119,9 @@ export function growthReport(root, cfg, args, die, overview) {
     const c = data.auto_coverage = autoCoverage(cfg, options.days, autoSessions);
     if (c.enabled) {
       // Hanya metadata berkas. Sesi aktif dan sesi sebelum update juga bisa masuk hitungan.
-      const observed = new Map((autoSessions ?? []).map((row) => [row.session, row.at]));
       try {
-        c.unprocessed = listSessions(root).filter(({ file, modified }) => {
-          const id = path.basename(file, '.jsonl');
-          const at = observed.get(metricHash(id));
-          return today(new Date(modified)) >= data.current.from && modified <= new Date(now).toISOString() && (!at || modified > at);
-        }).length;
+        c.unprocessed = pendingSessions(root, autoSessions)
+          .filter(({ modified }) => today(new Date(modified)) >= data.current.from && Date.parse(modified) <= now).length;
       } catch { c.unprocessed = null; }
     }
   }
@@ -142,7 +138,7 @@ export function growthReport(root, cfg, args, die, overview) {
   if (data.coverage_now) console.log(`patterns.md saat ini: ${ratio(data.coverage_now.available, data.coverage_now.total)}`);
   if (data.auto_coverage) {
     const c = data.auto_coverage;
-    if (c.enabled && c.observed) console.log('Impor otomatis · sesi tercatat ' + ratio(c.recorded, c.observed));
+    if (c.enabled && c.observed) console.log('Impor otomatis · sesi dengan satu topik ' + ratio(c.recorded, c.observed));
     console.log(coverageNotes(c).join(' '));
   }
   period(data.current);

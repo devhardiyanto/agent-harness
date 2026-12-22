@@ -332,7 +332,7 @@ Cara kerja berulang jadi `.claude/skills/<nama>/SKILL.md` dengan frontmatter `as
 ### 7.4 Laporan growth
 
 Sejak 2.9.0, `growth` menambahkan laporan 30 hari. Lihat [sumber data dan contoh CLI](docs/growth.md) serta [inspeksi sumber](docs/metrics-feasibility.md).
-Metrik lokal aktif secara bawaan di `.claude/state/metrics/` dengan retensi 90 hari. Atur `"metrics": {"enabled": false}` untuk berhenti mencatat dan membaca metrik. Mulai 2.12.0, hook `SessionEnd` mencatat aktivitas lokal bila ada bukti satu topik. Atur `"metrics": {"auto_import": false}` untuk tetap memakai impor manual saja. [Cakupan, privasi dan pemulihan](docs/growth.md#impor-otomatis).
+Metrik lokal aktif secara bawaan di `.claude/state/metrics/` dengan retensi 90 hari. Atur `"metrics": {"enabled": false}` untuk berhenti mencatat dan membaca metrik. Mulai 2.12.0, hook `SessionEnd` mencatat aktivitas lokal dan `metrics sync` memeriksa sesi yang terlewat. Atur `"metrics": {"auto_import": false}` untuk tetap memakai impor manual saja. [Cakupan, privasi dan pemulihan](docs/growth.md#impor-otomatis).
 
 Sejak 2.11.0, terminal interaktif menampilkan [dashboard](docs/growth.md#dashboard-terminal) untuk inspeksi sesi, growth, doctor, knowledge dan memori. Jalankan perintah berikut tanpa pipa untuk melihat grafik. Inspeksi hanya membaca data. Lihat [impor subagent dan pemetaan jalur](docs/growth.md#inspeksi-sesi-dan-impor).
 
@@ -586,7 +586,7 @@ node ~/agent-harness/scripts/update-all.mjs --list
 
 ### 13.4 Sudah pakai versi sebelumnya: langkah setelah update
 
-Mulai 2.12.0, periksa pilihan `metrics.auto_import` sebelum membuka sesi baru. Setelah keluar dari sesi satu topik, jalankan `node .claude/hooks/harness.mjs growth --days 30 --compare`. Lihat [panduan uji](docs/qa-2.12.0.md).
+Mulai 2.12.0, periksa pilihan `metrics.auto_import`, lalu jalankan `node .claude/hooks/harness.mjs metrics sync` sekali per root untuk memasukkan sesi lama dalam retensi. Lihat hasilnya dengan `node .claude/hooks/harness.mjs growth --days 30 --compare`. Lihat [panduan uji](docs/qa-2.12.0.md).
 
 Update hanya mengganti berkas. Fitur 2.1 (memori, knowledge, skill hasil belajar) baru terasa setelah dipancing beberapa kali. Lakukan sekali per root, urut:
 

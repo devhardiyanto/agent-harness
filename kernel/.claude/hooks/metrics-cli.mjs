@@ -1,6 +1,7 @@
 import { findTopic } from './topics.mjs';
 import { AGENTS, recordMetric } from './metrics-store.mjs';
 import { inspectSessions, resolveSession } from './metrics-discover.mjs';
+import { catchUp } from './metrics-session.mjs';
 import { collectTranscript } from './metrics-transcript.mjs';
 
 const outcomes = {
@@ -34,6 +35,18 @@ export async function metricsCli(root, cfg, args, die) {
     catch (error) { return die(error.message); }
     return;
   }
+  if (query === 'sync') {
+    if (args.length > 1) return die('Pakai metrics sync');
+    if (!cfg.metrics.auto_import) return die('Impor otomatis nonaktif lewat metrics.auto_import.');
+    let c;
+    try { c = await catchUp(root, cfg, { days: cfg.metrics.retention_days, retry: true }); }
+    catch (error) { return die(error.message); }
+    const total = Object.values(c).reduce((a, b) => a + b, 0);
+    console.log(total ? `Diperiksa ${total} sesi · satu topik ${c.recorded} · ambigu ${c.ambiguous} · tanpa topik ${c.unlinked} · gagal ${c.failed + c.unsaved}`
+      : 'Semua sesi dalam retensi sudah diperiksa.');
+    if (c.unsaved) process.exitCode = 1;
+    return;
+  }
   const topic = findTopic(root, query, { exact: true })?.id;
   if (!topic) return die('Topik tidak ada atau ambigu. Pakai tanggal/slug.');
   if (type === '--transcript' || type === '--session') {
@@ -49,6 +62,9 @@ export async function metricsCli(root, cfg, args, die) {
     let result;
     try { result = await collectTranscript(root, cfg, topic, file, { withSubagents }); }
     catch { return die('Transkrip lokal tidak dapat dibaca. Periksa berkas JSONL.'); }
+    if (result.reason === 'other-topic') {
+      return die('Sesi ini sudah diimpor manual ke topik lain. Tidak ada yang disimpan agar tugas dan token tidak dihitung dua kali.');
+    }
     console.log(JSON.stringify(result));
     if (result.failed) process.exitCode = 1;
     return;

@@ -20,7 +20,7 @@ Uji terisolasi memakai satu sesi nyata per root dan dua impor setiap sesi. Kedua
 
 ## Uji lapangan 2.12.0 yang masih perlu dijalankan
 
-1. Setelah update, periksa versi, `metrics.enabled`, `metrics.auto_import` dan hook `SessionEnd`. Ambil laporan awal dari setiap root. Gunakan terminal di root saat memulai sesi baru.
+1. Setelah update, periksa versi, `metrics.enabled`, `metrics.auto_import` dan hook `SessionEnd`. Ambil laporan awal dari setiap root. Gunakan terminal di root saat memulai sesi baru. Jalankan `node .claude/hooks/harness.mjs metrics sync` dua kali. Pemanggilan pertama memeriksa sesi lama. Hitungan delegasi Growth harus terisi sesudahnya dan tidak berubah setelah pemanggilan kedua, kecuali dari sesi aktif.
 2. Saat melanjutkan satu pekerjaan nyata, minta orkestrator menjalankan `node .claude/hooks/harness.mjs topic use <tanggal/slug>` pada topik terbuka yang tepat. Delegasikan satu tugas baca dan tunggu sampai selesai. Keluar dengan `/exit`.
 3. Bandingkan laporan berikut dengan angka awal. Cocokkan perubahan tugas, token dan cache dengan hasil inspeksi sesi yang sama. Jika ada pekerjaan lain dalam periode tersebut, pisahkan kontribusinya. Jangan mengimpor sebelum memeriksa hasil otomatis.
 
@@ -31,8 +31,10 @@ node .claude/hooks/harness.mjs growth --days 30 --compare
 node .claude/hooks/harness.mjs growth --days 30 --compare --json
 ```
 
-4. Lanjutkan sesi yang sama di topik sama. Hanya aktivitas tambahan yang boleh menaikkan hitungan. Durasi yang tidak tercatat tetap kosong. Sesi tanpa topik menaikkan diagnosis tanpa menambahkan aktivitas.
-5. Di fixture terpisah uji perpindahan ke topik kedua, impor ulang manual dan opt-out. Pastikan sesi ambigu tidak berkontribusi otomatis, impor ulang tidak menggandakan hitungan, dan opt-out tidak menulis snapshot.
+4. Lanjutkan sesi yang sama di topik sama. Hanya aktivitas tambahan yang boleh menaikkan hitungan. Durasi yang tidak tercatat tetap kosong. Sesi tanpa topik menambah total project tanpa menambah angka per topik. Tutup satu sesi secara paksa, tunggu sepuluh menit, lalu akhiri sesi lain dan pastikan sesi pertama ikut tercatat.
+5. Di fixture terpisah uji perpindahan ke topik kedua, impor ulang manual dan opt-out. Pastikan sesi ambigu hanya menyumbang total project, impor ulang tidak menggandakan hitungan, dan opt-out tidak menulis snapshot.
 6. Periksa satu sesi aktif atau berkas sebelum update. Berkas tanpa pemeriksaan terbaru dilaporkan terpisah. Bandingkan hanya periode sepadan dan laporkan sampel yang tidak lengkap. Bagikan agregat saja.
 
-Tes regresi lokal dapat dijalankan dengan `node --test test/s-session.test.mjs test/s-topic.test.mjs test/s-growth-dashboard.test.mjs`.
+7. Jalankan `topic dates` di setiap root. Cocokkan usulan dengan riwayat sebelum memakai `--apply`.
+
+Tes regresi lokal dapat dijalankan dengan `node --test test/s-session.test.mjs test/s-topic.test.mjs test/s-dates.test.mjs test/s-growth-dashboard.test.mjs`.

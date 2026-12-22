@@ -64,7 +64,13 @@ test('S-B: seluruh riwayat ikut dinilai, tidak memilih topik terakhir atau menye
   assert.deepEqual(proof(read(), answer(), read(), answer()), recorded);
   const other = read(pathTo(second), 'b');
   assert.equal(proof(read(), answer(), other, answer('ok', 'b')).status, 'ambiguous');
-  assert.equal(proof(use, answer(output), run('cat ' + pathTo(second), 'b')).status, 'ambiguous');
+  // Membaca topik lama sebagai rujukan tidak mengubah topik kerja. Menulis atau memakainya mengubah.
+  assert.deepEqual(proof(use, answer(output), run('cat ' + pathTo(second) + ' 2>/dev/null', 'b')), recorded);
+  assert.deepEqual(proof(use, answer(output), other, answer('ok', 'b')), recorded);
+  assert.equal(proof(use, answer(output), run('echo x >> ' + pathTo(second), 'b')).status, 'ambiguous');
+  const edit = message('assistant', { type: 'tool_use', name: 'Edit', input: { file_path: pathTo(second), new_string: pathTo(first) }, id: 'b' });
+  assert.equal(proof(use, answer(output), edit, answer('ok', 'b')).status, 'ambiguous');
+  assert.deepEqual(proof(run('node .claude/hooks/harness.mjs topic use contoh 2>&1'), answer(output)), recorded);
   assert.equal(proof(read(), answer(), run('node .claude/hooks/harness.mjs topic close ' + second, 'b')).status, 'ambiguous');
   assert.equal(proof(read(), { ...answer(), sessionId: 'lain' }).status, 'failed');
   assert.equal(proof(read(), { ...answer(), sessionId: undefined }).status, 'failed');

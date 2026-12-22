@@ -15,12 +15,12 @@ function view(auto_coverage, rows = [], options = opts) {
 
 test('S cakupan menghitung sesi teramati saja dan membedakan nonaktif dari sesi kosong', () => {
   const out = view(coverage);
-  assert.match(out, /Sesi tercatat.*4\/10 +40%/);
-  assert.match(out, /hanya menghitung sesi yang teramati lewat SessionEnd/);
+  assert.match(out, /Sesi dengan satu topik.*4\/10 +40%/);
+  assert.match(out, /hanya menghitung sesi yang sudah diperiksa/);
   assert.match(out, /Ambigu 1 · tanpa topik 2 · impor manual 2 · gagal 1/);
   const empty = view({ enabled: true, observed: 0, recorded: 0 });
-  assert.match(empty, /Belum ada sesi yang teramati/);
-  assert.doesNotMatch(empty, /Sesi tercatat|0\/0|NaN|undefined/);
+  assert.match(empty, /Belum ada sesi yang diperiksa/);
+  assert.doesNotMatch(empty, /Sesi dengan|0\/0|NaN|undefined/);
   assert.match(view({ enabled: false }), /Impor otomatis nonaktif/);
   const narrow = view(coverage, [], { ...opts, width: 36 });
   assert.ok(narrow.split('\n').every((line) => [...line].length <= 36));
@@ -62,9 +62,9 @@ test('S tanggal kosong dan tidak valid tetap di luar kedua periode. Filter tidak
     assert.deepEqual(period.topics.closed_date_issues, { missing: 1, invalid: 1 });
   }
   const out = run('--compare');
-  assert.match(out, /Belum ada sesi yang teramati/);
+  assert.match(out, /Belum ada sesi yang diperiksa/);
   assert.equal(out.match(/Kosong 1 · tidak valid 1/g)?.length, 1);
-  assert.match(out, /Periksa closed di topic.md/);
+  assert.match(out, /Jalankan topic dates/);
   assert.equal(JSON.parse(run('--json', '--memory')).auto_coverage, undefined);
   assert.equal(JSON.parse(run('--json', '--agent', 'scout')).auto_coverage, undefined);
 });

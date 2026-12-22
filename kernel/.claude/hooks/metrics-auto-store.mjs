@@ -1,4 +1,4 @@
-// Satu snapshot atomik per sesi. Bila sesi dilanjutkan ke topik lain,
+// Satu snapshot atomik per sesi. `at` adalah waktu perubahan transkrip saat diperiksa. Bila sesi dilanjutkan ke topik lain,
 // seluruh atribusi otomatis lama dapat ditarik tanpa mengubah impor eksplisit.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,7 +25,7 @@ function parse(text, session, valid) {
   const { at, status } = JSON.parse(head);
   if (!states.includes(status) || typeof at !== 'string' || new Date(at).toISOString() !== at) throw new Error();
   const events = lines.map((line) => JSON.parse(line));
-  if ((status === 'recorded') !== Boolean(events.length)) throw new Error();
+  if ((status === 'recorded' && !events.length) || (status === 'failed' && events.length)) throw new Error();
   for (const row of events) {
     if (!valid(row, true) || row.source !== 'transcript' || row.session !== session || row.topic !== events[0].topic) throw new Error();
   }
@@ -42,6 +42,7 @@ export function mergeSnapshots(dir, period, result, valid, enrich) {
     manual.set(e.session, topics);
     index.set(e.id, i);
   });
+  result.manualTopics = manual;
   for (const name of fs.readdirSync(dir)) {
     const session = filename.exec(name)?.[1];
     if (!session) continue;
@@ -66,9 +67,9 @@ export function mergeSnapshots(dir, period, result, valid, enrich) {
   result.events.sort((a, b) => a.at.localeCompare(b.at));
 }
 
-export function saveSnapshot(dir, period, session, status, events, replace, valid) {
+export function saveSnapshot(dir, period, session, head, events, replace, valid) {
   const target = path.join(dir, 'auto-' + session + '.jsonl');
-  const lines = events.map((row) => JSON.stringify(row));
+  const lines = [head, ...events].map((row) => JSON.stringify(row));
   for (const name of fs.readdirSync(dir)) {
     if (!filename.test(name)) continue;
     const file = path.join(dir, name);
@@ -80,10 +81,11 @@ export function saveSnapshot(dir, period, session, status, events, replace, vali
     if (stat.mtimeMs < period.start && file !== target) fs.unlinkSync(file);
     if (file !== target) continue;
     const text = fs.readFileSync(file, 'utf8');
-    const previous = parse(text, session, valid);
-    if (Date.parse(previous.at) > period.now) return false;
-    if (Date.parse(previous.at) >= period.start && previous.status === status && text === [JSON.stringify({ at: previous.at, status }), ...lines].join('\n') + '\n') return true;
+    if (text === lines.join('\n') + '\n') return true;
+    let previous;
+    try { previous = parse(text, session, valid); } catch { /* snapshot rusak diganti */ }
+    if (previous && previous.at > head.at) return false;
   }
-  replace(target, [JSON.stringify({ at: new Date(period.now).toISOString(), status }), ...lines]);
+  replace(target, lines);
   return true;
 }

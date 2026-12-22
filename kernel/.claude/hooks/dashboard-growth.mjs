@@ -26,22 +26,23 @@ function overview(ui, info) {
   if (info.stale.length) ui.note('Tinjau skill lama sebelum growth --arsip <skill> · ' + info.stale.join(', '));
 }
 
-// Cakupan dihitung dari sesi yang sempat diamati hook. Sesi lain tidak masuk penyebut.
+// Cakupan dihitung dari sesi yang sudah diperiksa. Sesi lain tidak masuk penyebut.
 export function coverageNotes(c) {
   if (!c.enabled) return ['Impor otomatis nonaktif.'];
   const extra = c.unprocessed === null ? ['Inventaris sesi tidak dapat dibaca.'] : c.unprocessed
-    ? ['Berkas sesi tanpa pemeriksaan terbaru: ' + c.unprocessed + '. Termasuk sesi aktif atau sebelum update. Cek metrics inspect --detail.'] : [];
-  if (!c.observed) return ['Belum ada sesi yang teramati lewat SessionEnd dalam periode ini.', ...extra];
-  const notes = ['Cakupan hanya menghitung sesi yang teramati lewat SessionEnd pada periode ini.'];
+    ? ['Berkas sesi tanpa pemeriksaan terbaru: ' + c.unprocessed + '. Termasuk sesi aktif, ditutup paksa atau sebelum update. Jalankan metrics sync.'] : [];
+  if (!c.observed) return ['Belum ada sesi yang diperiksa dalam periode ini.', ...extra];
+  const notes = ['Cakupan hanya menghitung sesi yang sudah diperiksa pada periode ini.'];
   notes.push('Ambigu ' + c.ambiguous + ' · tanpa topik ' + c.unlinked + ' · impor manual ' + c.manual + ' · gagal ' + c.failed);
-  if (c.ambiguous || c.unlinked || c.failed) notes.push('Periksa metrics inspect --detail. Impor manual hanya untuk sesi dengan satu topik.');
+  if (c.ambiguous || c.unlinked) notes.push('Sesi ambigu dan tanpa topik masuk total project, bukan angka per topik.');
+  if (c.failed) notes.push('Sesi gagal tidak menyumbang angka. Jalankan metrics sync untuk mencoba lagi.');
   return [...notes, ...extra];
 }
 
 export function dateHint(topics) {
   const issues = topics.closed_date_issues;
   const counts = issues ? 'Kosong ' + issues.missing + ' · tidak valid ' + issues.invalid + '. ' : '';
-  return counts + 'Periksa closed di topic.md. Isi YYYY-MM-DD hanya jika ada bukti tanggal penutupan.';
+  return counts + 'Jalankan topic dates untuk melihat usulan dari bukti yang ada.';
 }
 
 function delegation(ui, d, prior) {
@@ -128,7 +129,7 @@ export function growthDashboard(data, summary, options) {
   if (data.auto_coverage) {
     const c = data.auto_coverage;
     ui.section('Cakupan impor otomatis');
-    if (c.enabled && c.observed) ui.bar('Sesi tercatat', c.recorded, c.observed);
+    if (c.enabled && c.observed) ui.bar('Sesi dengan satu topik', c.recorded, c.observed);
     for (const note of coverageNotes(c)) ui.note(note);
   }
   if (r.topics) {

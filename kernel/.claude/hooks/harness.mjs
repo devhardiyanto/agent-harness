@@ -2,7 +2,7 @@
 // CLI harness. Perintah:
 //   doctor                         cek pemasangan
 //   update [--all|--rollback]      perbarui harness root ini (lewat installer di ~/.harness/installer.json)
-//   topic new "<judul>" [--ref <topik>] | list [--open] | find <kata> | use <topik> | close <topik> | active
+//   topic new "<judul>" [--ref <topik>] | list [--open] | find <kata> | use <topik> | close <topik> | active | dates [--apply]
 //   remap [--apply] [--json]       rencana merapikan docs/ lama (tanpa --apply = rencana saja)
 //   git-auth [--apply] | git-auth which <service> | git-auth repo <service>
 //   knowledge [service]            status pengetahuan service (ada, umur, menunggu merge)
@@ -28,6 +28,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { loadConfig, readJson } from './lib.mjs';
 import { resolveTopic, newTopic, listTopics, closeTopic, activeTopic, findTopics, useTopic, staleTopics } from './topics.mjs';
+import { dateProposals, applyDates } from './topic-dates.mjs';
 import * as knowledge from './knowledge.mjs';
 import * as remap from './remap.mjs';
 import * as gitauth from './gitauth.mjs';
@@ -86,7 +87,13 @@ switch (cmd) {
     } else if (sub === 'active') {
       const t = activeTopic(root);
       console.log(t ? `${t.rel}/` : '');
-    } else die('pakai: harness.mjs topic new|list [--open|--stale <hari>]|find|use|close|active');
+    } else if (sub === 'dates') {
+      const rows = dateProposals(root);
+      if (!rows.length) { console.log('Semua topik selesai punya tanggal tutup yang valid.'); break; }
+      console.log(table(['topik', 'usulan', 'bukti'], rows.map((r) => [r.id, r.proposed ?? '—', r.source])));
+      if (flag('apply')) console.log(`\nDitulis: ${applyDates(rows)} topik. Tinjau dengan git diff.`);
+      else if (rows.some((r) => r.proposed)) console.log('\nUsulan saja. Terapkan: node .claude/hooks/harness.mjs topic dates --apply');
+    } else die('pakai: harness.mjs topic new|list [--open|--stale <hari>]|find|use|close|active|dates [--apply]');
     break;
   }
   case 'remap': {
@@ -234,9 +241,9 @@ switch (cmd) {
     break;
   }
   default:
-    console.log('harness.mjs doctor | update [--all|--rollback] | topic new|list|find|use|close|active'
+    console.log('harness.mjs doctor | update [--all|--rollback] | topic new|list|find|use|close|active|dates'
       + ' | remap [--apply] | git-auth [--apply] | git-auth which|repo <svc> | knowledge [svc] | growth [--arsip <skill>] | memori [--rapikan|--pecah [--apply]]'
       + ' | memori --bangun|--audit|--pakai|--arsip|--hapus <simpul> | ingat <kata> | agy-review <topik> <svc> [--base <ref>] [--audit] [--legacy-exit]'
-      + ' | metrics inspect [--json] | metrics <topik> <jenis> <id> <status> | agy-task <topik> <svc> "<instruksi>" | review <svc> --clean');
+      + ' | metrics inspect [--json] | metrics sync | metrics <topik> <jenis> <id> <status> | agy-task <topik> <svc> "<instruksi>" | review <svc> --clean');
     if (cmd && cmd !== 'help') process.exit(EXIT.FAIL);
 }

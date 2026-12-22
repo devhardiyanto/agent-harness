@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'node:fs';
+import { metricHash } from '../kernel/.claude/hooks/metrics-store.mjs';
 import { hook, hx, project, wr, jr } from './helpers.mjs';
 
 const sessionId = '12345678-0000-0000-0000-000000000001';
@@ -65,8 +66,12 @@ test('S: SessionEnd, resume, anak terlambat, impor manual dan penarikan atribusi
   const ambiguous = use('other', 'Read', { file_path: 'docs/topics/2026-01-02/lain/plan.md' });
   fs.appendFileSync(file, ambiguous);
   end();
+  // Tetap masuk total project satu kali, tanpa menyumbang ke topik mana pun.
   assert.equal(growth().auto_coverage.ambiguous, 1);
-  assert.equal(growth().current.events, 0);
+  const total = growth().current.delegation;
+  for (const key of ['tasks', 'links', 'input_tokens', 'output_tokens', 'duration_ms']) assert.deepEqual(total[key], d[key]);
+  const stored = fs.readFileSync(snapshot, 'utf8');
+  assert.ok(!stored.includes(metricHash(topic)));
   write(proof + launch + notice);
   end();
   for (let i = 0; i < 2; i++) {
@@ -96,9 +101,57 @@ test('S: sesi tanpa bukti, rusak, lintas root dan nonaktif tidak memasukkan metr
   write(launch);
   end();
   assert.equal(growth().auto_coverage.unlinked, 1);
+  assert.equal(growth().current.delegation.launches.pending, 1);
   fs.appendFileSync(file, proof + 'rusak\n');
   end();
   const report = growth();
   assert.equal(report.auto_coverage.failed, 1);
   assert.equal(report.current.events, 0);
+});
+
+const old = (file, ms) => fs.utimesSync(file, new Date(Date.now() - ms), new Date(Date.now() - ms));
+
+test('S: sesi yang ditutup paksa disusulkan oleh SessionEnd berikutnya atau metrics sync', (t) => {
+  const { root, dir, file, end, growth, write } = setup(t);
+  const other = '12345678-0000-0000-0000-000000000002';
+  const lost = path.join(dir, other + '.jsonl');
+  write(proof + launch);
+  wr(dir, other + '.jsonl', (proof + launch + notice).replaceAll(sessionId, other));
+  // Sesi paralel yang masih aktif tidak disentuh hook.
+  end();
+  assert.equal(growth().auto_coverage.observed, 1);
+  old(lost, 3600000);
+  end();
+  assert.equal(growth().auto_coverage.recorded, 2);
+  assert.equal(growth().auto_coverage.unprocessed, 0);
+  assert.equal(growth().current.delegation.tasks.completed, 1);
+  // Metadata yang ditambahkan jauh setelah pemeriksaan membuat sesi diperiksa ulang tanpa menggandakan angka.
+  old(file, 7200000);
+  old(lost, 7200000);
+  fs.rmSync(path.join(root, '.claude/state/metrics'), { recursive: true });
+  assert.equal(growth().auto_coverage.unprocessed, 2);
+  const sync = hx(root, 'metrics', 'sync');
+  assert.equal(sync.status, 0, sync.stderr);
+  assert.match(sync.stdout, /Diperiksa 2 sesi · satu topik 2 · ambigu 0 · tanpa topik 0 · gagal 0/);
+  const before = growth().current;
+  fs.appendFileSync(file, line({ type: 'pr-link' }));
+  assert.equal(growth().auto_coverage.unprocessed, 1);
+  end();
+  assert.equal(growth().auto_coverage.unprocessed, 0);
+  assert.deepEqual(growth().current, before);
+  assert.match(hx(root, 'metrics', 'sync').stdout, /Semua sesi dalam retensi sudah diperiksa/);
+});
+
+test('S: impor manual sesi yang sama ke topik kedua ditolak agar tidak dihitung dua kali', (t) => {
+  const { root, file, growth, write } = setup(t);
+  wr(root, 'docs/topics/2026-01-02/lain/topic.md', '# lain');
+  write(proof + launch + notice);
+  const load = (id) => hx(root, 'metrics', id, '--transcript', file, '--with-subagents');
+  assert.equal(load(topic).status, 0);
+  const before = growth().current;
+  const second = load('2026-01-02/lain');
+  assert.notEqual(second.status, 0);
+  assert.match(second.stderr + second.stdout, /sudah diimpor manual ke topik lain/);
+  assert.deepEqual(growth().current, before);
+  assert.equal(load(topic).status, 0);
 });

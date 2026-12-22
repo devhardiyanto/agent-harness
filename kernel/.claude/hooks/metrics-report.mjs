@@ -92,7 +92,7 @@ function delegation(events) {
   return { ...workload(work), by_agent };
 }
 
-function validDate(s) {
+export function validDate(s) {
   return /^\d{4}-\d\d-\d\d$/.test(s) && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().startsWith(s);
 }
 

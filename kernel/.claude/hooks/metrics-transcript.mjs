@@ -8,7 +8,7 @@ import { finish, taskStatus, applyNotices, parseNotice } from './metrics-lifecyc
 import { expectedRole, writeCategory } from './metrics-path.mjs';
 import { role, classifyRole } from './metrics-identity.mjs';
 import { usageCounts, diagnostics, newDedup, insertEvent, addCounts } from './metrics-accounting.mjs';
-import { recordMetrics } from './metrics-store.mjs';
+import { UNASSIGNED, metricHash, readMetrics, recordMetrics } from './metrics-store.mjs';
 
 const isText = (v) => typeof v === 'string' && !!v.trim();
 const generated = /^<(?:system-reminder|task-notification|local-command-(?:stdout|stderr|caveat)|command-name|command-message|tool_use_error|teammate-message)\b/i;
@@ -191,6 +191,7 @@ export async function collectTranscript(root, cfg, topic, file, { withSubagents 
   if (cfg.metrics?.enabled === false || cfg.configError) throw new Error('Pencatatan metrik tidak aktif.');
   const now = Date.now();
   const start = now - (cfg.metrics?.retention_days ?? 90) * 86400000;
+  let outcome;
   try {
     const scan = (source, child) => scanFile(newContext(root, cfg, extended), source, start, now, child, child ? undefined : report.queueXml, child ? undefined : proof);
     const parent = await scan(file);
@@ -205,8 +206,9 @@ export async function collectTranscript(root, cfg, topic, file, { withSubagents 
     if (proof) {
       const decision = proof.result();
       if (parent.invalid) return { status: 'failed', events: [] };
-      if (decision.status !== 'recorded') return { status: decision.status, events: [] };
-      topic = decision.topic;
+      if (decision.status === 'failed') return { status: 'failed', events: [] };
+      // Tanpa satu topik yang pasti, aktivitas tetap masuk total project.
+      ({ status: outcome, topic = UNASSIGNED } = decision);
     }
     if (extended) await followChildren(file, parent.calls, scan, merge);
     merge(parent);
@@ -217,7 +219,12 @@ export async function collectTranscript(root, cfg, topic, file, { withSubagents 
       if (extended) addCounts(report, event);
       if (!inspect) batch.push({ ...event, topic });
     }
-    if (proof) return batch.length ? { status: 'recorded', events: batch } : { status: 'failed', events: [] };
+    if (proof) return { status: batch.length || outcome !== 'recorded' ? outcome : 'failed', events: batch };
+    if (batch.length && !inspect) {
+      const { manualTopics } = readMetrics(root, cfg, now);
+      const elsewhere = ({ session }) => [...manualTopics?.get(metricHash(String(session))) ?? []].some((t) => t !== metricHash(topic));
+      if (batch.some(elsewhere)) return { ...report, failed: batch.length, reason: 'other-topic' };
+    }
     if (batch.length && recordMetrics(root, cfg, batch, now)) report.recorded = batch.length;
     else report.failed = batch.length;
     return report;
