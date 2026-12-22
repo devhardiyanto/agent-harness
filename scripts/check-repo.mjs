@@ -156,15 +156,18 @@ check('hook settings.json memakai exec form (command: node + args)', (bad) => {
 
 // 11. agent: frontmatter lengkap, model dikenal; scout/runner Haiku, lucia-rv/iris-au Opus; effort: sonnet high, opus medium (2.2.6)
 check('agent: frontmatter valid dan routing model sesuai', (bad) => {
-  const want = { scout: 'haiku', runner: 'haiku', 'lucia-rv': 'opus', 'iris-au': 'opus' };
-  const effortOf = { sonnet: 'high', opus: 'medium' };
+  const opus = 'claude-opus-5-6';
+  const sonnet = 'claude-sonnet-5-6';
+  if (json('kernel/.claude/settings.json').model !== opus) bad('model sesi utama harus ' + opus);
+  const want = { scout: 'haiku', runner: 'haiku', 'lucia-rv': opus, 'iris-au': opus, 'nikola-be': sonnet, 'hana-fe': sonnet, 'freya-dba': sonnet, 'kofi-ops': sonnet };
+  const effortOf = { [sonnet]: 'high', [opus]: 'medium' };
   for (const f of walk('kernel/.claude/agents').filter((x) => x.endsWith('.md'))) {
     const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(read(f));
     if (!m) { bad(`${f}: frontmatter tidak ada`); continue; }
     const name = /^name:\s*(.+)$/m.exec(m[1])?.[1].trim();
     const model = /^model:\s*(.+)$/m.exec(m[1])?.[1].trim();
     if (!name || !/^description:\s*\S/m.test(m[1]) || !/^tools:\s*\S/m.test(m[1])) bad(`${f}: name/description/tools wajib`);
-    if (model && !['sonnet', 'opus', 'haiku', 'inherit'].includes(model)) bad(`${f}: model "${model}" tidak dikenal`);
+    if (model && ![sonnet, opus, 'haiku', 'inherit'].includes(model)) bad(`${f}: model "${model}" tidak dikenal`);
     if (want[name] && model !== want[name]) bad(`${f}: ${name} harus model ${want[name]} (ditemukan ${model || 'tidak ada'})`);
     if (want[name] && !/^omitClaudeMd:\s*true/m.test(m[1])) bad(`${f}: ${name} harus omitClaudeMd: true`);
     const effort = /^effort:\s*(.+)$/m.exec(m[1])?.[1].trim();
