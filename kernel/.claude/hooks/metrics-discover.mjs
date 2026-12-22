@@ -32,7 +32,7 @@ function describe(file) {
   return { file, session, modified: stat.mtime.toISOString() };
 }
 
-function list(root) {
+export function listSessions(root) {
   const home = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
   const projects = path.join(home, 'projects');
   const dir = path.join(projects, path.resolve(root).replace(/[^a-zA-Z0-9]/g, '-'));
@@ -53,7 +53,7 @@ function list(root) {
 export function resolveSession(root, prefix) {
   if (!/^[0-9a-f]{8}$/i.test(prefix)) throw new Error(usage);
   // Periksa semua sesi, termasuk yang tidak muncul dalam batas tampilan.
-  const matches = list(root).filter(({ session }) => session === prefix.toLowerCase());
+  const matches = listSessions(root).filter(({ session }) => session === prefix.toLowerCase());
   if (matches.length !== 1) throw new Error('Sesi tidak ditemukan atau ambigu. Pilih berkas dengan --transcript.');
   return matches[0].file;
 }
@@ -109,7 +109,7 @@ function format(data, explicit, detail) {
 export async function inspectSessions(root, cfg, args, inspect) {
   const { file, session, limit, json, detail } = options(args);
   const explicit = file || (session && resolveSession(root, session));
-  const entries = explicit ? [describeOne(explicit)] : list(root);
+  const entries = explicit ? [describeOne(explicit)] : listSessions(root);
   const data = { schema: 1, total: entries.length, sessions: [], failed: 0 };
   for (const { file: input, session, modified } of entries.slice(0, limit)) {
     try {

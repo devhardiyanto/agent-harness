@@ -26,10 +26,33 @@ function overview(ui, info) {
   if (info.stale.length) ui.note('Tinjau skill lama sebelum growth --arsip <skill> · ' + info.stale.join(', '));
 }
 
+// Cakupan dihitung dari sesi yang sempat diamati hook. Sesi lain tidak masuk penyebut.
+export function coverageNotes(c) {
+  if (!c.enabled) return ['Impor otomatis nonaktif.'];
+  const extra = c.unprocessed === null ? ['Inventaris sesi tidak dapat dibaca.'] : c.unprocessed
+    ? ['Berkas sesi tanpa pemeriksaan terbaru: ' + c.unprocessed + '. Termasuk sesi aktif atau sebelum update. Cek metrics inspect --detail.'] : [];
+  if (!c.observed) return ['Belum ada sesi yang teramati lewat SessionEnd dalam periode ini.', ...extra];
+  const notes = ['Cakupan hanya menghitung sesi yang teramati lewat SessionEnd pada periode ini.'];
+  notes.push('Ambigu ' + c.ambiguous + ' · tanpa topik ' + c.unlinked + ' · impor manual ' + c.manual + ' · gagal ' + c.failed);
+  if (c.ambiguous || c.unlinked || c.failed) notes.push('Periksa metrics inspect --detail. Impor manual hanya untuk sesi dengan satu topik.');
+  return [...notes, ...extra];
+}
+
+export function dateHint(topics) {
+  const issues = topics.closed_date_issues;
+  const counts = issues ? 'Kosong ' + issues.missing + ' · tidak valid ' + issues.invalid + '. ' : '';
+  return counts + 'Periksa closed di topic.md. Isi YYYY-MM-DD hanya jika ada bukti tanggal penutupan.';
+}
+
 function delegation(ui, d, prior) {
   const { tasks: t, links, launches, activity, edits } = d;
   ui.section('Delegasi');
-  if (links.samples) ui.bar('Transkrip terkait', links.matched, links.samples);
+  if (links.samples) {
+    ui.bar('Transkrip terkait', links.matched, links.samples);
+    for (const a of d.by_agent.toSorted((a, b) => b.links.samples - a.links.samples)) {
+      if (a.links.samples) ui.bar(a.agent + ' · panggilan', a.links.samples, links.samples);
+    }
+  }
   if (activity.samples) ui.bar('Peran dikenali', activity.attributed, activity.samples);
   ui.bar('Edit terklasifikasi', edits.classified, edits.samples);
   ui.bar('Edit sesuai', edits.matched, edits.classified);
@@ -40,7 +63,11 @@ function delegation(ui, d, prior) {
   if (t.samples || prior?.tasks.samples) {
     ui.stat('Tugas selesai', trend(t.completed, prior?.tasks.completed));
     ui.line('Gagal ' + num(t.failed) + ' · timeout ' + num(t.timeout) + ' · batal ' + num(t.cancelled) + ' · ulang ' + num(t.retry));
-    if (d.duration_ms.samples) ui.stat('Durasi tercatat', num(d.duration_ms.total) + ' ms · ' + d.duration_ms.samples + ' sampel');
+    const duration = d.duration_ms;
+    if (duration.samples) {
+      ui.stat('Durasi tercatat', num(duration.total) + ' ms · ' + duration.samples + ' sampel');
+      ui.stat('Rata-rata per sampel', num(Math.round(duration.total / duration.samples)) + ' ms');
+    }
   }
   if (launches.samples) ui.stat('Tugas asinkron', num(launches.running) + ' aktif · ' + num(launches.unverified ?? launches.pending) + ' belum terverifikasi');
   const identities = breakdown('identities', d.identities);
@@ -98,6 +125,12 @@ export function growthDashboard(data, summary, options) {
   else if (!r.events) ui.note('Belum ada catatan untuk pilihan ini. Jalankan metrics inspect.');
   if (quality.invalid || quality.duplicates) ui.note('Periksa penyimpanan melalui doctor. Baris rusak ' + quality.invalid + ' · duplikat ' + quality.duplicates, 'warn');
   if (summary) overview(ui, summary);
+  if (data.auto_coverage) {
+    const c = data.auto_coverage;
+    ui.section('Cakupan impor otomatis');
+    if (c.enabled && c.observed) ui.bar('Sesi tercatat', c.recorded, c.observed);
+    for (const note of coverageNotes(c)) ui.note(note);
+  }
   if (r.topics) {
     const { corrections, interventions } = r.topics;
     ui.section('Topik');
@@ -106,7 +139,10 @@ export function growthDashboard(data, summary, options) {
     ui.stat('Intervensi per topik', trend(interventions.mean, previous?.topics.interventions.mean));
     ui.stat('Target ≤3', interventions.goal);
     ui.line('Sampel koreksi ' + corrections.samples + ' · intervensi terverifikasi ' + interventions.samples);
-    if (r.topics.undated_all) ui.note(r.topics.undated_all + ' topik tanpa tanggal tidak masuk perbandingan.');
+    if (r.topics.undated_all) {
+      ui.note(r.topics.undated_all + ' topik tanpa tanggal tutup yang valid di seluruh arsip dikecualikan.');
+      ui.note(dateHint(r.topics));
+    }
   }
   if (r.delegation?.by_agent.length || previous?.delegation?.by_agent.length) delegation(ui, r.delegation, previous?.delegation);
   if (r.review) {

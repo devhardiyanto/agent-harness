@@ -1,8 +1,10 @@
-import { growthDashboard } from './dashboard-growth.mjs';
+import { growthDashboard, coverageNotes, dateHint } from './dashboard-growth.mjs';
 import { interactive } from './terminal.mjs';
 import path from 'node:path';
-import { readJson } from './lib.mjs';
-import { AGENTS, readMetrics } from './metrics-store.mjs';
+import { readJson, today } from './lib.mjs';
+import { AGENTS, readMetrics, metricHash } from './metrics-store.mjs';
+import { listSessions } from './metrics-discover.mjs';
+import { autoCoverage } from './metrics-auto-store.mjs';
 import { summarize } from './metrics-report.mjs';
 import { patternCoverage } from './knowledge.mjs';
 import { listTopics } from './topics.mjs';
@@ -55,11 +57,12 @@ function agents(items) {
   if (tasks.length) console.log('\n' + table(['peran', 'transkrip', 'menunggu', 'selesai', 'gagal', 'timeout', 'batal', 'ulang'], tasks));
 }
 
-function period(r) {
+function period(r, prior = false) {
   const rows = [];
   if (r.topics) {
     const { interventions: i, corrections: c } = r.topics;
-    rows.push(['topik selesai', `${r.topics.closed} · tanpa tanggal di seluruh arsip: ${r.topics.undated_all}`],
+    rows.push(['topik selesai', r.topics.closed],
+      ...(!prior && r.topics.undated_all ? [['tanpa tanggal tutup yang valid', r.topics.undated_all + ' di seluruh arsip. ' + dateHint(r.topics)]] : []),
       ['intervensi terverifikasi', `rata-rata ${val(i.mean)} · sampel ${i.samples} · >3: ${val(i.above_target)} · tanpa data ${i.missing} · ${i.goal}`],
       ['pesan lanjutan teramati', `rata-rata ${val(i.observed_mean)} · sampel ${i.observed_samples} · cakupan transkrip belum dipastikan`],
       ['koreksi eksplisit', `rata-rata ${val(c.mean)} · sampel ${c.samples} · tanpa data ${c.missing}`]);
@@ -76,7 +79,7 @@ function period(r) {
     if (read?.samples || creation?.samples) rows.push(['token cache', `baca ${val(read?.total)} · buat ${val(creation?.total)}`]);
     rows.push(['delegasi sesuai', `${pct(e.percent)} · ${ratio(e.matched, e.classified)} · tidak terklasifikasi ${val(e.unknown)} · ≥90% ${e.goal}`],
       ['percobaan tugas', `${t.samples} · selesai ${val(t.completed)} · gagal ${val(t.failed)} · timeout ${val(t.timeout)} · ulang ${val(t.retry)} · batal ${val(t.cancelled)}`],
-      ['durasi tercatat', `${val(d.total)} ms · sampel ${d.samples}`],
+      ['durasi tercatat', `${val(d.total)} ms · sampel ${d.samples}` + (d.samples ? ' · rata-rata ' + Math.round(d.total / d.samples) + ' ms' : '')],
       ['token tercatat', `input ${val(input.total)} (${input.samples}) · output ${val(output.total)} (${output.samples})`]);
   }
   if (r.review && r.events) {
@@ -103,7 +106,7 @@ export function growthReport(root, cfg, args, die, overview) {
   const { retention_days: retention, enabled } = cfg.metrics;
   const options = parse(args, retention, die);
   const topics = listTopics(root);
-  const { events, invalid, duplicates } = readMetrics(root, cfg);
+  const { events, invalid, duplicates, autoSessions } = readMetrics(root, cfg);
   const now = Date.now();
   const version = readJson(path.join(root, '.claude', 'harness.version'))?.version;
   const data = {
@@ -112,6 +115,20 @@ export function growthReport(root, cfg, args, die, overview) {
     quality: { retention_days: retention, invalid, duplicates },
     current: summarize(topics, events, { ...options, now }),
   };
+  if (data.current.topics) {
+    const c = data.auto_coverage = autoCoverage(cfg, options.days, autoSessions);
+    if (c.enabled) {
+      // Hanya metadata berkas. Sesi aktif dan sesi sebelum update juga bisa masuk hitungan.
+      const observed = new Map((autoSessions ?? []).map((row) => [row.session, row.at]));
+      try {
+        c.unprocessed = listSessions(root).filter(({ file, modified }) => {
+          const id = path.basename(file, '.jsonl');
+          const at = observed.get(metricHash(id));
+          return today(new Date(modified)) >= data.current.from && modified <= new Date(now).toISOString() && (!at || modified > at);
+        }).length;
+      } catch { c.unprocessed = null; }
+    }
+  }
   if (options.compare) data.previous = summarize(topics, events, { ...options, now, offset: options.days });
   if (data.current.patterns) {
     const { total, available } = patternCoverage(root, cfg);
@@ -123,7 +140,12 @@ export function growthReport(root, cfg, args, die, overview) {
   console.log(`Growth · harness ${val(data.installed_version)} · ${options.agent ?? 'semua peran'} · — berarti belum ada data`);
   if (enabled && !events.length && !invalid) console.log('Belum ada catatan dalam retensi. Periksa sesi dengan metrics inspect.');
   if (data.coverage_now) console.log(`patterns.md saat ini: ${ratio(data.coverage_now.available, data.coverage_now.total)}`);
+  if (data.auto_coverage) {
+    const c = data.auto_coverage;
+    if (c.enabled && c.observed) console.log('Impor otomatis · sesi tercatat ' + ratio(c.recorded, c.observed));
+    console.log(coverageNotes(c).join(' '));
+  }
   period(data.current);
-  if (data.previous) period(data.previous);
+  if (data.previous) period(data.previous, true);
   console.log(`Retensi ${retention} hari · baris rusak ${invalid} · duplikat ${duplicates}`);
 }

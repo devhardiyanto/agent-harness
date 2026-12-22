@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import fs from 'node:fs';
+import { hook, hx, project, wr, jr } from './helpers.mjs';
+
+const sessionId = '12345678-0000-0000-0000-000000000001';
+const topic = '2026-01-01/contoh-rahasia';
+const timestamp = new Date(Date.now() - 10000).toISOString();
+const line = (row) => JSON.stringify({ timestamp, sessionId, ...row }) + '\n';
+const use = (id, name, input) => line({ type: 'assistant', message: { id, content: [{ type: 'tool_use', id, name, input }] } });
+const result = (id, toolUseResult) => line({ type: 'user', toolUseResult, message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'privat' }] } });
+const proof = use('r', 'Read', { file_path: 'docs/topics/' + topic + '/topic.md' }) + result('r');
+const launch = use('t', 'Agent', { subagent_type: 'lucia-rv', prompt: 'privat' }) + result('t', { agentId: 'a123', status: 'async_launched' });
+const notice = line({ type: 'queue-operation', operation: 'enqueue',
+  content: '<task-notification><task-id>a123</task-id><tool-use-id>t</tool-use-id><status>completed</status><usage><duration_ms>45</duration_ms></usage></task-notification>' });
+function setup(t) {
+  const root = project({ v1: true });
+  const home = path.join(root, 'config');
+  process.env.CLAUDE_CONFIG_DIR = home;
+  t.after(() => fs.rmSync(path.dirname(root), { recursive: true, force: true }));
+  const dir = path.join(home, 'projects', root.replace(/[^a-zA-Z0-9]/g, '-'));
+  const file = path.join(dir, sessionId + '.jsonl');
+  const store = path.join(root, '.claude/state/metrics');
+  wr(root, 'docs/topics/' + topic + '/topic.md', '# privat');
+  const end = (extra = {}) => {
+    const h = hook(root, 'metrics-auto.mjs', { hook_event_name: 'SessionEnd', session_id: sessionId, transcript_path: file, ...extra });
+    assert.equal(h.status, 0, h.stderr);
+    assert.equal(h.stdout + h.stderr, '');
+  };
+  const growth = () => {
+    const g = hx(root, 'growth', '--days', '30', '--compare', '--json');
+    assert.equal(g.status, 0, g.stderr);
+    assert.doesNotMatch(g.stdout, /privat|contoh-rahasia|12345678-/);
+    return JSON.parse(g.stdout);
+  };
+  const write = (text) => wr(dir, sessionId + '.jsonl', text);
+  return { root, store, dir, file, end, growth, write };
+}
+
+test('S: SessionEnd, resume, anak terlambat, impor manual dan penarikan atribusi otomatis', (t) => {
+  const { root, dir, store, file, end, growth, write } = setup(t);
+  write(proof + launch);
+  assert.equal(growth().auto_coverage.unprocessed, 1);
+  end();
+  assert.equal(growth().current.delegation.launches.pending, 1);
+  wr(dir, sessionId + '/subagents/agent-a123.jsonl', line({ type: 'assistant', agentId: 'a123', message: {
+    id: 'jawab', content: [], usage: { input_tokens: 4, output_tokens: 32, cache_read_input_tokens: 7, cache_creation_input_tokens: 2 },
+  } }));
+  fs.appendFileSync(file, notice);
+  end();
+  const before = growth();
+  const d = before.current.delegation;
+  assert.equal(d.tasks.completed, 1);
+  assert.equal(d.duration_ms.total, 45);
+  assert.equal(d.links.matched, 1);
+  assert.equal(d.output_tokens.total, 32);
+  assert.equal(d.cache_read_input_tokens.total, 7);
+  assert.equal(before.auto_coverage.recorded, 1);
+  const snapshot = path.join(store, fs.readdirSync(store)[0]);
+  assert.doesNotMatch(fs.readFileSync(snapshot, 'utf8'), /privat|contoh-rahasia|12345678-|a123"|"jawab"/);
+  const modified = fs.statSync(snapshot).mtimeMs;
+  end();
+  assert.equal(fs.statSync(snapshot).mtimeMs, modified);
+  const ambiguous = use('other', 'Read', { file_path: 'docs/topics/2026-01-02/lain/plan.md' });
+  fs.appendFileSync(file, ambiguous);
+  end();
+  assert.equal(growth().auto_coverage.ambiguous, 1);
+  assert.equal(growth().current.events, 0);
+  write(proof + launch + notice);
+  end();
+  for (let i = 0; i < 2; i++) {
+    assert.equal(hx(root, 'metrics', topic, '--transcript', file, '--with-subagents').status, 0);
+    const after = growth();
+    assert.equal(after.quality.duplicates, 0);
+    assert.deepEqual(after.current.delegation, d);
+  }
+  fs.appendFileSync(file, ambiguous);
+  end();
+  assert.equal(growth().auto_coverage.manual, 1);
+  assert.deepEqual(growth().current.delegation, d);
+});
+
+test('S: sesi tanpa bukti, rusak, lintas root dan nonaktif tidak memasukkan metrik', (t) => {
+  const { root, store, file, end, growth, write } = setup(t);
+  const cfg = jr(root, 'harness.config.json');
+  write(proof + launch);
+  for (const flag of ['auto_import', 'enabled']) {
+    wr(root, 'harness.config.json', JSON.stringify({ ...cfg, metrics: { [flag]: false } }));
+    end();
+    assert.equal(fs.existsSync(store), false);
+  }
+  wr(root, 'harness.config.json', JSON.stringify(cfg));
+  end({ transcript_path: path.join(root, 'lain.jsonl') });
+  assert.equal(growth().auto_coverage.failed, 1);
+  write(launch);
+  end();
+  assert.equal(growth().auto_coverage.unlinked, 1);
+  fs.appendFileSync(file, proof + 'rusak\n');
+  end();
+  const report = growth();
+  assert.equal(report.auto_coverage.failed, 1);
+  assert.equal(report.current.events, 0);
+});
