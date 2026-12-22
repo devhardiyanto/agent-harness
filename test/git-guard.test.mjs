@@ -164,7 +164,7 @@ test('2.1.3: install --update membawa setelan user', () => {
   const r = install(root, '--update', '--force', '--yes');
   assert.equal(r.status, 0, r.stderr + r.stdout);
   const after = jr(root, '.claude/settings.json');
-  assert.equal(after.model, 'claude-sonnet-5-5');
+  assert.equal(after.model, 'claude-sonnet-5-6');
   assert.equal(after.permissions.defaultMode, 'acceptEdits');
   assert.match(r.stdout, /hook kustom/);
   assert.ok(fs.existsSync(path.join(root, '.claude/rules/svc-shared.md')), 'rule svc-* buatan user tidak dibuang');

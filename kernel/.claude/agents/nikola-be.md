@@ -2,7 +2,7 @@
 name: nikola-be
 description: "Nikola, Backend Engineer. Spesialis backend: API, service, logika bisnis, integrasi, query aplikasi. Dipanggil orkestrator untuk tugas backend."
 tools: Read, Grep, Glob, Edit, Write, Bash
-model: sonnet
+model: claude-sonnet-5-6
 effort: high
 omitClaudeMd: true
 maxTurns: 80

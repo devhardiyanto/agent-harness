@@ -2,7 +2,7 @@
 name: kofi-ops
 description: "Kofi, DevOps Engineer. Spesialis devops: CI/CD, deploy, konfigurasi, container, infrastruktur. Dipanggil orkestrator untuk tugas devops."
 tools: Read, Grep, Glob, Edit, Write, Bash
-model: sonnet
+model: claude-sonnet-5-6
 effort: high
 omitClaudeMd: true
 maxTurns: 80

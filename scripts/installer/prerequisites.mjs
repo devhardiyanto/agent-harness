@@ -14,8 +14,8 @@ export function checkPrerequisites({ here, sh, die }) {
   add('gh (cek PR merged, buat PR)', gh.status === 0, gh.status === 0 ? out(gh).split('\n')[0] : 'pasang GitHub CLI lalu gh auth login');
   const cl = sh('claude', ['--version'], here);
   const v = /(\d+)\.(\d+)\.(\d+)/.exec(out(cl));
-  const okv = v && (+v[1] > 2 || (+v[1] === 2 && (+v[2] > 1 || (+v[2] === 1 && +v[3] >= 295))));
-  add('claude >= 2.1.295 (onFailure: block)', !!okv, out(cl) || 'claude tidak ditemukan di PATH');
+  const okv = v && (+v[1] > 2 || (+v[1] === 2 && (+v[2] > 1 || (+v[2] === 1 && +v[3] >= 354))));
+  add('claude >= 2.1.354 (Opus dan Sonnet 5.6)', !!okv, out(cl) || 'claude tidak ditemukan di PATH');
   log('## Prasyarat'); table(['cek', 'hasil', 'catatan'], rows.map((r) => [r.n, r.ok ? 'OK' : (r.fatal ? 'GAGAL' : 'PERINGATAN'), r.note]));
   if (rows.some((r) => r.fatal && !r.ok)) die('prasyarat wajib belum terpenuhi.');
 }

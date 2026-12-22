@@ -44,7 +44,7 @@ Harness untuk Claude Code di root project multi-repo (`source-code/<repo git>`).
 |---|---|
 | Node ≥ 22 | hook dan CLI tanpa dependency |
 | git | root project dan tiap service |
-| Claude Code ≥ 2.1.295 | |
+| Claude Code ≥ 2.1.354 | Untuk Opus 5.6 dan Sonnet 5.6. Periksa dengan `claude --version`. |
 | `gh` | PR dan token akun per service (repo ini publik: clone cukup dengan `git`) |
 
 Sekali per mesin, untuk PR dan repo service privat: `gh auth login`, lalu `gh auth setup-git`.
@@ -219,14 +219,16 @@ docs/
 
 ## 6. Tim agent
 
+Sesi utama baru memakai `claude-opus-5-6` dengan effort medium. Enam agen menggunakan ID lengkap `claude-sonnet-5-6` atau `claude-opus-5-6` agar versinya jelas. Pastikan akun atau penyedia mendukung model tersebut. Pengaturan sesi atau parameter saat memanggil agen bisa mengubah model efektif. Lihat [konfigurasi model](https://code.claude.com/docs/en/model-config) dan [urutan pemilihan model agen](https://code.claude.com/docs/en/sub-agents#choose-a-model).
+
 | agent | peran | model · effort | sebut dengan |
 |---|---|---|---|
-| `nikola-be` | backend: API, service, logika bisnis | sonnet · high | "be", "backend", "Nikola" |
-| `hana-fe` | frontend: halaman, komponen, aksesibilitas | sonnet · high | "fe", "frontend", "Hana" |
-| `freya-dba` | skema, migrasi, query berat (satu-satunya yang menyentuh migrasi) | sonnet · high | "dba", "database", "Freya" |
-| `kofi-ops` | CI/CD, deploy, konfigurasi, container | sonnet · high | "ops", "devops", "Kofi" |
-| `lucia-rv` | review diff read-only | opus · medium | "review", "Lucia" |
-| `iris-au` | audit problem/issue sampai akar masalah, read-only; tanya-jawab dengan spesialis lewat orkestrator | opus · medium | "audit", "investigasi", "Iris" |
+| `nikola-be` | backend: API, service, logika bisnis | Sonnet 5.6 · high | "be", "backend", "Nikola" |
+| `hana-fe` | frontend: halaman, komponen, aksesibilitas | Sonnet 5.6 · high | "fe", "frontend", "Hana" |
+| `freya-dba` | skema, migrasi, query berat (satu-satunya yang menyentuh migrasi) | Sonnet 5.6 · high | "dba", "database", "Freya" |
+| `kofi-ops` | CI/CD, deploy, konfigurasi, container | Sonnet 5.6 · high | "ops", "devops", "Kofi" |
+| `lucia-rv` | review diff read-only | Opus 5.6 · medium | "review", "Lucia" |
+| `iris-au` | audit problem/issue sampai akar masalah, read-only; tanya-jawab dengan spesialis lewat orkestrator | Opus 5.6 · medium | "audit", "investigasi", "Iris" |
 | `scout` | cari/baca kode cepat | haiku | otomatis |
 | `runner` | jalankan test/lint/build | haiku | otomatis |
 
@@ -404,7 +406,7 @@ Saat topik ditutup, perubahan yang belum merged dicatat di `summary.md` service:
 ## 9. Status line
 
 ```
-▐event▌ ▐promo-checkout▌ event-backend*, event-web? · Opus 5.5 · medium · ponytail:full
+▐event▌ ▐promo-checkout▌ event-backend*, event-web? · Opus 5.6 · medium · ponytail:full
 ▐konteks 72% !▌ 144k/200k · 5j 61% ! · 7h 30% · +310 −88
 ```
 
@@ -567,7 +569,8 @@ Panduan [uji konsistensi dan review](docs/qa-2.6.5.md) mencakup persiapan sebelu
 - Hanya berkas milik harness yang diganti; rule/agent buatan kamu di `.claude/` dibiarkan.
 - Berkas harness usang dibuang menurut `.claude/harness.manifest.json`.
 - `harness.config.json` digabung: nilai kamu menang, kunci baru ditambahkan, kunci 1.x dibuang.
-- `settings.json`: `model`, `effortLevel`, `outputStyle`, atribusi, statusLine kustom, dan semua `permissions` milik kamu dibawa; hook kustom dilaporkan, tidak dibawa.
+- Di `settings.json`, update memindahkan `claude-opus-5-5` ke `claude-opus-5-6` dan `claude-sonnet-5-5` ke `claude-sonnet-5-6`. Alias, ID khusus penyedia dan varian bersufiks tetap seperti semula.
+- `settings.json`: `effortLevel`, `outputStyle`, atribusi, statusLine kustom, dan semua `permissions` milik kamu dibawa; hook kustom dilaporkan, tidak dibawa.
 - Versi sama → tidak berubah; versi terpasang lebih baru → ditolak (`--force` untuk keduanya).
 - Pohon kotor → berhenti; commit dulu atau `--allow-dirty`.
 

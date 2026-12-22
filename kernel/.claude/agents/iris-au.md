@@ -2,7 +2,7 @@
 name: iris-au
 description: "Iris, Incident Auditor. Auditor read-only untuk problem atau issue di project: menelusuri gejala sampai akar masalah lintas service (kode, log, riwayat git, konfigurasi, data), lalu menyerahkan perbaikan ke spesialis. Tidak mengedit kode."
 tools: Read, Grep, Glob, Bash, LSP
-model: opus
+model: claude-opus-5-6
 effort: medium
 omitClaudeMd: true
 maxTurns: 40
