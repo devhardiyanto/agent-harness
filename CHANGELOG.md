@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.12.0
+- Growth mencatat delegasi, hasil tugas, durasi dan token di mesin lokal saat sesi berakhir dengan bukti satu topik. Buka sesi baru setelah update. Untuk tetap memakai impor manual saja, atur `metrics.auto_import` ke `false`.
+- Sesi lanjutan memperbarui catatan otomatis. Jika ada bukti lintas topik, Growth menarik atribusi otomatis dan mempertahankan impor manual.
+- Dashboard menampilkan cakupan sesi, berkas tanpa pemeriksaan terbaru, distribusi panggilan, durasi rata-rata dan diagnosis tanggal tutup. [Panduan uji](docs/qa-2.12.0.md).
+
 ## 2.11.3
 - Sesi utama baru, Lucia dan Iris memakai Opus 5.6. Nikola, Hana, Freya dan Kofi memakai Sonnet 5.6. Scout dan Runner tetap memakai Haiku. Tingkat effort tidak berubah.
 - Update memigrasikan dua ID model resmi 5.5 di pengaturan project ke 5.6 dalam keluarga yang sama. Alias serta ID kustom tetap dipertahankan.

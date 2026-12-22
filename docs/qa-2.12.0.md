@@ -1,0 +1,38 @@
+# QA Automated Growth 2.12.0
+
+## Baseline 2.11.3
+
+Periode 23 November–22 Desember 2026, dibandingkan 24 Oktober–22 November. Ketiga root belum menampilkan statistik delegasi di Growth permanen. Angka tanpa tanggal mencakup seluruh arsip. Pola menunjukkan ketersediaan dokumen saat pengukuran.
+
+| Root | Catatan | Topik selesai | Tanpa tanggal valid | Koreksi rata-rata (sampel) | Review tercatat | Pola |
+|---|---:|---:|---:|---|---|---:|
+| A | 2 | 12 | 11 | 1,1 (10) | 1 internal | 16/16 |
+| B | 1 | 6 | 11 | 0,17 (6) | 1 eksternal gagal | 7/8 |
+| C | 2 | 0 | 4 | — (0) | 2 internal | 3/3 |
+
+Uji terisolasi memakai satu sesi nyata per root dan dua impor setiap sesi. Kedua tugas per sesi selesai, semua transkrip anak terkait. Impor kedua menghasilkan angka identik, nol duplikat dan nol baris rusak. Folder sementara sudah dihapus. Pengujian ini belum menguji hook 2.12.0.
+
+| Root | Input | Output | Cache baca | Cache buat |
+|---|---:|---:|---:|---:|
+| A | 18 | 4.057 | 263.711 | 94.174 |
+| B | 19 | 3.966 | 318.518 | 75.810 |
+| C | 20 | 3.457 | 313.403 | 55.131 |
+
+## Uji lapangan 2.12.0 yang masih perlu dijalankan
+
+1. Setelah update, periksa versi, `metrics.enabled`, `metrics.auto_import` dan hook `SessionEnd`. Ambil laporan awal dari setiap root. Gunakan terminal di root saat memulai sesi baru.
+2. Saat melanjutkan satu pekerjaan nyata, minta orkestrator menjalankan `node .claude/hooks/harness.mjs topic use <tanggal/slug>` pada topik terbuka yang tepat. Delegasikan satu tugas baca dan tunggu sampai selesai. Keluar dengan `/exit`.
+3. Bandingkan laporan berikut dengan angka awal. Cocokkan perubahan tugas, token dan cache dengan hasil inspeksi sesi yang sama. Jika ada pekerjaan lain dalam periode tersebut, pisahkan kontribusinya. Jangan mengimpor sebelum memeriksa hasil otomatis.
+
+```bash
+node .claude/hooks/harness.mjs doctor
+node .claude/hooks/harness.mjs metrics inspect --limit 3 --detail
+node .claude/hooks/harness.mjs growth --days 30 --compare
+node .claude/hooks/harness.mjs growth --days 30 --compare --json
+```
+
+4. Lanjutkan sesi yang sama di topik sama. Hanya aktivitas tambahan yang boleh menaikkan hitungan. Durasi yang tidak tercatat tetap kosong. Sesi tanpa topik menaikkan diagnosis tanpa menambahkan aktivitas.
+5. Di fixture terpisah uji perpindahan ke topik kedua, impor ulang manual dan opt-out. Pastikan sesi ambigu tidak berkontribusi otomatis, impor ulang tidak menggandakan hitungan, dan opt-out tidak menulis snapshot.
+6. Periksa satu sesi aktif atau berkas sebelum update. Berkas tanpa pemeriksaan terbaru dilaporkan terpisah. Bandingkan hanya periode sepadan dan laporkan sampel yang tidak lengkap. Bagikan agregat saja.
+
+Tes regresi lokal dapat dijalankan dengan `node --test test/s-session.test.mjs test/s-topic.test.mjs test/s-growth-dashboard.test.mjs`.

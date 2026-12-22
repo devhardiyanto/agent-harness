@@ -18,7 +18,8 @@ Sisa pekerjaan harness 2.x. Yang sudah rilis tercatat di `CHANGELOG.md`; rencana
 | P | 2.11.0 · minor | Validasi hasil tugas, rincian pengukuran dan dashboard terminal. |
 | Q | 2.11.1 · patch | Cocokkan hasil antrean dengan peluncuran dan jelaskan penyebab tugas belum terverifikasi. |
 | R | 2.11.2 · patch | Baca notifikasi berisi `<note>` dan jelaskan penolakan XML. [Bukti kandidat dan QA](docs/qa-2.11.2.md). |
-| N | Evaluasi setelah QA paket R | Jalankan benchmark setelah mengecek cakupan data. |
+| S | 2.12.0 · minor | Automated Growth di akhir sesi dan diagnosis cakupan. [Baseline dan QA](docs/qa-2.12.0.md). |
+| N | Evaluasi setelah QA paket S | Jalankan benchmark setelah mengecek cakupan data. |
 
 Patch memperbaiki perilaku yang dijanjikan. Minor menambah kemampuan yang kompatibel. Perubahan kontrak publik yang memutus kompatibilitas perlu migrasi atau rilis mayor. Perubahan roadmap dan hasil eksperimen saja tidak menaikkan versi.
 
@@ -151,7 +152,11 @@ Prosedur QA per root ada di [panduan Growth](docs/growth.md#dashboard-terminal).
 
 ## Q dan R · Verifikasi tugas latar
 
-Kandidat R memulihkan hasil akhir pada 261 dari 281 panggilan di tiga project. [Catatan QA](docs/qa-2.11.2.md) memisahkan bukti kandidat dari pemeriksaan setelah rilis. Urutan berikutnya adalah verifikasi hasil di tiga root, uji impor ulang Growth pada satu sesi satu topik, lalu benchmark N. Selidiki transkrip anak yang tidak terkait dan peran yang belum dikenali secara terpisah.
+Kandidat R memulihkan hasil akhir pada 261 dari 281 panggilan di tiga project. [Catatan QA](docs/qa-2.11.2.md) memisahkan bukti kandidat dari pemeriksaan setelah rilis. Uji impor ulang terisolasi lulus pada satu sesi per root di 2.11.3. Selidiki transkrip anak yang tidak terkait dan peran yang belum dikenali secara terpisah.
+
+## S · Automated Growth
+
+Tiga sesi uji 2.11.3 menunjukkan bahwa impor berulang mempertahankan jumlah tugas dan token. Laporan permanen tiga root masih belum memiliki data delegasi. Sebelum benchmark, [uji 2.12.0](docs/qa-2.12.0.md) pada sesi baru dan sesi lanjutan. Bandingkan hasil otomatis dengan inspeksi lokal. Periksa sesi tanpa topik, konflik topik dan impor manual. Jangan menilai efektivitas dari kenaikan jumlah catatan.
 
 ## N · Evaluasi harness
 
