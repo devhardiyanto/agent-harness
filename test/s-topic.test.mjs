@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { newTopicProof } from '../kernel/.claude/hooks/metrics-topic.mjs';
+
+const first = '2026-12-22/contoh';
+const second = '2026-12-23/lain';
+const pathTo = (id) => 'docs/topics/' + id + '/topic.md';
+const message = (type, part) => ({ type, sessionId: 'uji', message: { role: type, content: [part] } });
+const read = (file = pathTo(first), id = 'a') => message('assistant', { type: 'tool_use', name: 'Read', input: { file_path: file }, id });
+const run = (command, id = 'a') => message('assistant', { type: 'tool_use', name: 'Bash', input: { command }, id });
+const answer = (content = 'ok', id = 'a', error = false) => message('user', { type: 'tool_result', tool_use_id: id, content, is_error: error });
+const use = run('node .claude/hooks/harness.mjs topic use contoh');
+const output = 'dipakai: docs/topics/' + first + '/  (dibuka lagi)';
+const recorded = { status: 'recorded', topic: first };
+
+function fixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'proof-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const topic of [first, second]) {
+    const dir = path.join(root, 'docs/topics', topic);
+    fs.mkdirSync(dir, { recursive: true });
+    for (const doc of ['topic.md', 'plan.md']) fs.writeFileSync(path.join(dir, doc), '');
+  }
+  function proof(...rows) {
+    const session = newTopicProof(root, 'uji');
+    rows.forEach(session.observe);
+    return session.result();
+  }
+  return { root, proof };
+}
+
+test('S-B: pasangan topic new/use dari induk, termasuk buka ulang dan blok teks', (t) => {
+  const { proof } = fixture(t);
+  assert.deepEqual(proof(use, answer([{ type: 'text', text: output }])), recorded);
+  const create = run('node .claude/hooks/harness.mjs topic new "Contoh"');
+  for (const tag of ['dibuat', 'sudah ada']) assert.deepEqual(proof(create, answer(tag + ': docs/topics/' + first + '/\n')), recorded);
+  assert.equal(proof(create, answer(output)).status, 'unlinked');
+  assert.equal(proof(use, answer(output, 'b')).status, 'unlinked');
+  assert.equal(proof(use, answer(output, 'a', true)).status, 'unlinked');
+  assert.equal(proof(run('echo ' + output), answer(output)).status, 'unlinked');
+  assert.equal(proof(run('node .claude/hooks/harness.mjs topic use contoh && echo x'), answer(output)).status, 'unlinked');
+});
+
+test('S-B: bukti lokal, abaikan percakapan, hasil tanpa pasangan, dan jalur di luar root', (t) => {
+  const { root, proof } = fixture(t);
+  const chat = message('user', { type: 'text', text: pathTo(second) });
+  assert.deepEqual(proof(chat, read(path.join(root, pathTo(first))), answer()), recorded);
+  assert.deepEqual(proof(read('docs\\topics\\2026-12-22\\contoh\\plan.md'), answer()), recorded);
+  assert.equal(proof(chat, answer(output)).status, 'unlinked');
+  assert.equal(proof(read()).status, 'unlinked');
+  assert.equal(proof(read(), answer('', 'a', true)).status, 'unlinked');
+  assert.equal(proof(read('../' + pathTo(first)), answer()).status, 'unlinked');
+  assert.equal(proof({ ...read(), cwd: path.join(root, 'service') }, answer()).status, 'unlinked');
+  assert.equal(proof({ ...read(), isSidechain: true }, answer()).status, 'unlinked');
+  fs.unlinkSync(path.join(root, pathTo(first)));
+  assert.equal(proof(use, answer(output)).status, 'unlinked');
+});
+
+test('S-B: seluruh riwayat ikut dinilai, tidak memilih topik terakhir atau menyeberangi sesi', (t) => {
+  const { proof } = fixture(t);
+  assert.deepEqual(proof(read(), answer(), read(), answer()), recorded);
+  const other = read(pathTo(second), 'b');
+  assert.equal(proof(read(), answer(), other, answer('ok', 'b')).status, 'ambiguous');
+  assert.equal(proof(use, answer(output), run('cat ' + pathTo(second), 'b')).status, 'ambiguous');
+  assert.equal(proof(read(), answer(), run('node .claude/hooks/harness.mjs topic close ' + second, 'b')).status, 'ambiguous');
+  assert.equal(proof(read(), { ...answer(), sessionId: 'lain' }).status, 'failed');
+  assert.equal(proof(read(), { ...answer(), sessionId: undefined }).status, 'failed');
+  assert.equal(proof(read(), read(pathTo(second)), answer()).status, 'failed');
+});

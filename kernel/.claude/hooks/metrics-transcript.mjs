@@ -120,7 +120,7 @@ function newContext(root, cfg, extended) {
   };
 }
 
-async function scanFile(ctx, file, start, now, child, queueXml) {
+async function scanFile(ctx, file, start, now, child, queueXml, proof) {
   if (!isText(file) || !/\.jsonl$/i.test(file) || !regular(file)) throw new Error();
   const stream = fs.createReadStream(file, { encoding: 'utf8' });
   const lines = createInterface({ input: stream, crlfDelay: Infinity });
@@ -129,6 +129,7 @@ async function scanFile(ctx, file, start, now, child, queueXml) {
     let row;
     try { row = JSON.parse(line); } catch { ctx.invalid++; continue; }
     if (!isText(row?.type)) { ctx.invalid++; continue; }
+    proof?.observe(row);
     const session = isText(row.sessionId) ? row.sessionId : child?.session;
     const time = isText(row.timestamp) ? Date.parse(row.timestamp) : NaN;
     if (time < start || time > now) { ctx.skipped++; continue; }
@@ -178,7 +179,7 @@ function outcomes(ctx, report, parent) {
   }
 }
 
-export async function collectTranscript(root, cfg, topic, file, { withSubagents = false, inspect = false } = {}) {
+export async function collectTranscript(root, cfg, topic, file, { withSubagents = false, inspect = false, proof } = {}) {
   const extended = inspect || withSubagents;
   const report = { lines: 0, invalid: 0, skipped: 0, pending: 0, recorded: 0, failed: 0, counts: { message: 0, task: 0, edit: 0, usage: 0 } };
   if (extended) Object.assign(report, {
@@ -191,7 +192,7 @@ export async function collectTranscript(root, cfg, topic, file, { withSubagents 
   const now = Date.now();
   const start = now - (cfg.metrics?.retention_days ?? 90) * 86400000;
   try {
-    const scan = (source, child) => scanFile(newContext(root, cfg, extended), source, start, now, child, child ? undefined : report.queueXml);
+    const scan = (source, child) => scanFile(newContext(root, cfg, extended), source, start, now, child, child ? undefined : report.queueXml, child ? undefined : proof);
     const parent = await scan(file);
     const merge = (ctx) => {
       outcomes(ctx, report, ctx === parent);
@@ -201,6 +202,12 @@ export async function collectTranscript(root, cfg, topic, file, { withSubagents 
       report.subagents++;
       for (const event of ctx.events.values()) insertEvent(parent, event, true);
     };
+    if (proof) {
+      const decision = proof.result();
+      if (parent.invalid) return { status: 'failed', events: [] };
+      if (decision.status !== 'recorded') return { status: decision.status, events: [] };
+      topic = decision.topic;
+    }
     if (extended) await followChildren(file, parent.calls, scan, merge);
     merge(parent);
     if (extended) report.duplicates = Object.values(report.dedup).reduce((sum, n) => sum + n, 0);
@@ -210,6 +217,7 @@ export async function collectTranscript(root, cfg, topic, file, { withSubagents 
       if (extended) addCounts(report, event);
       if (!inspect) batch.push({ ...event, topic });
     }
+    if (proof) return batch.length ? { status: 'recorded', events: batch } : { status: 'failed', events: [] };
     if (batch.length && recordMetrics(root, cfg, batch, now)) report.recorded = batch.length;
     else report.failed = batch.length;
     return report;

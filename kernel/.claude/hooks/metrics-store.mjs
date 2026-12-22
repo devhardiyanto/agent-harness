@@ -1,3 +1,4 @@
+import { mergeSnapshots, saveSnapshot } from './metrics-auto-store.mjs';
 // Catatan lokal. Hanya kolom di bawah yang boleh masuk disk, tanpa prompt, isi kode atau nama topik.
 import { enrich, categories, identities, usageFields } from './metrics-accounting.mjs';
 import fs from 'node:fs';
@@ -167,7 +168,7 @@ function scan(dir, { start, now }, incoming = []) {
     }
   }
   if (!incoming.length) {
-    result.events.sort((a, b) => a.at.localeCompare(b.at));
+    mergeSnapshots(dir, { start, now }, result, valid, enrich);
     return result;
   }
   for (const row of incoming) {
@@ -204,4 +205,12 @@ export function readMetrics(root, cfg, clock = Date.now) {
     const dir = directory(root, false);
     return dir ? scan(dir, settings(cfg, clock)) : empty();
   } catch { return { ...empty(), invalid: 1 }; }
+}
+
+export function recordSession(root, cfg, session, status, events, now) {
+  if (cfg.configError || !cfg.metrics.enabled || !cfg.metrics.auto_import) return false;
+  const dir = directory(root, true);
+  const version = isVersion(cfg.harness_version) ? cfg.harness_version : DEFAULT_CONFIG.harness_version;
+  const rows = events.map((e) => encode(e, version, now));
+  return locked(dir, () => saveSnapshot(dir, settings(cfg, now), metricHash(session), status, rows, replace, valid));
 }
