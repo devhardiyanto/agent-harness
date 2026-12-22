@@ -127,7 +127,7 @@ async function scanFile(ctx, file, start, now, child, queueXml, proof) {
   for await (const line of lines) {
     ctx.lines++;
     let row;
-    try { row = JSON.parse(line); } catch { ctx.invalid++; continue; }
+    try { row = JSON.parse(line); } catch { ctx.invalid++; ctx.broken = true; continue; }
     if (!isText(row?.type)) { ctx.invalid++; continue; }
     proof?.observe(row);
     const session = isText(row.sessionId) ? row.sessionId : child?.session;
@@ -205,10 +205,11 @@ export async function collectTranscript(root, cfg, topic, file, { withSubagents 
     };
     if (proof) {
       const decision = proof.result();
-      if (parent.invalid) return { status: 'failed', events: [] };
       if (decision.status === 'failed') return { status: 'failed', events: [] };
       // Tanpa satu topik yang pasti, aktivitas tetap masuk total project.
       ({ status: outcome, topic = UNASSIGNED } = decision);
+      // Baris yang tak terbaca bisa memuat bukti topik lain. Baris tanpa ID pesan tidak.
+      if (parent.broken && outcome === 'recorded') { outcome = 'unlinked'; topic = UNASSIGNED; }
     }
     if (extended) await followChildren(file, parent.calls, scan, merge);
     merge(parent);

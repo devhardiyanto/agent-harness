@@ -105,8 +105,13 @@ test('S: sesi tanpa bukti, rusak, lintas root dan nonaktif tidak memasukkan metr
   fs.appendFileSync(file, proof + 'rusak\n');
   end();
   const report = growth();
-  assert.equal(report.auto_coverage.failed, 1);
-  assert.equal(report.current.events, 0);
+  // Satu baris rusak tidak membuang seluruh sesi, tetapi topiknya tidak lagi pasti.
+  assert.equal(report.auto_coverage.unlinked, 1);
+  assert.equal(report.current.delegation.launches.pending, 1);
+  // Pesan tanpa ID hanya tidak dihitung sebagai pesan.
+  write(proof + launch + line({ type: 'user', message: { content: 'tanpa id' } }));
+  end();
+  assert.equal(growth().auto_coverage.recorded, 1);
 });
 
 const old = (file, ms) => fs.utimesSync(file, new Date(Date.now() - ms), new Date(Date.now() - ms));

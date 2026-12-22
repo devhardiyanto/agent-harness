@@ -9,6 +9,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { listSessions } from '../kernel/.claude/hooks/metrics-discover.mjs';
+import { collectTranscript } from '../kernel/.claude/hooks/metrics-transcript.mjs';
+import { loadConfig } from '../kernel/.claude/hooks/lib.mjs';
 import { dateProposals } from '../kernel/.claude/hooks/topic-dates.mjs';
 
 const hooks = path.join(path.dirname(fileURLToPath(import.meta.url)), '../kernel/.claude/hooks');
@@ -40,7 +42,7 @@ function rows(before, after) {
   return pick(before).map(([label, value], i) => `  ${label.padEnd(24)} ${num(value).padStart(15)} → ${num(next[i][1]).padStart(15)}`);
 }
 
-function qa(root, keep) {
+async function qa(root, keep) {
   let failed = 0;
   const report = (mark, text) => console.log(`${mark} ${text}`);
   const check = (ok, text) => { report(ok ? 'PASS ' : 'FAIL ', text); if (!ok) failed++; };
@@ -66,13 +68,14 @@ function qa(root, keep) {
     check(isDeepStrictEqual(growth(root).current, after.current), 'sync kedua tidak mengubah angka (tutup sesi Claude di root ini bila gagal)');
 
     // Sumber pembanding terpisah: inspeksi membaca transkrip langsung tanpa penyimpanan.
-    const inspected = JSON.parse(cli(root, 'metrics', 'inspect', '--limit', '50', '--json'));
     const days = after.quality.retention_days;
-    if (inspected.total <= 50 && inspected.total) {
-      const calls = inspected.sessions.reduce((n, s) => n + (s.calls ?? 0), 0);
+    if (sessions.length) {
+      const cfg = loadConfig(root);
+      let calls = 0;
+      for (const { file } of sessions) calls += (await collectTranscript(root, cfg, undefined, file, { inspect: true })).calls;
       const stored = growth(root, days).current.delegation.links.samples;
       report(calls === stored ? 'PASS ' : 'CEK  ', `delegasi ${days} hari · inspeksi ${calls} · Growth ${stored}`);
-    } else report('LEWAT', `pembanding inspeksi · ${inspected.total} sesi (maksimal 50)`);
+    }
 
     const largest = sessions.map((s) => ({ ...s, size: fs.statSync(s.file).size })).sort((a, b) => b.size - a.size)[0];
     if (largest) {
@@ -108,15 +111,16 @@ if (!roots.length || roots.some((r) => r.startsWith('--'))) {
   console.error('Pakai: node scripts/qa-growth.mjs <root> [<root> ...] [--keep]');
   process.exit(2);
 }
-const results = roots.map((input) => {
+const results = [];
+for (const input of roots) {
   const root = path.resolve(input);
   console.log(`\n========== ${path.basename(root)} ==========`);
-  if (!fs.existsSync(path.join(root, 'harness.config.json'))) {
+  if (fs.existsSync(path.join(root, 'harness.config.json'))) results.push([root, await qa(root, keep)]);
+  else {
     console.log('FAIL  bukan root harness (harness.config.json tidak ada)');
-    return [root, 1];
+    results.push([root, 1]);
   }
-  return [root, qa(root, keep)];
-});
+}
 console.log('\n========== hasil ==========');
 for (const [root, failed] of results) console.log(`${failed ? 'FAIL' : 'PASS'}  ${path.basename(root)}`);
 if (results.some(([, failed]) => failed)) process.exitCode = 1;

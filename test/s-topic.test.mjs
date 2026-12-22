@@ -37,11 +37,22 @@ test('S-B: pasangan topic new/use dari induk, termasuk buka ulang dan blok teks'
   assert.deepEqual(proof(use, answer([{ type: 'text', text: output }])), recorded);
   const create = run('node .claude/hooks/harness.mjs topic new "Contoh"');
   for (const tag of ['dibuat', 'sudah ada']) assert.deepEqual(proof(create, answer(tag + ': docs/topics/' + first + '/\n')), recorded);
-  assert.equal(proof(create, answer(output)).status, 'unlinked');
   assert.equal(proof(use, answer(output, 'b')).status, 'unlinked');
   assert.equal(proof(use, answer(output, 'a', true)).status, 'unlinked');
   assert.equal(proof(run('echo ' + output), answer(output)).status, 'unlinked');
-  assert.equal(proof(run('node .claude/hooks/harness.mjs topic use contoh && echo x'), answer(output)).status, 'unlinked');
+  // Agent sering menggabungkan perintah atau memakai jalur lengkap. Keluaran harness tetap menentukan topiknya.
+  for (const cmd of ['cd /d/dev/contoh && node .claude/hooks/harness.mjs topic use contoh | tail -3', 'ls\nnode "/d/dev/x y/.claude/hooks/harness.mjs" topic use contoh; ls',
+    'node D:\\dev\\contoh\\.claude\\hooks\\harness.mjs topic close contoh']) {
+    assert.deepEqual(proof(run(cmd), answer('lain\n' + output.replace('dipakai', cmd.includes('close') ? 'ditutup' : 'dipakai') + '\nlain')), recorded, cmd);
+  }
+  assert.equal(proof(run('node .claude/hooks/harness.mjs topic use contoh'), answer('topik tidak ada')).status, 'unlinked');
+  const both = output + '\n' + output.replace(first, second);
+  assert.equal(proof(run('node .claude/hooks/harness.mjs topic use a; node .claude/hooks/harness.mjs topic use b'), answer(both)).status, 'ambiguous');
+  // Lampiran dan tulis lewat shell di folder topik juga bukti kerja.
+  const attach = message('assistant', { type: 'tool_use', name: 'Write', input: { file_path: 'docs/topics/' + first + '/lampiran/bukti.md' }, id: 'a' });
+  assert.deepEqual(proof(attach, answer()), recorded);
+  assert.deepEqual(proof(run('cat > ' + pathTo(first) + ' <<EOF\nx\nEOF'), answer()), recorded);
+  assert.equal(proof(run('cat > ' + pathTo(first)), answer('', 'a', true)).status, 'unlinked');
 });
 
 test('S-B: bukti lokal, abaikan percakapan, hasil tanpa pasangan, dan jalur di luar root', (t) => {
