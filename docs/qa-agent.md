@@ -34,6 +34,8 @@ node .claude/hooks/harness.mjs qa
 
 Untuk UI, pasang ekstensi [Claude in Chrome](https://code.claude.com/docs/en/chrome) dan buka sesi dengan `claude --chrome`. Login ke aplikasi lokal sekali di browser itu. Simpan gambar atau mockup yang disepakati di `docs/topics/<topik>/acuan-ui/`.
 
+Cara menguji yang terbukti disimpan di `docs/knowledge/<svc>/qa.md`, sehingga pengujian berikutnya tidak mulai dari nol.
+
 ## Batas
 
 - Guard menolak curl, halaman, dan skrip browser yang menuju alamat selain localhost. Pemeriksaannya mengenali pola perintah dan bukan sandbox. Klik tautan yang keluar dari localhost dibatasi lewat instruksi agent.

@@ -5,6 +5,9 @@
 - `nikola-be` menyerahkan koleksi API Bruno di `docs/api/<svc>/`. `hana-fe` menyerahkan panduan halaman dan acuan UI di folder topik.
 - Uji UI berjalan penuh lewat Claude in Chrome. Buka sesi dengan `claude --chrome`. Tanpa Chrome, hasilnya belum diuji, bukan lulus.
 - Guard membatasi `soren-qa` ke alamat lokal. Uji yang menulis data butuh izin per service di `qa.services`. `harness.mjs qa` menampilkan kesiapannya.
+- Keempat spesialis lebih hemat: pakai ulang, hapus yang jadi tidak perlu, baru menulis (M-08 sampai M-11). Function baru diberi satu kalimat tujuan. Dokumentasi lama dicocokkan dengan kode sebelum diubah. Komentar satu baris dan hanya untuk alasan. `lucia-rv` menagihnya sebagai MINOR.
+- `freya-dba` memastikan jenis dan versi database production dan lokal sebelum menulis SQL. Penghematan tidak berlaku untuk skema dan data.
+- Cara menguji tiap service dicatat di `docs/knowledge/<svc>/qa.md`.
 - Setelah update, atur alamat service lokal. Ikuti [panduan QA](docs/qa-agent.md).
 
 ## 2.12.1

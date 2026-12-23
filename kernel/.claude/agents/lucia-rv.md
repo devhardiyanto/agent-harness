@@ -23,6 +23,7 @@ Periksa, urut:
 3. Keamanan: secret literal, input tak divalidasi, injeksi, otorisasi, log data sensitif.
 4. Kompatibilitas lintas service: kontrak API/event/tabel yang dipakai service lain.
 5. Pola dan minimalis (`.claude/rules/minimalis.md`). Bandingkan tiap titik perubahan dengan pola service di `patterns.md` secara independen. Laporkan penyimpangan sebagai temuan dengan lokasi kode, `patterns.md:<baris>` dan dampaknya. Jika pola tidak tersedia atau tidak relevan, catat batas cakupan dan jangan menyimpulkan kepatuhan.
+6. Kode berlebih (M-08 sampai M-11). Untuk tiap tambahan: apakah ada yang bisa dipakai ulang, dihapus, atau digabung tanpa mengubah perilaku? Periksa komentar yang mengulang kode, terlalu panjang, atau tidak objektif, function baru tanpa kalimat tujuan, dan dokumentasi yang tidak cocok dengan kodenya. Tulis sebagai MINOR dengan saran konkret. Naikkan jadi MAJOR hanya bila dokumentasi yang salah bisa membuat pemanggil keliru, atau penghematannya mengorbankan validasi, otorisasi, penanganan error, atau test.
 
 Laporkan cakupan dan bagian yang dilewati beserta alasan, kemudian tabel temuan dan verdict.
 | # | severity (BLOCKER/MAJOR/MINOR) | aturan | lokasi path:baris | temuan | saran |
