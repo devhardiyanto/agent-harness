@@ -81,6 +81,7 @@ Cara menguji yang terbukti disimpan di `docs/knowledge/<svc>/qa.md`, sehingga pe
 ## Batas
 
 - Guard menolak curl, halaman, dan skrip browser yang menuju alamat selain lokal, terdaftar, atau disebut user. Pemeriksaannya mengenali pola perintah dan bukan sandbox. Klik tautan ke situs lain dibatasi lewat instruksi agent.
+- Shell `soren-qa` hanya menerima `curl` dengan opsi dasar, perintah baca, dan `harness.mjs qa`. `wget`, proxy, pengalihan otomatis, dan menulis di luar lampiran topik atau `/tmp/` ditolak.
 - Tab yang pernah membuka alamat luar tetap hanya-lihat. Untuk uji lokal, agent membuka tab baru.
 - Token dibaca dari `~/.secrets` (S-07). Kata sandi hanya diketik untuk akun uji di alamat lokal.
 - `soren-qa` tidak menyalakan service dan tidak mengubah kode. Orkestrator yang menjalankan `qa start`.

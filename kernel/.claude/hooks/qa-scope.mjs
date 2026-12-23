@@ -2,10 +2,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { writeAtomic } from './lib.mjs';
+import { readJson, writeAtomic } from './lib.mjs';
 
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 
+// URL http(s) tanpa kredensial, atau null.
 export function webUrl(value) {
   try {
     const url = new URL(value);
@@ -17,15 +18,14 @@ const bare = (host) => host.toLowerCase().replace(/^www\./, '');
 
 const stateFile = (root, session, kind) =>
   path.join(root, '.claude/state', `qa-${kind}-${createHash('sha256').update(String(session)).digest('hex').slice(0, 24)}.json`);
-function load(file, fallback) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; } }
 function save(file, value) { fs.mkdirSync(path.dirname(file), { recursive: true }); writeAtomic(file, JSON.stringify(value)); }
 
 // Aplikasi menandai pesan user dengan origin "human", terminal dengan promptSource "typed" tanpa origin.
-// Laporan agent, sesi lain, dan isi halaman tidak bertanda itu, jadi tidak bisa membuka alamat baru.
 const byHuman = (row) => row.origin ? row.origin.kind === 'human' : row.promptSource === 'typed';
 // Tempelan panjang (log, email, dokumen) bukan permintaan user untuk membuka alamat di dalamnya.
 const ownWords = (text) => text.replace(/<(pasted_content|system-reminder)\b[^>]*>([\s\S]*?)<\/\1>/gi,
   (_, tag, body) => tag.toLowerCase() === 'pasted_content' && body.trim().length <= 300 ? body : ' ');
+// Apakah baris transkrip ini pesan user yang menyebut host itu?
 function saidByUser(line, host) {
   if (!line.toLowerCase().includes(host)) return false;
   let row; try { row = JSON.parse(line); } catch { return false; }
@@ -36,10 +36,11 @@ function saidByUser(line, host) {
   return new RegExp(`(?:^|[^\\w.@-])(?:www\\.)?${escaped}(?![\\w-]|\\.\\w)`, 'i').test(ownWords(text));
 }
 
+// Apakah user menyebut host ini di sesi berjalan? Yang sudah ditemukan disimpan.
 export function mentioned(root, payload, url) {
   const host = bare(url.hostname);
   const file = stateFile(root, payload.session_id, 'hosts');
-  const known = load(file, []);
+  const known = readJson(file, []);
   if (known.includes(host)) return true;
   let found = false;
   try { found = fs.readFileSync(payload.transcript_path, 'utf8').split('\n').some((line) => saidByUser(line, host)); } catch { return false; }
@@ -57,9 +58,9 @@ export function access(root, cfg, payload, url) {
 // Tab yang pernah membuka alamat luar tetap hanya-lihat, karena klik dan "back" tidak membawa URL.
 const tabsFile = (root, payload) => stateFile(root, payload.session_id, 'tabs');
 export function markTab(root, payload, tab, open) {
-  const tabs = load(tabsFile(root, payload), {});
+  const tabs = readJson(tabsFile(root, payload), {});
   if (tabs[tab] === false) return;
   tabs[tab] = open;
   save(tabsFile(root, payload), tabs);
 }
-export const tabOpen = (root, payload, tab) => load(tabsFile(root, payload), {})[tab] === true;
+export const tabOpen = (root, payload, tab) => readJson(tabsFile(root, payload), {})[tab] === true;

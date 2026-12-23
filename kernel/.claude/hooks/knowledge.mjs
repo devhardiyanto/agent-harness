@@ -27,7 +27,6 @@ export function baselineInfo(dir, preferred) {
   }
   return null;
 }
-export const baselineRef = (dir, preferred) => baselineInfo(dir, preferred)?.ref || null;
 export const preferredBaseline = (cfg, svc) => cfg.knowledge_check?.baseline?.[svc] || '';
 
 export const summaryPath = (root, svc) => path.join(root, 'docs', 'knowledge', svc, 'summary.md');

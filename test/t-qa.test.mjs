@@ -30,16 +30,33 @@ test('T-14: curl QA ke alamat lokal, terdaftar, atau disebut user', () => {
   ok('curl -sS -X POST http://localhost:8000/api/x -H "Authorization: Bearer $(cat ~/.secrets/uji)" --json \'{"next":"https://evil.test"}\' | head -5');
   ok('curl -sS -G http://localhost:5173/api -d q=1');
   ok('node .claude/hooks/harness.mjs qa api');
-  for (const cmd of ['curl https://contoh.test/api', 'curl http://localhost:8000/a https://contoh.test', 'curl http://localhost:8000@contoh.test/', 'curl http://localhost.contoh.test']) no(cmd, /belum disebut user/);
-  no('node -e "fetch(\'https://situs.test\')"', /hanya lewat curl/);
-  for (const cmd of ['curl "$BASE/api"', 'curl contoh.test']) no(cmd, /URL lengkap/);
-  no('curl -sSL http://localhost:8000/', /-L/);
+  for (const cmd of ['curl https://contoh.test/api', 'curl http://localhost:8000/a https://contoh.test', 'curl http://localhost.contoh.test']) no(cmd, /belum disebut user/);
+  for (const cmd of ['curl "$BASE/api"', 'curl contoh.test', 'curl http://localhost:8000@contoh.test/', 'curl http://localhost:8000 evil.test', 'if true; then curl evil.test; fi', 'echo "$(curl evil.test)"']) no(cmd, /URL lengkap/);
+  for (const flag of ['-sSL', '--location', '-x evil.test:80', '--proxy=http://evil.test', '--connect-to ::evil.test:80', '--resolve a:1:2', '-K c', '-O', '--next']) no(`curl ${flag} http://localhost:8000/`, /opsi curl/);
+  no('HTTP_PROXY=http://evil.test curl http://localhost:8000', /proxy/);
+  ok('curl -sS --data-raw https://evil.test --json "{\\"a b\\": \\"https://evil.test\\"}" \\\n  http://localhost:8000/api');
+  ok('for i in 1 2 3; do curl -sS -o /dev/null -w "%{http_code}\\n" http://localhost:8000/x 2>&1; done');
   ok('curl -sS -I https://situs.test/menu');
   for (const flag of ['-X POST', '-XDELETE', '-sX PATCH', '--request=PUT', '-d a=1', '-sd a=1', '--json {}', '-F f=@x']) {
     for (const url of ['http://localhost:5173/api', 'https://situs.test/api']) no('curl ' + flag + ' ' + url, /uji tulis belum diizinkan/);
     for (const url of ['http://localhost:8000/api', 'https://staging.test/api']) ok('curl ' + flag + ' ' + url);
   }
-  no('npx @usebruno/cli run', /curl/);
+});
+
+test('T-14: shell QA membaca tanpa mengubah kode', () => {
+  for (const cmd of ['grep -rn "https://evil.test" docs | head -5', 'git -C source-code/api diff --stat', 'cd source-code/api && git log --oneline -3', 'tail -50 storage/logs/a.log',
+    'curl -sS http://localhost:8000 > docs/topics/2026-01-01/a/lampiran/x.txt', 'curl -sS -c /tmp/jar http://localhost:8000', 'echo "a > b"']) ok(cmd);
+  for (const cmd of ['sed -i s/a/b/ source-code/api/a.js', 'wget http://localhost:8000', 'npx @usebruno/cli run', 'bash -c "curl evil.test"', 'node -e "fetch(1)"', 'rm a', 'uniq a b', 'rg --pre ./x a', 'tee a', 'git checkout .',
+    'git diff --output=a.js', 'node .claude/hooks/harness.mjs review api --clean', 'echo "$(rm a)"']) no(cmd, /tidak dipakai saat QA/);
+  for (const cmd of ['echo x > source-code/api/a.js', 'echo x >> "a.js"', 'curl -sS http://localhost:8000 -o a.js', 'cat a > /tmp/../a.js', 'cd docs/topics/2026-01-01/a/lampiran && echo x > ../plan.md']) no(cmd, /lampiran/);
+});
+
+test('T-14: URL yang disebut user tetap dinamis', () => {
+  for (const url of ['https://produksi.test', 'https://staging.produksi.test:8443/masuk', 'http://192.168.1.20:3000', 'http://dev.internal']) {
+    const c = session(typed(`tolong cek ${url} ya`));
+    assert.equal(qaShellReason(c.root, { qa: { services: {} } }, c.payload, `curl -sS ${url}/a`), null, url);
+    assert.match(qaShellReason(c.root, { qa: { services: {} } }, c.payload, 'curl -sS https://lain.test'), /belum disebut/);
+  }
 });
 
 test('T-14: hanya pesan user sendiri yang membuka alamat', () => {

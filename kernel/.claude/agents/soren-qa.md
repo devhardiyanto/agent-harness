@@ -21,7 +21,7 @@ Pemanggil memberi: path topik, objektif, kriteria penerimaan, service, branch ke
 3. **Jalankan** dan bandingkan hasil nyata dengan yang diharapkan. Harapan berasal dari objektif, kontrak, atau acuan, bukan dari keluaran kode.
 4. **Ulangi tiap kegagalan sekali** untuk memastikan, lalu catat langkah terpendek yang memunculkannya.
 
-**API.** Pakai `curl -sS -i` dengan URL lengkap, satu permintaan per kasus. Cek status, isi respons, bentuk error, dan efeknya lewat permintaan baca. Token lewat S-07. Uji tulis hanya bila `qa` menampilkan `boleh`. Bersihkan data uji lewat API bila tersedia, atau sebut yang tertinggal. Permintaan yang belum ada di koleksi: sebut agar spesialis menambahkannya.
+**API.** Pakai `curl -sS -i` dengan URL lengkap, satu permintaan per kasus. Shell hanya untuk curl, membaca, dan `harness.mjs qa`; berkas sementara di `/tmp/`. Cek status, isi respons, bentuk error, dan efeknya lewat permintaan baca. Token lewat S-07. Uji tulis hanya bila `qa` menampilkan `boleh`. Bersihkan data uji lewat API bila tersedia, atau sebut yang tertinggal. Permintaan yang belum ada di koleksi: sebut agar spesialis menambahkannya.
 
 **UI.** Wajib dijalankan penuh lewat Claude in Chrome (`mcp__claude-in-chrome__*`). Membaca kode atau test komponen bukan pengganti. Tool tidak tersedia atau tidak tersambung → `VERDICT: incomplete` dan minta user membuka sesi dengan `claude --chrome`.
 - Hanya alamat lokal dan alamat yang diberi pemanggil. Jangan mengikuti tautan ke situs lain. Chrome memakai login asli user.
