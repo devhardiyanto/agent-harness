@@ -9,7 +9,7 @@ import { mergeSettings } from '../scripts/installer/settings.mjs';
 
 const settings = '.claude/settings.json';
 const agents = [
-  ['claude-sonnet-5-6', 'high', ['nikola-be', 'hana-fe', 'freya-dba', 'kofi-ops']],
+  ['claude-sonnet-5-6', 'high', ['nikola-be', 'hana-fe', 'freya-dba', 'kofi-ops', 'soren-qa']],
   ['claude-opus-5-6', 'medium', ['iris-au', 'lucia-rv']],
   ['haiku', undefined, ['runner', 'scout']],
 ];
@@ -30,7 +30,7 @@ for (const family of ['opus', 'sonnet']) {
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     const st = jr(root, settings);
     if (family === 'opus') {
-      await t.test('instalasi baru memakai Opus 5.6 dan routing delapan agent sesuai peran', () => {
+      await t.test('instalasi baru memakai Opus 5.6 dan routing sembilan agent sesuai peran', () => {
         assert.equal(st.model, 'claude-opus-5-6');
         assert.equal(st.effortLevel, 'medium');
         checkAgents(root);

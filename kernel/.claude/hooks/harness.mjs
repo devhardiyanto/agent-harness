@@ -15,6 +15,7 @@
 //   agy-review <topik> <svc> [--base <ref>] [--audit]   opini kedua dari Antigravity CLI di salinan sementara (T-11)
 import { recordClean, recordOpinion, recordDraft } from './metrics-review.mjs';
 import { metricsCli } from './metrics-cli.mjs';
+import { qaStatus, qaRows } from './qa.mjs';
 import { interactive } from './terminal.mjs';
 import { knowledgeView } from './dashboard-health.mjs';
 import { doctor } from './doctor.mjs';
@@ -182,6 +183,14 @@ switch (cmd) {
     console.log(`review clean dicatat: ${r.repo} ${r.branch}@${r.sha.slice(0, 8)} · push branch ini diizinkan sampai ada commit baru`);
     break;
   }
+  case 'qa': {
+    const svc = args[0];
+    if (args.length > 1 || (svc && !cfg.services.includes(svc))) die('pakai: harness.mjs qa [<service terdaftar>]');
+    const rows = await qaStatus(root, cfg, svc ? [svc] : cfg.services.length ? cfg.services : ['root']);
+    console.log(table(['service', 'alamat', 'server', 'uji tulis', 'permintaan di koleksi'], qaRows(rows)));
+    if (rows.some((r) => !r.url)) console.log('\nAtur alamat: qa.services.<svc> di harness.config.json. "write": true hanya bila databasenya lokal.');
+    break;
+  }
   case 'agy-review': {
     if (!cfg.second_opinion.agy) die('agy belum diaktifkan di root ini. Kode yang dinilai dikirim ke Google; aktifkan hanya bila boleh:'
       + ' "second_opinion": {"agy": true} di harness.config.json, dan matikan pemakaian data di Settings Antigravity.', EXIT.CONFIG);
@@ -244,6 +253,6 @@ switch (cmd) {
     console.log('harness.mjs doctor | update [--all|--rollback] | topic new|list|find|use|close|active|dates'
       + ' | remap [--apply] | git-auth [--apply] | git-auth which|repo <svc> | knowledge [svc] | growth [--arsip <skill>] | memori [--rapikan|--pecah [--apply]]'
       + ' | memori --bangun|--audit|--pakai|--arsip|--hapus <simpul> | ingat <kata> | agy-review <topik> <svc> [--base <ref>] [--audit] [--legacy-exit]'
-      + ' | metrics inspect [--json] | metrics sync | metrics <topik> <jenis> <id> <status> | agy-task <topik> <svc> "<instruksi>" | review <svc> --clean');
+      + ' | metrics inspect [--json] | metrics sync | qa [<svc>] | metrics <topik> <jenis> <id> <status> | agy-task <topik> <svc> "<instruksi>" | review <svc> --clean');
     if (cmd && cmd !== 'help') process.exit(EXIT.FAIL);
 }

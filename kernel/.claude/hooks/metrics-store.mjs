@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { DEFAULT_CONFIG } from './lib.mjs';
 
-export const AGENTS = Object.freeze(['nikola-be', 'hana-fe', 'kofi-ops', 'freya-dba', 'scout', 'lucia-rv', 'iris-au', 'runner', 'main', 'unknown', 'agy']);
+export const AGENTS = Object.freeze(['nikola-be', 'hana-fe', 'kofi-ops', 'freya-dba', 'scout', 'lucia-rv', 'iris-au', 'soren-qa', 'runner', 'main', 'unknown', 'agy']);
 export const TYPES = Object.freeze([
   'activity', 'link', 'launch', 'task', 'edit', 'message', 'review', 'finding', 'escape', 'recall', 'fact', 'patch', 'pattern', 'test', 'usage', 'closed',
 ]);
@@ -15,7 +15,7 @@ export const STATUSES = Object.freeze([
   'completed', 'failed', 'timeout', 'cancelled', 'retry', 'matched', 'mismatch', 'unknown', 'clean', 'blockers', 'incomplete',
   'confirmed', 'rejected', 'unverified', 'found', 'missed', 'correct', 'incorrect', 'generated', 'applied', 'modified', 'discarded', 'passed', 'skipped',
 ]);
-export const SOURCES = Object.freeze(['lucia', 'agy', 'manual', 'transcript', 'harness']);
+export const SOURCES = Object.freeze(['lucia', 'soren', 'agy', 'manual', 'transcript', 'harness']);
 // Penanda untuk sesi tanpa satu topik yang pasti. Tidak pernah sama dengan ID tanggal/slug.
 export const UNASSIGNED = '-';
 export const metricHash = (value) => createHash('sha256').update(value).digest('hex');

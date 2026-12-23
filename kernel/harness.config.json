@@ -1,5 +1,5 @@
 {
-  "harness_version": "2.12.1",
+  "harness_version": "2.13.0",
   "project": "",
   "root_branch": "main",
   "layout": "multi-repo",
@@ -39,6 +39,9 @@
     "retention_days": 90,
     "service_agents": {},
     "path_agents": {}
+  },
+  "qa": {
+    "services": {}
   },
   "knowledge_check": {
     "stale_commits": 30,

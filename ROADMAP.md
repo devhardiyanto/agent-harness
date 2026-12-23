@@ -20,7 +20,8 @@ Sisa pekerjaan harness 2.x. Yang sudah rilis tercatat di `CHANGELOG.md`; rencana
 | R | 2.11.2 · patch | Baca notifikasi berisi `<note>` dan jelaskan penolakan XML. [Bukti kandidat dan QA](docs/qa-2.11.2.md). |
 | S | 2.12.0 · minor | Automated Growth di akhir sesi dan diagnosis cakupan. [Baseline dan QA](docs/qa-2.12.0.md). |
 | S | 2.12.1 · patch | Hitung sesi cabang sekali, tampilkan edit langsung sesi utama dan hitung ulang setelah pemetaan berubah. |
-| N | Evaluasi setelah QA paket S | Jalankan benchmark setelah mengecek cakupan data. |
+| T | 2.13.0 · minor | Agent QA `soren-qa`, serah terima koleksi API dan acuan UI. [Panduan dan uji lapangan](docs/qa-agent.md). |
+| N | Evaluasi setelah uji lapangan paket T | Jalankan benchmark setelah mengecek cakupan data. |
 
 Patch memperbaiki perilaku yang dijanjikan. Minor menambah kemampuan yang kompatibel. Perubahan kontrak publik yang memutus kompatibilitas perlu migrasi atau rilis mayor. Perubahan roadmap dan hasil eksperimen saja tidak menaikkan versi.
 

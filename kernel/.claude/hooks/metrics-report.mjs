@@ -159,7 +159,7 @@ export function summarize(topics, rows, { days, agent, sections, now = Date.now(
     if (!agent) report.topics = outcomes(topics, rows, from, to);
   }
   if (!sections.length || sections.includes('review')) {
-    report.review = { lucia: review(inRange, 'lucia'), agy: review(inRange, 'agy') };
+    report.review = { lucia: review(inRange, 'lucia'), agy: review(inRange, 'agy'), soren: review(inRange, 'soren') };
     const drafts = latest(ofType('patch'));
     const accepted = count(drafts, 'applied') + count(drafts, 'modified');
     report.drafts = {

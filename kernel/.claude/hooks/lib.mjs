@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const DEFAULT_CONFIG = {
-  harness_version: '2.12.1',
+  harness_version: '2.13.0',
   project: '',
   root_branch: 'main',
   layout: 'multi-repo', // 'multi-repo' (services_dir berisi repo git) | 'single'
@@ -23,6 +23,7 @@ export const DEFAULT_CONFIG = {
   remap: { legacy_months: 2 },
   tui: { statusline: true, theme: 'kapsul', max_width: 120, background: 'dark' }, // theme: kapsul | tenang | kontras | mono; background: dark | light
   metrics: { enabled: true, auto_import: true, retention_days: 90, service_agents: {}, path_agents: {} },
+  qa: { services: {} }, // {"<svc>": {"url": "http://localhost:8000", "write": true}}; write = database lokal, aman diubah QA (T-14)
   knowledge_check: { stale_commits: 30, baseline: {} }, // baseline: {"<svc>": "production"} = branch deploy per service
   learn: { memory_chars: 3000, user_chars: 1500, skill_unused_days: 60, fact_unused_days: 120 },
   update: { autoPush: false },

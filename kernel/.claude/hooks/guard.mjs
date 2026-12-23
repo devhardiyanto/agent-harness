@@ -9,6 +9,7 @@ import { AUTO_MEMORY, AUTO_REASON, SHELL_REASON, nodeTargetReason, scriptWritesM
 import { pushGate } from './review.mjs';
 import { nativePath, segments, words } from './shell-words.mjs';
 import { checkSecrets } from './guard-secrets.mjs';
+import { BROWSER_TOOL, QA_AGENT, qaBrowserReason, qaShellReason, qaWriteReason } from './guard-qa.mjs';
 
 export { nativePath, segments, words, checkSecrets };
 import { runGit, readStdinJson, projectRoot, loadConfig, globToRegex, posix, deny, SECRET_FILE, isMain } from './lib.mjs';
@@ -220,6 +221,13 @@ if (isMain(import.meta.url)) {
   if (!payload || payload.hook_event_name !== 'PreToolUse' || typeof payload.tool_name !== 'string'
       || !payload.tool_input || typeof payload.tool_input !== 'object' || Array.isArray(payload.tool_input)
       || (payload.cwd !== undefined && typeof payload.cwd !== 'string')) deny('payload PreToolUse tidak valid.');
+  const qa = payload.agent_type === QA_AGENT;
+  if (BROWSER_TOOL.test(payload.tool_name)) {
+    // Sesi utama dan agent lain tidak dibatasi di sini; izin situs tetap diatur Claude Code.
+    const reason = qa && qaBrowserReason(payload.tool_input);
+    if (reason) deny(reason);
+    process.exit(0);
+  }
   const shell = /^(Bash|PowerShell)$/.test(payload.tool_name);
   const edit = /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(payload.tool_name);
   const value = shell ? payload.tool_input.command : payload.tool_input.file_path ?? payload.tool_input.notebook_path;
@@ -227,6 +235,8 @@ if (isMain(import.meta.url)) {
   const root = projectRoot(payload);
   const cfg = loadConfig(root);
   const r = shell ? evaluateBash(root, cfg, payload) : evaluateEdit(root, payload, cfg);
+  const qaReason = r.ok && qa && (shell ? qaShellReason(cfg, value) : qaWriteReason(root, value));
+  if (qaReason) deny(qaReason);
   if (cfg.configError && firstWarning(root, payload.session_id)) {
     const systemMessage = 'harness.config.json rusak. Guard memakai aturan bawaan. Jalankan doctor untuk diagnosis.';
     if (!r.ok) deny(r.reason + '\n' + systemMessage);
