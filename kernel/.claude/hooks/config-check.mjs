@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { localUrl } from './guard-qa.mjs';
+import { isLocal, webUrl } from './qa-scope.mjs';
 
 const record = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const text = (v) => typeof v === 'string' && v.trim().length > 0;
@@ -19,14 +19,20 @@ function servicePath(key) {
   return service(svc) && parts.length > 0 && parts.every((s) =>
     s !== '.' && s !== '..' && s.trim() === s && /^[\p{L}\p{N}_. @+()\[\]-]+$/u.test(s));
 }
+// start, accounts dan login_ref hanya berlaku lokal: harness tidak menyalakan atau login ke server lain.
+function qaService(s) {
+  if (!record(s) || !webUrl(s.url) || ![undefined, true, false].includes(s.write)) return false;
+  const localOnly = [[s.start, text], [s.accounts, list], [s.login_ref, (v) => text(v) && !/(^|[\\/])\.(env|secrets)/.test(v)]].filter(([v]) => v !== undefined);
+  return localOnly.every(([v, valid]) => valid(v)) && (!localOnly.length || isLocal(webUrl(s.url)));
+}
 const schema = {
   'metrics.enabled': boolean,
   'metrics.auto_import': boolean,
   'metrics.retention_days': [(v) => Number.isInteger(v) && v >= 1 && v <= 3650, 'bilangan bulat 1–3650'],
   'metrics.service_agents': [assignments(service), 'pemetaan nama service ke spesialis'],
   'metrics.path_agents': [assignments(servicePath), 'pemetaan service/path relatif ke spesialis'],
-  'qa.services': [(v) => record(v) && Object.entries(v).every(([key, s]) => service(key) && record(s) && localUrl(s.url) && [undefined, true, false].includes(s.write)),
-    'objek service → {"url": "http://localhost:<port>", "write": true|false}'],
+  'qa.services': [(v) => record(v) && Object.entries(v).every(([key, s]) => service(key) && qaService(s)),
+    'objek service → {"url": "http://localhost:<port>", "write": true|false}; start, accounts dan login_ref hanya untuk alamat lokal'],
   services_dir: [(v) => folder(v) && !['.git', '.claude'].includes(v.split('/')[0]), 'path folder relatif yang valid'],
   services: [(v) => Array.isArray(v) && v.every(service), 'daftar nama service'],
   layout: choices('single', 'multi-repo'),

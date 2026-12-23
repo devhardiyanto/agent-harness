@@ -16,6 +16,7 @@
 import { recordClean, recordOpinion, recordDraft } from './metrics-review.mjs';
 import { metricsCli } from './metrics-cli.mjs';
 import { qaStatus, qaRows } from './qa.mjs';
+import { startServer, stopServer } from './qa-server.mjs';
 import { interactive } from './terminal.mjs';
 import { knowledgeView } from './dashboard-health.mjs';
 import { doctor } from './doctor.mjs';
@@ -184,10 +185,20 @@ switch (cmd) {
     break;
   }
   case 'qa': {
+    const known = cfg.services.length ? cfg.services : ['root'];
+    if (['start', 'stop'].includes(args[0])) {
+      const names = args.length > 1 ? args.slice(1) : Object.keys(cfg.qa.services).filter((s) => cfg.qa.services[s].start);
+      if (!names.length || names.some((s) => !known.includes(s))) die('pakai: harness.mjs qa start|stop [<service> ...] (perintahnya di qa.services.<svc>.start)');
+      const run = (s) => args[0] === 'start' ? startServer(root, s, cfg.qa.services[s], 100000) : stopServer(root, s);
+      const results = await Promise.all(names.map(async (s) => [s, await run(s)]));
+      for (const [s, r] of results) console.log(`${s}: ${r.text}`);
+      if (results.some(([, r]) => !r.ok)) process.exitCode = 1;
+      break;
+    }
     const svc = args[0];
-    if (args.length > 1 || (svc && !cfg.services.includes(svc))) die('pakai: harness.mjs qa [<service terdaftar>]');
-    const rows = await qaStatus(root, cfg, svc ? [svc] : cfg.services.length ? cfg.services : ['root']);
-    console.log(table(['service', 'alamat', 'server', 'uji tulis', 'permintaan di koleksi'], qaRows(rows)));
+    if (args.length > 1 || (svc && !known.includes(svc))) die('pakai: harness.mjs qa [<service terdaftar>] | qa start|stop [<service> ...]');
+    const rows = await qaStatus(root, cfg, svc ? [svc] : known);
+    console.log(table(['service', 'alamat', 'server', 'uji tulis', 'nyala', 'akun uji', 'permintaan di koleksi'], qaRows(rows)));
     if (rows.some((r) => !r.url)) console.log('\nAtur alamat: qa.services.<svc> di harness.config.json. "write": true hanya bila databasenya lokal.');
     break;
   }
@@ -253,6 +264,6 @@ switch (cmd) {
     console.log('harness.mjs doctor | update [--all|--rollback] | topic new|list|find|use|close|active|dates'
       + ' | remap [--apply] | git-auth [--apply] | git-auth which|repo <svc> | knowledge [svc] | growth [--arsip <skill>] | memori [--rapikan|--pecah [--apply]]'
       + ' | memori --bangun|--audit|--pakai|--arsip|--hapus <simpul> | ingat <kata> | agy-review <topik> <svc> [--base <ref>] [--audit] [--legacy-exit]'
-      + ' | metrics inspect [--json] | metrics sync | qa [<svc>] | metrics <topik> <jenis> <id> <status> | agy-task <topik> <svc> "<instruksi>" | review <svc> --clean');
+      + ' | metrics inspect [--json] | metrics sync | qa [<svc>] | qa start|stop [<svc>] | metrics <topik> <jenis> <id> <status> | agy-task <topik> <svc> "<instruksi>" | review <svc> --clean');
     if (cmd && cmd !== 'help') process.exit(EXIT.FAIL);
 }

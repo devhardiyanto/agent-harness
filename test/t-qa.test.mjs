@@ -1,39 +1,125 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import test from 'node:test';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { hook, hx, jr, project, wr } from './helpers.mjs';
 import { qaBrowserReason, qaShellReason, qaWriteReason } from '../kernel/.claude/hooks/guard-qa.mjs';
+import { mentioned, webUrl } from '../kernel/.claude/hooks/qa-scope.mjs';
 
-const cfg = { qa: { services: { api: { url: 'http://localhost:8000', write: true }, web: { url: 'http://localhost:5173' } } } };
-const ok = (cmd) => assert.equal(qaShellReason(cfg, cmd), null, cmd);
-const no = (cmd, why) => assert.match(qaShellReason(cfg, cmd) ?? 'diizinkan', why, cmd);
+const cfg = { qa: { services: {
+  api: { url: 'http://localhost:8000', write: true }, web: { url: 'http://localhost:5173' }, staging: { url: 'https://staging.test', write: true },
+} } };
+const typed = (content, extra = {}) => ({ type: 'user', promptSource: 'typed', message: { content }, ...extra });
+function session(...rows) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-scope-'));
+  const file = path.join(root, 'sesi.jsonl');
+  fs.writeFileSync(file, rows.map((r) => JSON.stringify(r)).join('\n'));
+  return { root, payload: { session_id: 's1', transcript_path: file } };
+}
+const s = session(typed('cek www.situs.test ya, desktop dan ponsel'));
+const shell = (cmd) => qaShellReason(s.root, cfg, s.payload, cmd);
+const ok = (cmd) => assert.equal(shell(cmd), null, cmd);
+const no = (cmd, why) => assert.match(shell(cmd) ?? 'diizinkan', why, cmd);
 
-test('T-14: curl QA hanya ke alamat lokal, uji tulis hanya untuk service yang diizinkan', () => {
+test('T-14: curl QA ke alamat lokal, terdaftar, atau disebut user', () => {
   ok('curl -sS -i http://localhost:8000/api/x');
   ok('curl -sS "http://127.0.0.1:5173/?redirect=https://evil.test"');
   ok('curl -sS -X POST http://localhost:8000/api/x -H "Authorization: Bearer $(cat ~/.secrets/uji)" --json \'{"next":"https://evil.test"}\' | head -5');
   ok('curl -sS -G http://localhost:5173/api -d q=1');
   ok('node .claude/hooks/harness.mjs qa api');
-  for (const cmd of ['curl https://contoh.test/api', 'curl http://localhost:8000/a https://contoh.test', 'curl http://localhost:8000@contoh.test/', 'curl http://localhost.contoh.test',
-    'node -e "fetch(\'https://contoh.test\')"']) no(cmd, /alamat lokal/);
-  for (const cmd of ['curl "$BASE/api"', 'curl contoh.test']) no(cmd, /URL lokal lengkap/);
+  for (const cmd of ['curl https://contoh.test/api', 'curl http://localhost:8000/a https://contoh.test', 'curl http://localhost:8000@contoh.test/', 'curl http://localhost.contoh.test']) no(cmd, /belum disebut user/);
+  no('node -e "fetch(\'https://situs.test\')"', /hanya lewat curl/);
+  for (const cmd of ['curl "$BASE/api"', 'curl contoh.test']) no(cmd, /URL lengkap/);
   no('curl -sSL http://localhost:8000/', /-L/);
+  ok('curl -sS -I https://situs.test/menu');
   for (const flag of ['-X POST', '-XDELETE', '-sX PATCH', '--request=PUT', '-d a=1', '-sd a=1', '--json {}', '-F f=@x']) {
-    no('curl ' + flag + ' http://localhost:5173/api', /uji tulis belum diizinkan/);
-    ok('curl ' + flag + ' http://localhost:8000/api');
+    for (const url of ['http://localhost:5173/api', 'https://situs.test/api']) no('curl ' + flag + ' ' + url, /uji tulis belum diizinkan/);
+    for (const url of ['http://localhost:8000/api', 'https://staging.test/api']) ok('curl ' + flag + ' ' + url);
   }
   no('npx @usebruno/cli run', /curl/);
 });
 
-test('T-14: browser QA menolak halaman luar, bukti hanya ke lampiran', () => {
-  const good = [{ url: 'http://localhost:3000/masuk' }, { url: 'back' }, { action: 'click' }, { actions: [{ input: { url: 'http://localhost:3000' } }] }];
-  for (const input of good) assert.equal(qaBrowserReason(input), null);
-  for (const input of [{ url: 'https://contoh.test' }, { url: 'contoh.test' }, { url: 'file:///etc/hosts' }, { url: ['contoh.test'] },
-    { actions: [{ input: { url: 'https://contoh.test' } }] }, { text: 'location.href="https://contoh.test"' }]) assert.match(qaBrowserReason(input), /halaman lokal/);
+test('T-14: hanya pesan user sendiri yang membuka alamat', () => {
+  const long = '<pasted_content id="1">' + 'log '.repeat(100) + 'https://situs.test</pasted_content> tolong ringkas';
+  const cases = [
+    [typed('cek https://situs.test/menu.'), true],
+    [typed([{ type: 'text', text: 'ini SITUS.test' }]), true],
+    [typed('<pasted_content id="1">https://situs.test</pasted_content>'), true],
+    [typed('cek situs.test', { promptSource: 'sdk', origin: { kind: 'human' } }), true],
+    [typed('cek situs.test', { origin: { kind: 'peer' } }), false],
+    [typed('cek situs.test', { promptSource: undefined }), false],
+    [typed('cek situs.test', { isSidechain: true }), false],
+    [typed([{ type: 'tool_result', content: 'https://situs.test' }]), false],
+    [{ type: 'assistant', message: { content: [{ type: 'text', text: 'situs.test' }] } }, false],
+    [typed(long), false],
+    [typed('email a@situs.test'), false],
+    [typed('cek situs.test.lain.test dan admin.situs.test dan situs.testing'), false],
+  ];
+  for (const [row, expected] of cases) {
+    const c = session(row);
+    assert.equal(mentioned(c.root, c.payload, webUrl('https://situs.test/x')), expected, JSON.stringify(row).slice(0, 160));
+  }
+  assert.equal(mentioned(s.root, { session_id: 's2' }, webUrl('https://situs.test')), false);
+});
+
+test('T-14: browser QA hanya melihat di luar lokal, bukti hanya ke lampiran', () => {
+  const run = (tool, input) => qaBrowserReason(s.root, cfg, s.payload, 'mcp__claude-in-chrome__' + tool, input);
+  const fill = (tabId) => run('form_input', { tabId, ref: 'a', value: 'b' });
+  assert.equal(run('navigate', { tabId: 1, url: 'http://localhost:3000/masuk' }), null);
+  assert.equal(fill(1), null);
+  assert.equal(run('navigate', { tabId: 2, url: 'https://situs.test' }), null);
+  assert.match(fill(2), /hanya dilihat/);
+  for (const input of [{ action: 'type', text: 'x' }, { action: 'key', text: 'Enter' }]) assert.match(run('computer', { tabId: 2, ...input }), /hanya dilihat/);
+  for (const input of [{ action: 'scroll' }, { action: 'screenshot' }, { action: 'key', text: 'Tab shift+Tab' }]) assert.equal(run('computer', { tabId: 2, ...input }), null);
+  assert.equal(run('javascript_tool', { tabId: 2, text: '[window.innerWidth, location.href]' }), null);
+  for (const text of ['document.forms[0].submit()', 'document.title = 1']) assert.match(run('javascript_tool', { tabId: 2, text }), /hanya dilihat/);
+  // Kembali ke lokal di tab yang sama tidak memulihkan izin: "back" dapat membawanya ke situs luar lagi.
+  assert.equal(run('navigate', { tabId: 2, url: 'http://localhost:3000' }), null);
+  assert.match(fill(2), /tab baru/);
+  assert.match(fill(99), /hanya dilihat/);
+  assert.equal(run('navigate', { tabId: 3, url: 'https://staging.test' }), null);
+  assert.equal(fill(3), null);
+  assert.equal(run('navigate', { tabId: 1, url: 'back' }), null);
+  for (const url of ['contoh.test', 'file:///etc/hosts', ['contoh.test']]) assert.match(run('navigate', { tabId: 1, url }), /URL lengkap/);
+  assert.match(run('navigate', { tabId: 1, url: 'https://contoh.test' }), /belum disebut/);
+  assert.match(run('javascript_tool', { tabId: 1, text: 'location.href="https://contoh.test"' }), /belum disebut/);
+  assert.match(run('browser_batch', { actions: [{ name: 'navigate', input: { tabId: 1, url: 'https://contoh.test' } }] }), /belum disebut/);
+  assert.match(run('browser_batch', { actions: [{ name: 'form_input', input: { tabId: 2 } }] }), /hanya dilihat/);
   assert.equal(qaWriteReason('/r', 'docs/topics/2026-01-01/a/lampiran/b-qa.md'), null);
   for (const f of ['source-code/api/a.js', 'docs/topics/2026-01-01/a/plan.md', 'docs/topics/2026-01-01/a/lampiran/../plan.md']) assert.match(qaWriteReason('/r', f), /lampiran/);
+});
+
+test('T-14: qa start menunggu siap, qa stop hanya mematikan yang dinyalakan harness', async (t) => {
+  const root = project({ v1: true });
+  const probe = http.createServer();
+  await new Promise((done) => probe.listen(0, '127.0.0.1', done));
+  const { port } = probe.address();
+  await new Promise((done) => probe.close(done));
+  const config = jr(root, 'harness.config.json');
+  const save = (svc) => wr(root, 'harness.config.json', JSON.stringify({ ...config, qa: { services: { api: svc } } }));
+  const url = `http://127.0.0.1:${port}`;
+  wr(root, 'layanan.mjs', `import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os'; http.createServer((_, r) => r.end()).listen(${port}, '127.0.0.1');`);
+  save({ url, start: 'node layanan.mjs' });
+  t.after(() => hx(root, 'qa', 'stop', 'api'));
+  const alive = () => fetch(url).then(() => true, () => false);
+  assert.match(hx(root, 'qa', 'start').stdout, /api: hidup/);
+  assert.equal(await alive(), true);
+  assert.match(hx(root, 'qa', 'start', 'api').stdout, /sudah hidup/);
+  assert.match(hx(root, 'qa', 'stop').stdout, /api: dimatikan/);
+  for (let i = 0; i < 30 && await alive(); i++) await new Promise((done) => { setTimeout(done, 100); });
+  assert.equal(await alive(), false);
+  assert.match(hx(root, 'qa', 'stop').stdout, /tidak dinyalakan oleh harness/);
+  save({ url, start: 'node tidak-ada.mjs' });
+  const gagal = hx(root, 'qa', 'start');
+  assert.equal(gagal.status, 1);
+  assert.match(gagal.stdout, /berhenti sebelum siap/);
+  save({ url });
+  assert.match(hx(root, 'qa', 'start', 'api').stdout, /belum didaftarkan/);
 });
 
 test('T-14: guard terpasang membatasi soren-qa saja, dan qa menampilkan kesiapan', async (t) => {
@@ -62,10 +148,11 @@ test('T-14: guard terpasang membatasi soren-qa saja, dan qa menampilkan kesiapan
     child.stdout.on('data', (d) => { text += d; });
     child.on('close', () => done(text));
   });
-  assert.match(out, /\| api \| http:\/\/127\.0\.0\.1:\d+ \| hidup \| boleh \| 1 \|/);
-  assert.match(out, /\| web \| belum diatur \| — \| baca saja \| belum ada \|/);
-  for (const url of ['https://contoh.test', 'http://10.0.0.1']) {
-    save({ api: { url } });
+  assert.match(out, /\| api \| http:\/\/127\.0\.0\.1:\d+ \| hidup \| boleh \| user \| — \| 1 \|/);
+  assert.match(out, /\| web \| belum diatur \| — \| baca saja \| user \| — \| belum ada \|/);
+  const lokal = 'http://localhost:1';
+  for (const entry of [{ url: 'contoh.test' }, { url: 'https://contoh.test', start: 'x' }, { url: 'https://contoh.test', accounts: ['a'] }, { url: lokal, login_ref: 'api/.env' }, { url: lokal, accounts: 'a' }]) {
+    save({ api: entry });
     const bad = hx(root, 'qa');
     assert.notEqual(bad.status, 0);
     assert.match(bad.stderr + bad.stdout, /qa\.services/);

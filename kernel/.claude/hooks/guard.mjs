@@ -224,7 +224,8 @@ if (isMain(import.meta.url)) {
   const qa = payload.agent_type === QA_AGENT;
   if (BROWSER_TOOL.test(payload.tool_name)) {
     // Sesi utama dan agent lain tidak dibatasi di sini; izin situs tetap diatur Claude Code.
-    const reason = qa && qaBrowserReason(payload.tool_input);
+    const root = projectRoot(payload);
+    const reason = qa && qaBrowserReason(root, loadConfig(root), payload);
     if (reason) deny(reason);
     process.exit(0);
   }
@@ -235,7 +236,7 @@ if (isMain(import.meta.url)) {
   const root = projectRoot(payload);
   const cfg = loadConfig(root);
   const r = shell ? evaluateBash(root, cfg, payload) : evaluateEdit(root, payload, cfg);
-  const qaReason = r.ok && qa && (shell ? qaShellReason(cfg, value) : qaWriteReason(root, value));
+  const qaReason = r.ok && qa && (shell ? qaShellReason(root, cfg, payload, value) : qaWriteReason(root, value));
   if (qaReason) deny(qaReason);
   if (cfg.configError && firstWarning(root, payload.session_id)) {
     const systemMessage = 'harness.config.json rusak. Guard memakai aturan bawaan. Jalankan doctor untuk diagnosis.';

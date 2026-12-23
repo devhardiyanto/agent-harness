@@ -1,22 +1,18 @@
-// T-14: agent QA hanya menyentuh aplikasi lokal. Chrome membawa login asli user, jadi alamat lain ditolak sebelum dibuka.
-// Best-effort seperti guard lain. Klik tautan keluar dari halaman tidak terlihat di sini dan dibatasi lewat instruksi agent.
+// T-14: batas agent QA. Alamat di luar lokal hanya dilihat, kecuali user mengizinkan uji tulis di qa.services.
+// Best-effort seperti guard lain: guard tidak tahu apakah sebuah tombol mengubah data. Itu dibatasi lewat instruksi agent.
 import path from 'node:path';
 import { segments, words } from './shell-words.mjs';
 import { posix } from './lib.mjs';
+import { access, isLocal, markTab, tabOpen, webUrl } from './qa-scope.mjs';
 
 export const QA_AGENT = 'soren-qa';
 export const BROWSER_TOOL = /^mcp__claude-in-chrome__/;
-const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 const URLS = /\bhttps?:\/\/[^\s"'`<>\\)]+/gi;
 const WRITE_FLAG = /^(?:-d|-F|-T|--data(?:-\w+)*|--json|--form(?:-\w+)*|--upload-file|--post-data|--post-file)(?:=|$)|^-[sSifkvgjN]*[dFT]/;
 const CLIENT = /^(?:curl|wget)(?:\.exe)?$/i;
-
-export function localUrl(value) {
-  try {
-    const url = new URL(value);
-    return /^https?:$/.test(url.protocol) && LOCAL.has(url.hostname) && !url.username ? url : null;
-  } catch { return null; }
-}
+const OUTSIDE = 'alamat ini belum disebut user di sesi ini dan tidak terdaftar di qa.services. Minta user menyebut alamatnya di chat (T-14).';
+const READ_ONLY = 'halaman di luar lokal hanya dilihat: jangan mengisi, mengetik, mengunggah, atau menjalankan skrip.'
+  + ' Halaman lokal: buka alamatnya dengan navigate di tab baru. Selain itu catat BELUM DIUJI. User mengizinkan lewat qa.services.<svc>.write (T-14).';
 
 function method(args) {
   for (let i = 0; i < args.length; i++) {
@@ -28,44 +24,67 @@ function method(args) {
   return !get && args.some((a) => WRITE_FLAG.test(a)) ? 'POST' : 'GET';
 }
 
-// Uji tulis hanya untuk service yang ditandai user, karena API lokal bisa tersambung ke database bersama.
-function writable(cfg, url) {
-  return Object.values(cfg.qa?.services ?? {}).some((s) => s?.write === true && localUrl(s.url)?.origin === url.origin);
-}
-
-export function qaShellReason(cfg, cmd) {
-  const outside = 'soren-qa hanya boleh menguji alamat lokal (T-14).';
+export function qaShellReason(root, cfg, payload, cmd) {
   for (const seg of segments(cmd)) {
     const [name = '', ...args] = words(seg);
     const program = posix(name).split('/').pop();
-    // Isi permintaan curl boleh memuat URL luar, mis. menguji pengalihan. Tujuannya tetap harus lokal.
-    const targets = CLIENT.test(program) ? args.map((a) => a.replace(/^--url=/, '')).filter((a) => /^https?:/i.test(a)) : (seg.match(URLS) ?? []);
-    if (targets.some((u) => !localUrl(u))) return outside;
     if (/^(?:bru|newman|httpie|http|https|xh)$/i.test(program) || (/^(?:npx|pnpx|bunx)$/i.test(program) && args.some((a) => /usebruno|newman/i.test(a)))) {
       return 'soren-qa menjalankan koleksi API lewat curl agar alamat dan metodenya bisa diperiksa (T-14).';
     }
-    if (!CLIENT.test(program)) continue;
-    const urls = targets.map(localUrl);
-    if (!urls.length) return 'tulis URL lokal lengkap di perintah curl, mis. http://localhost:8000/api/x, tanpa variabel (T-14).';
-    if (args.some((a) => ['-L', '--location', '--location-trusted', '-K', '--config'].includes(a) || /^-[sSifkvgjN]*L/.test(a))) {
-      return 'curl QA tanpa -L atau --config: pengalihan bisa keluar dari alamat lokal (T-14).';
+    if (!CLIENT.test(program)) {
+      if ((seg.match(URLS) ?? []).some((u) => !isLocal(webUrl(u)))) return 'akses jaringan ke alamat luar hanya lewat curl atau Claude in Chrome (T-14).';
+      continue;
     }
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(method(args)) && !urls.every((u) => writable(cfg, u))) {
-      return 'uji tulis belum diizinkan untuk alamat ini. Catat BELUM DIUJI. User menandai service aman lewat qa.services.<svc>.write (T-14).';
+    // Isi permintaan dan header boleh memuat URL lain, mis. menguji pengalihan. Yang diperiksa tujuannya.
+    const targets = args.filter((a, i) => /^(?:--url=)?https?:/i.test(a) && !['-e', '--referer', '-H', '--header', '-d', '--data', '--json'].includes(args[i - 1]));
+    if (!targets.length) return 'tulis URL lengkap di perintah curl, mis. http://localhost:8000/api/x, tanpa variabel (T-14).';
+    if (args.some((a) => ['-L', '--location', '--location-trusted', '-K', '--config'].includes(a) || /^-[sSifkvgjN]*L/.test(a))) {
+      return 'curl QA tanpa -L atau --config: pengalihan bisa keluar dari alamat yang diizinkan (T-14).';
+    }
+    const writes = !['GET', 'HEAD', 'OPTIONS'].includes(method(args));
+    for (const target of targets) {
+      const url = webUrl(target.replace(/^--url=/, ''));
+      const level = url && access(root, cfg, payload, url);
+      if (!level) return OUTSIDE;
+      if (writes && level !== 'write') return 'uji tulis belum diizinkan untuk alamat ini. Catat BELUM DIUJI. User mengizinkannya lewat qa.services.<svc>.write (T-14).';
     }
   }
   return null;
 }
 
-export function qaBrowserReason(input) {
-  const visit = (value, key) => {
-    if (typeof value === 'string') {
-      if (key === 'url' && !/^(?:back|forward)$/i.test(value) && !localUrl(value)) return true;
-      return [...value.matchAll(URLS)].some((m) => !localUrl(m[0]));
+// Membaca ukuran layar dan alamat aman di halaman mana pun: rantai properti tanpa pemanggilan atau penugasan.
+const PLAIN_READ = /^[\w$.\s,[\]{}:'"]{1,300}$/;
+const KEYS = /^(?:(?:shift\+)?tab|escape|page_?(?:up|down)|home|end|arrow(?:up|down|left|right)|up|down|left|right)(?:\s+|$)/i;
+
+function changesPage(name, input) {
+  if (['form_input', 'file_upload', 'upload_image', 'shortcuts_execute'].includes(name)) return true;
+  if (name === 'javascript_tool') return !PLAIN_READ.test(String(input.text ?? input.code ?? ''));
+  if (name !== 'computer') return false;
+  if (['type', 'left_click_drag'].includes(input.action)) return true;
+  return input.action === 'key' && !String(input.text ?? '').trim().split(/\s+/).every((k) => KEYS.test(k));
+}
+
+export function qaBrowserReason(root, cfg, payload, tool = payload.tool_name, input = payload.tool_input) {
+  const name = tool.replace(BROWSER_TOOL, '');
+  if (Array.isArray(input.actions)) {
+    for (const step of input.actions) {
+      const reason = qaBrowserReason(root, cfg, payload, String(step?.name ?? step?.tool ?? ''), step?.input ?? step ?? {});
+      if (reason) return reason;
     }
-    return value && typeof value === 'object' ? Object.entries(value).some(([k, v]) => visit(v, Array.isArray(value) ? key : k)) : false;
-  };
-  return visit(input, '') ? 'soren-qa hanya boleh membuka halaman lokal dengan URL lengkap, mis. http://localhost:3000/masuk (T-14).' : null;
+    return null;
+  }
+  const tab = String(input.tabId ?? 'utama');
+  const script = name === 'javascript_tool' ? String(input.text ?? input.code ?? '').match(URLS) ?? [] : [];
+  if (script.some((u) => !webUrl(u) || !access(root, cfg, payload, webUrl(u)))) return OUTSIDE;
+  if (input.url !== undefined && !/^(?:back|forward)$/i.test(input.url)) {
+    const url = webUrl(input.url);
+    if (!url) return 'tulis URL lengkap, mis. http://localhost:3000/masuk atau https://contoh.com (T-14).';
+    const level = access(root, cfg, payload, url);
+    if (!level) return OUTSIDE;
+    markTab(root, payload, tab, isLocal(url) || level === 'write');
+    return null;
+  }
+  return changesPage(name, input) && !tabOpen(root, payload, tab) ? READ_ONLY : null;
 }
 
 export function qaWriteReason(root, file) {
