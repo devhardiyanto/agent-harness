@@ -12,7 +12,7 @@ function requests(dir) {
 }
 
 // Respons apa pun, termasuk 404, berarti server hidup. Pengalihan tidak diikuti.
-async function alive(url) {
+export async function alive(url) {
   try {
     await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(2000) });
     return true;
@@ -21,11 +21,12 @@ async function alive(url) {
 
 export async function qaStatus(root, cfg, names) {
   return Promise.all(names.map(async (svc) => {
-    const { url, write = false } = cfg.qa.services[svc] ?? {};
-    return { svc, url, write, alive: url ? await alive(url) : null, requests: requests(path.join(root, COLLECTIONS, svc)) };
+    const { url, write = false, start, accounts = [] } = cfg.qa.services[svc] ?? {};
+    return { svc, url, write, start: !!start, accounts: accounts.length, alive: url ? await alive(url) : null, requests: requests(path.join(root, COLLECTIONS, svc)) };
   }));
 }
 
 export const qaRows = (rows) => rows.map((r) => [
-  r.svc, r.url ?? 'belum diatur', r.alive === null ? '—' : r.alive ? 'hidup' : 'mati', r.write ? 'boleh' : 'baca saja', r.requests || 'belum ada',
+  r.svc, r.url ?? 'belum diatur', r.alive === null ? '—' : r.alive ? 'hidup' : 'mati', r.write ? 'boleh' : 'baca saja',
+  r.start ? 'otomatis' : 'user', r.accounts || '—', r.requests || 'belum ada',
 ]);

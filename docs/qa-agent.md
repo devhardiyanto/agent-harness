@@ -1,6 +1,6 @@
 # Agent QA
 
-`soren-qa` menjalankan hasil kerja spesialis di mesin lokal sebelum `lucia-rv` menilai kodenya. Aturannya T-14 di `.claude/rules/orkestrator.md`.
+`soren-qa` menjalankan hasil kerja spesialis sebelum `lucia-rv` menilai kodenya. Aturannya T-14 di `.claude/rules/orkestrator.md`.
 
 ```text
 nikola-be ─→ kode + docs/api/<svc>/ (Bruno) ──┐
@@ -9,7 +9,32 @@ hana-fe ───→ kode + panduan QA + acuan-ui/ ───┴─→ soren-qa �
     └──────────── FAIL (sebab tak jelas → iris-au) ─┘
 ```
 
-## Persiapan
+Orkestrator menjalankan alur ini tanpa diminta, dalam satu sesi. FAIL diperbaiki dan diuji ulang, maksimal dua putaran. Ia berhenti dan bertanya untuk celah keamanan, keputusan desain, dan production.
+
+## Menguji URL apa pun
+
+Tulis alamatnya di chat. Tidak perlu mengubah config.
+
+```text
+Minta soren-qa cek https://contoh.com, desktop dan ponsel.
+```
+
+| | lokal | URL yang kamu sebut |
+|---|---|---|
+| buka halaman, scroll, ukuran ponsel, screenshot | ya | ya |
+| galat console, permintaan gagal, tautan rusak | ya | ya |
+| curl GET | ya | ya |
+| isi dan kirim form di browser | ya | tidak |
+| curl POST, PUT, PATCH, DELETE | bila `write: true` | tidak |
+
+Untuk mengizinkan uji tulis di alamat luar, misalnya staging, daftarkan alamat itu di `qa.services` dengan `write: true`.
+
+- Hanya pesan yang kamu ketik sendiri yang membuka alamat, termasuk `www`-nya. Subdomain lain harus disebut. URL di dalam tempelan lebih dari 300 karakter, laporan agent, atau isi halaman tidak dihitung.
+- Izin berlaku selama sesi itu.
+- Guard tidak tahu apakah sebuah tombol mengubah data. Klik dibatasi lewat instruksi agent. Untuk production, pakai profil Chrome yang tidak login sebagai admin.
+- Uji hanya situs milikmu atau yang pemiliknya mengizinkan.
+
+## Persiapan service lokal
 
 Tambahkan alamat lokal tiap service yang ingin diuji di `harness.config.json`. Untuk layout `single`, pakai nama `root`.
 
@@ -17,8 +42,13 @@ Tambahkan alamat lokal tiap service yang ingin diuji di `harness.config.json`. U
 {
   "qa": {
     "services": {
-      "api": { "url": "http://localhost:8000", "write": true },
-      "web": { "url": "http://localhost:5173" }
+      "api": { "url": "http://localhost:8000", "write": true, "start": "npm --prefix source-code/api run dev" },
+      "web": {
+        "url": "http://localhost:5173",
+        "start": "npm --prefix source-code/web run dev",
+        "accounts": ["e2e-staff@contoh.test"],
+        "login_ref": "source-code/api/database/seeders/E2eSeeder.php"
+      }
     }
   }
 }
@@ -26,21 +56,34 @@ Tambahkan alamat lokal tiap service yang ingin diuji di `harness.config.json`. U
 
 `write` mengizinkan POST, PUT, PATCH dan DELETE lewat curl. Isi `true` hanya setelah memastikan **database yang dipakai server itu lokal**. API di localhost bisa tersambung ke database staging atau production. Tanpa `write`, hanya permintaan baca yang diuji. Izin ini tidak membatasi form di browser, jadi pastikan hal yang sama untuk API di belakang UI.
 
-Nyalakan service, lalu periksa kesiapannya.
+Tiga isian berikut opsional dan hanya diterima untuk alamat lokal.
+
+| isian | guna |
+|---|---|
+| `start` | perintah menyalakan service, dijalankan dari root project |
+| `accounts` | akun uji sintetis yang boleh dipakai login. Jangan isi akun asli |
+| `login_ref` | berkas yang memuat kata sandi akun uji, misalnya seeder. `.env` dan `.secrets` ditolak |
+
+`start` dijalankan apa adanya di komputermu. Periksa isinya sebelum memakai config dari orang lain.
 
 ```sh
 node .claude/hooks/harness.mjs qa
+node .claude/hooks/harness.mjs qa start
+node .claude/hooks/harness.mjs qa stop
 ```
 
-Untuk UI, pasang ekstensi [Claude in Chrome](https://code.claude.com/docs/en/chrome) dan buka sesi dengan `claude --chrome`. Login ke aplikasi lokal sekali di browser itu. Simpan gambar atau mockup yang disepakati di `docs/topics/<topik>/acuan-ui/`.
+`qa stop` hanya mematikan server yang dinyalakan `qa start`. Server yang kamu nyalakan sendiri dibiarkan. Log ada di `.claude/state/qa-<svc>.log`.
+
+Untuk UI, pasang ekstensi [Claude in Chrome](https://code.claude.com/docs/en/chrome) dan buka sesi dengan `claude --chrome`. Tanpa akun uji, login ke aplikasi lokal sekali di browser itu. Simpan gambar atau mockup yang disepakati di `docs/topics/<topik>/acuan-ui/`.
 
 Cara menguji yang terbukti disimpan di `docs/knowledge/<svc>/qa.md`, sehingga pengujian berikutnya tidak mulai dari nol.
 
 ## Batas
 
-- Guard menolak curl, halaman, dan skrip browser yang menuju alamat selain localhost. Pemeriksaannya mengenali pola perintah dan bukan sandbox. Klik tautan yang keluar dari localhost dibatasi lewat instruksi agent.
-- Token dibaca dari `~/.secrets` (S-07). Kata sandi tidak diketik oleh agent.
-- `soren-qa` tidak menyalakan service dan tidak mengubah kode.
+- Guard menolak curl, halaman, dan skrip browser yang menuju alamat selain lokal, terdaftar, atau disebut user. Pemeriksaannya mengenali pola perintah dan bukan sandbox. Klik tautan ke situs lain dibatasi lewat instruksi agent.
+- Tab yang pernah membuka alamat luar tetap hanya-lihat. Untuk uji lokal, agent membuka tab baru.
+- Token dibaca dari `~/.secrets` (S-07). Kata sandi hanya diketik untuk akun uji di alamat lokal.
+- `soren-qa` tidak menyalakan service dan tidak mengubah kode. Orkestrator yang menjalankan `qa start`.
 - Koleksi dijalankan lewat curl. Bruno dapat membuka folder yang sama untuk uji manual.
 
 ## Uji lapangan yang masih perlu dijalankan
@@ -49,5 +92,6 @@ Cara menguji yang terbukti disimpan di `docs/knowledge/<svc>/qa.md`, sehingga pe
 2. Tanamkan satu bug di branch uji. `soren-qa` harus menemukannya tanpa diberi tahu.
 3. Matikan service. Hasilnya harus `BELUM DIUJI` dan `VERDICT: incomplete`.
 4. UI: buka sesi dengan `claude --chrome`. Pastikan agent latar bisa memakai browser, mengubah ukuran jendela, dan menyimpan screenshot.
-5. Minta agent membuka satu alamat luar. Guard harus menolaknya.
-6. Catat waktu, token, dan jumlah temuan yang benar di Growth (`review soren`).
+5. Sebut satu URL luar di chat dan minta agent mengeceknya. Halaman harus terbuka, pengisian form harus ditolak, dan alamat yang tidak disebut harus ditolak.
+6. Jalankan `qa start`, lalu `qa stop`. Pastikan proses server benar-benar berhenti, terutama di Windows.
+7. Catat waktu, token, dan jumlah temuan yang benar di Growth (`review soren`).

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.14.0
+- `soren-qa` bisa memeriksa URL apa pun yang kamu tulis di chat, termasuk staging dan production, tanpa mengubah config. Bawaannya hanya melihat: guard menolak pengisian form dan permintaan tulis.
+- Alamat yang tidak kamu sebut tetap ditolak. URL dari laporan agent, isi halaman, atau tempelan panjang tidak dihitung.
+- Alur spesialis, uji, perbaikan, dan uji ulang berjalan tanpa diminta, maksimal dua putaran. Orkestrator berhenti dan bertanya untuk celah keamanan, keputusan desain, dan production.
+- `qa start` dan `qa stop` menyalakan dan mematikan server lokal dari perintah di `qa.services.<svc>.start`. Server yang kamu nyalakan sendiri tidak dimatikan.
+- `soren-qa` boleh login di alamat lokal dengan akun uji yang kamu daftarkan di `accounts` dan `login_ref`.
+- Perhatikan: `qa.services` kini menerima alamat selain localhost. `write: true` di sana mengizinkan uji yang mengubah data. Ikuti [panduan QA](docs/qa-agent.md).
+
 ## 2.13.0
 - Agent baru `soren-qa` menguji perubahan API dan UI dengan menjalankannya, sebelum review `lucia-rv` (T-14). Ia menyusun kasus dari objektif, wajib mencoba menggagalkan perubahan, dan melapor PASS, FAIL atau BELUM DIUJI per kondisi.
 - `nikola-be` menyerahkan koleksi API Bruno di `docs/api/<svc>/`. `hana-fe` menyerahkan panduan halaman dan acuan UI di folder topik.
