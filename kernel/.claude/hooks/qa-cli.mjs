@@ -30,7 +30,7 @@ export async function qaCli(root, cfg, args, die) {
       const marked = holder(root, s, up);
       // Sepuluh menit menutup masa bersiap. Sesudahnya tanda berlaku selama servernya hidup.
       const reason = starting ? take(root, s, session, { minutes: 10, up }) : heldByOther(root, s, session, up);
-      if (reason && starting && await alive(cfg.qa.services[s]?.url)) return { ok: true, text: `sudah menjawab, boleh dipakai menguji tetapi jangan dimatikan. ${reason}` };
+      if (reason && starting && await alive(cfg.qa.services[s]?.url)) return { ok: true, text: `sudah menjawab, boleh dipakai menguji tetapi jangan dimatikan. ${inUse(root, s, up).join('')}` };
       if (reason) return { ok: false, text: reason };
       const result = starting ? await startServer(root, s, cfg.qa.services[s], 100000) : await stopServer(root, s, cfg.qa.services[s]);
       // Start yang gagal hanya menghapus tanda buatannya sendiri.
@@ -57,7 +57,7 @@ export async function qaCli(root, cfg, args, die) {
   const svc = args[0];
   if (args.length > 1 || (svc && !known.includes(svc))) die('pakai: harness.mjs qa [<service terdaftar>] | qa start|stop [<service> ...] | qa pakai|lepas chrome|<service>');
   const rows = await qaStatus(root, cfg, svc ? [svc] : known);
-  console.log(table(['service', 'alamat', 'server', 'uji tulis', 'nyala', 'akun uji', 'permintaan di koleksi'], qaRows(rows)));
+  console.log(table(['service', 'alamat', 'server', 'uji tulis', 'nyala', 'user uji', 'permintaan di koleksi'], qaRows(rows)));
   const used = [...rows.flatMap((r) => inUse(root, r.svc, r.alive)), ...inUse(root, 'chrome')];
   if (used.length) console.log(`\n${used.join('\n')}`);
   if (rows.some((r) => !r.url)) console.log('\nAtur alamat: qa.services.<svc> di harness.config.json. "write": true hanya bila databasenya lokal.');

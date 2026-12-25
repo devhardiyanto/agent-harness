@@ -21,9 +21,12 @@ function servicePath(key) {
   return service(svc) && parts.length > 0 && parts.every((s) =>
     s !== '.' && s !== '..' && s.trim() === s && /^[\p{L}\p{N}_. @+()\[\]-]+$/u.test(s));
 }
+// Nama user uji → path berkas di ~/.secrets. Path tidak bisa keluar dari folder itu.
+const tokens = (v) => record(v) && Object.entries(v).every(([user, file]) => /^[\w-]+$/.test(user)
+  && typeof file === 'string' && /^[\w-][\w.-]*(?:\/[\w-][\w.-]*)*$/.test(file));
 // start, accounts dan login_ref hanya berlaku lokal: harness tidak menyalakan atau login ke server lain.
 function qaService(s) {
-  if (!record(s) || !webUrl(s.url) || ![undefined, true, false].includes(s.write)) return false;
+  if (!record(s) || !webUrl(s.url) || ![undefined, true, false].includes(s.write) || !(s.tokens === undefined || tokens(s.tokens))) return false;
   const localOnly = [[s.start, text], [s.accounts, list], [s.login_ref, (v) => text(v) && !SECRET_FILE.test(posix(v)) && !/(^|\/)\.secrets(\/|$)/.test(posix(v))]].filter(([v]) => v !== undefined);
   return localOnly.every(([v, valid]) => valid(v)) && (!localOnly.length || isLocal(webUrl(s.url)));
 }
@@ -34,7 +37,7 @@ const schema = {
   'metrics.service_agents': [assignments(service), 'pemetaan nama service ke spesialis'],
   'metrics.path_agents': [assignments(servicePath), 'pemetaan service/path relatif ke spesialis'],
   'qa.services': [(v) => record(v) && Object.entries(v).every(([key, s]) => service(key) && qaService(s)),
-    'objek service → {"url": "http://localhost:<port>", "write": true|false}; start, accounts dan login_ref hanya untuk alamat lokal'],
+    'objek service → {"url": "http://localhost:<port>", "write": true|false}; tokens berisi {"<user>": "<berkas di ~/.secrets>"}; start, accounts dan login_ref hanya untuk alamat lokal'],
   services_dir: [(v) => folder(v) && !['.git', '.claude'].includes(v.split('/')[0]), 'path folder relatif yang valid'],
   services: [(v) => Array.isArray(v) && v.every(service), 'daftar nama service'],
   layout: choices('single', 'multi-repo'),

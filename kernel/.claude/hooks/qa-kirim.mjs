@@ -46,6 +46,13 @@ export function readPlan(file) {
 // Izin sekali pakai dari guard. Isi berkas yang berubah sesudahnya tidak ikut diizinkan.
 export const permitFile = (root, hash) => path.join(root, '.claude/state', `qa-izin-${hash}`);
 
+// Isi satu berkas di ~/.secrets. Bila service punya daftar tokens, hanya nama user di daftar itu yang dilayani.
+function secretOf(name, tokens) {
+  if (tokens && !Object.hasOwn(tokens, name)) throw new Error(`{{rahasia:${name}}} tidak terdaftar untuk service ini. Yang ada: ${Object.keys(tokens).join(', ')}`);
+  const file = tokens ? tokens[name] : name;
+  try { return fs.readFileSync(path.join(os.homedir(), '.secrets', file), 'utf8'); } catch { throw new Error(`~/.secrets/${file} tidak terbaca. Minta user membuatnya`); }
+}
+
 // Nilai {{...}}: hasil "simpan", {{rahasia:nama}} dari ~/.secrets, atau {{login_ref}}. Hanya untuk service terdaftar.
 function valueOf(name, saved, service, root) {
   if (!service) throw new Error(`{{${name}}} hanya dikirim ke alamat di qa.services`);
@@ -53,7 +60,7 @@ function valueOf(name, saved, service, root) {
   const secret = /^rahasia:([\w.-]+)$/.exec(name)?.[1];
   if (!secret && name !== 'login_ref') throw new Error(`{{${name}}} belum tersimpan dari permintaan sebelumnya`);
   if (!secret && !service.login_ref) throw new Error('login_ref belum diatur di qa.services');
-  const value = fs.readFileSync(secret ? path.join(os.homedir(), '.secrets', secret) : path.resolve(root, service.login_ref), 'utf8').trim();
+  const value = (secret ? secretOf(secret, service.tokens) : fs.readFileSync(path.resolve(root, service.login_ref), 'utf8')).trim();
   if (!value || value.includes('\n')) throw new Error(`{{${name}}} harus berisi tepat satu baris`);
   return value;
 }
@@ -100,9 +107,12 @@ export async function sendPlan(root, cfg, plan) {
     const fill = (value, encode = (v) => v) => {
       if (Array.isArray(value)) return value.map((v) => fill(v));
       if (record(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v)]));
-      return typeof value !== 'string' ? value : value.replace(VARIABLE, (_, name) => {
-        const v = String(valueOf(name, saved, service, root));
-        if (!Object.hasOwn(saved, name)) hidden.add(v);
+      return typeof value !== 'string' ? value : value.replace(VARIABLE, (_, name, at) => {
+        // Berkas boleh berisi token saja atau sudah diawali "Bearer ".
+        const bearer = /bearer\s+$/i.test(value.slice(0, at)) ? /^bearer\s+/i : '';
+        const v = String(valueOf(name, saved, service, root)).replace(bearer, '');
+        // Isi berkas bisa "Bearer xyz" atau "nama=xyz". Bagian xyz saja juga rahasia.
+        if (!Object.hasOwn(saved, name)) [v, ...v.split(/[\s;=]+/).filter((part) => part.length > 7)].forEach((part) => hidden.add(part).add(decode(part)));
         return encode(v);
       });
     };

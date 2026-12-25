@@ -34,6 +34,32 @@ Untuk mengizinkan uji tulis di alamat luar, misalnya staging, daftarkan alamat i
 - Guard tidak tahu apakah sebuah tombol mengubah data. Klik dibatasi lewat instruksi agent. Untuk production, pakai profil Chrome yang tidak login sebagai admin.
 - Uji hanya situs milikmu atau yang pemiliknya mengizinkan.
 
+## Uji berlogin dengan token
+
+Simpan token tiap user uji di `~/.secrets/`, satu berkas satu baris, lalu daftarkan **nama berkasnya**. Cara login service itu tidak berpengaruh: email, nomor telepon, atau OTP.
+
+```json
+{
+  "qa": {
+    "services": {
+      "api": {
+        "url": "https://staging.contoh.com",
+        "tokens": { "user-a": "contoh_stg_user_a", "user-b": "contoh/user_b" }
+      }
+    }
+  }
+}
+```
+
+```text
+Minta soren-qa menguji <endpoint> di api sebagai user-a dan user-b, dan tanpa login.
+```
+
+- Isi berkas: token saja, `Bearer <token>`, atau `nama=nilai` untuk cookie sesi.
+- Hanya token di daftar ini yang dikirim ke service itu. Service tanpa `tokens` masih menerima `{{rahasia:<nama berkas>}}` apa pun, jadi isi daftarnya supaya token tidak salah alamat.
+- `harness.mjs qa` menampilkan nama user dan berkasnya, dan memberi tahu bila berkasnya belum ada. Isinya tidak pernah ditampilkan.
+- Token hanya untuk uji API. Untuk UI, login sendiri di browser, lalu agent memakai sesi itu.
+
 ## Persiapan service lokal
 
 Tambahkan alamat lokal tiap service yang ingin diuji di `harness.config.json`. Untuk layout `single`, pakai nama `root`.
@@ -62,7 +88,7 @@ Tiga isian berikut opsional dan hanya diterima untuk alamat lokal.
 | isian | guna |
 |---|---|
 | `start` | perintah menyalakan service, dijalankan dari root project |
-| `accounts` | akun uji sintetis yang boleh dipakai login. Jangan isi akun asli |
+| `accounts` | hanya untuk menguji form login: akun uji sintetis yang boleh dipakai. Jangan isi akun asli |
 | `login_ref` | berkas yang memuat kata sandi akun uji. Untuk uji API, isinya tepat satu baris. `.env` dan `.secrets` ditolak |
 
 `start` dijalankan apa adanya di komputermu. Periksa isinya sebelum memakai config dari orang lain.
