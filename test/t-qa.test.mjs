@@ -347,6 +347,13 @@ test('T-15: satu sesi memakai Chrome atau server pada satu waktu', async (t) => 
   assert.match(as('sesi-a', 'start', 'api'), /api: hidup/);
   assert.match(as('sesi-b', 'start', 'api'), /sedang dipakai/);
   assert.match(as('sesi-b', 'stop', 'api'), /sedang dipakai/);
+  // Tanda server tidak habis oleh waktu, dan tidak mengunci setelah servernya mati.
+  assert.equal(jr(root, '.claude/state/pakai-api.json').until, null);
+  process.kill(process.platform === 'win32' ? jr(root, '.claude/state/qa-servers.json').api.pid : -jr(root, '.claude/state/qa-servers.json').api.pid);
+  for (let i = 0; i < 40 && await fetch(`http://127.0.0.1:${port}`).then(() => true, () => false); i++) await new Promise((done) => { setTimeout(done, 100); });
+  assert.match(as('sesi-b', 'start', 'api'), /api: hidup/);
+  assert.match(as('sesi-b', 'stop', 'api'), /dimatikan/);
+  assert.match(as('sesi-a', 'start', 'api'), /api: hidup/);
   assert.match(as('sesi-a', 'stop', 'api'), /dimatikan/);
   assert.match(as('sesi-b', 'stop', 'api'), /tidak dinyalakan/);
   const slow = await startServer(root, 'api', { url: `http://127.0.0.1:${port}`, start: 'node -e "setTimeout(() => {}, 20000)"' }, 1500);

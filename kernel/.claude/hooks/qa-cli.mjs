@@ -5,7 +5,7 @@ import { table } from './format.mjs';
 import { qaRows, qaStatus } from './qa.mjs';
 import { permitFile, readPlan, sendPlan } from './qa-kirim.mjs';
 import { heldByOther, holder, inUse, release, take } from './qa-pakai.mjs';
-import { startServer, stopServer } from './qa-server.mjs';
+import { serverUp, startServer, stopServer } from './qa-server.mjs';
 
 // Jalankan satu perintah qa. die menghentikan proses dengan pesan galat.
 export async function qaCli(root, cfg, args, die) {
@@ -17,7 +17,7 @@ export async function qaCli(root, cfg, args, die) {
     if (verb === 'pakai' && !session) die('tanda hanya bisa dibuat dari sesi Claude. Terminalmu tidak dihalangi tanda apa pun.');
     const reason = verb === 'pakai' ? take(root, name, session, purpose) : release(root, name, session, args.includes('--paksa'));
     if (reason) die(reason);
-    console.log(`${name}: ${verb === 'pakai' ? 'ditandai sedang dipakai, paling lama 2 jam' : 'dilepas'}`);
+    console.log(`${name}: ${verb === 'pakai' ? 'ditandai sedang dipakai, habis setelah 2 jam' : 'dilepas'}`);
     return;
   }
   if (['start', 'stop'].includes(args[0])) {
@@ -25,8 +25,11 @@ export async function qaCli(root, cfg, args, die) {
     if (!names.length || names.some((s) => !known.includes(s))) die('pakai: harness.mjs qa start|stop [<service> ...] (perintahnya di qa.services.<svc>.start)');
     const run = async (s) => {
       const starting = args[0] === 'start';
+      const { url } = cfg.qa.services[s] ?? {};
+      // Tanda server yang sudah mati tidak menghalangi sesi lain.
+      if (starting && holder(root, s)?.until === null && !await serverUp(root, s, url)) release(root, s, session, true);
       const mark = holder(root, s);
-      const reason = starting ? take(root, s, session, mark?.purpose ?? 'server lokal') : heldByOther(root, s, session);
+      const reason = starting ? take(root, s, session, mark?.purpose ?? 'server lokal', null) : heldByOther(root, s, session);
       if (reason) return { ok: false, text: reason };
       const result = starting ? await startServer(root, s, cfg.qa.services[s], 100000) : await stopServer(root, s, cfg.qa.services[s]);
       // Tanda yang sudah ada sebelum start gagal, dan server yang masih bersiap, tetap ditandai.

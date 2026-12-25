@@ -6,14 +6,14 @@ import { readJson, writeAtomic } from './lib.mjs';
 const HOURS = 2;
 const file = (root, name) => path.join(root, '.claude/state', `pakai-${name}.json`);
 
-// Penanda yang masih berlaku, atau null. Lewat dua jam dianggap ditinggal sesinya.
+// Penanda yang masih berlaku, atau null. Tanda Chrome habis setelah dua jam, tanda server (until null) berlaku sampai dilepas.
 export function holder(root, name) {
   const mark = readJson(file(root, name), null);
-  return mark?.until > Date.now() ? mark : null;
+  return mark && (mark.until === null || mark.until > Date.now()) ? mark : null;
 }
 
 const describe = (name, mark) => `${name} sedang dipakai sesi ${mark.session.slice(0, 8)} untuk "${mark.purpose}"`
-  + ` sampai ${new Date(mark.until).toTimeString().slice(0, 5)}`;
+  + ` sampai ${mark.until === null ? 'dilepas' : new Date(mark.until).toTimeString().slice(0, 5)}`;
 
 // Alasan sesi ini tidak boleh memakai name, atau null. Tanpa id sesi berarti user di terminal.
 export function heldByOther(root, name, session) {
@@ -32,11 +32,11 @@ function locked(root, name, change) {
 }
 
 // Tandai name dipakai sesi ini, atau perpanjang tandanya. Mengembalikan alasan bila dipegang sesi lain.
-export function take(root, name, session, purpose) {
+export function take(root, name, session, purpose, until = Date.now() + HOURS * 3600000) {
   if (!session) return null;
   return locked(root, name, () => {
     const reason = heldByOther(root, name, session);
-    if (!reason) writeAtomic(file(root, name), JSON.stringify({ session, purpose, until: Date.now() + HOURS * 3600000 }));
+    if (!reason) writeAtomic(file(root, name), JSON.stringify({ session, purpose, until }));
     return reason;
   });
 }

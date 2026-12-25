@@ -23,6 +23,9 @@ function startedAt(pid) {
 }
 const running = (server) => !!server?.started && startedAt(server.pid) === server.started;
 
+// Apakah server yang dinyalakan harness, atau alamatnya, masih hidup?
+export const serverUp = async (root, svc, url) => running(saved(root)[svc]) || (!!url && await alive(url));
+
 // Nyalakan service dari qa.services.<svc>.start dan tunggu sampai alamatnya menjawab.
 export async function startServer(root, svc, entry, waitMs) {
   if (!entry?.start) return { ok: false, text: `perintah belum didaftarkan. Isi qa.services.${svc}.start` };
