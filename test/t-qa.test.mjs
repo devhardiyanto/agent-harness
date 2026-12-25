@@ -71,7 +71,7 @@ test('T-14: qa kirim mengirim, menyimpan nilai, dan menyamarkan rahasia di bukti
       if (req.url === '/pindah') { res.writeHead(302, { location: 'http://contoh.test/' }); return res.end(); }
       if (req.url === '/keluar') { res.setHeader('set-cookie', 'sesi=deleted; Max-Age=0'); return res.end('{}'); }
       res.setHeader('set-cookie', 'sesi=cookie-rahasia-1; HttpOnly');
-      if (req.url === '/php') return res.end(`{"nomor":1234567890,"token":987654321,"kunci":"token\\/rahasia-2","refresh_token":"segar-rahasia-3","gema":${JSON.stringify(`Bearer ${req.headers['x-sandi']}`)}}`);
+      if (req.url === '/php') return res.end(`{"nomor":1234567890,"token":987654321,"kunci":"token\\/rahasia-2","tokens":{"refresh":"segar-rahasia-3"},"token_count":5,"gema":${JSON.stringify(`Bearer ${req.headers['x-sandi']}`)}}`);
       res.end(JSON.stringify({ data: { token: 'token-rahasia-1', id: 'a/b' }, gema: body }));
     });
   });
@@ -109,6 +109,7 @@ test('T-14: qa kirim mengirim, menyimpan nilai, dan menyamarkan rahasia di bukti
   assert.deepEqual(rows.map((r) => r.status), [200, 200, 302, 200, 200, 200, 200, 200, 200, 'galat']);
   assert.equal(JSON.parse(seen[0].body).sandi, 'sandi"uji-1');
   assert.deepEqual([seen[1].url, seen[1].auth, seen[1].cookie], ['/a/a%2Fb', 'Bearer token-rahasia-1', 'sesi=cookie-rahasia-1']);
+  assert.equal(rows[6].isi.token_count, 5);
   assert.match(rows[0].simpan, /kosong tidak ditemukan/);
   assert.deepEqual([seen[7].cookie, seen[8].cookie], ['sesi=cookie-rahasia-1', undefined]);
   assert.match(rows[9].isi, /hilang.*belum tersimpan/);
@@ -126,7 +127,7 @@ test('guard: hanya alat yang dijaga yang dicegat, dan process.env bukan berkas r
   for (const name of ['TaskStop', 'KillBash', 'BashOutput', 'TodoWrite', 'mcp__lain__Write']) assert.doesNotMatch(name, new RegExp(matcher));
   const root = project({ v1: true });
   const bash = (command) => hook(root, 'guard.mjs', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }).status;
-  for (const cmd of ['git grep -E "process\\.env\\.[A-Z_]+" main -- src', 'grep -rn "import\\.meta\\.env" src', 'grep -rn process.env src', 'grep -rn "os\\.environ" src', 'grep -rn "Deno\\.env" src']) assert.equal(bash(cmd), 0, cmd);
+  for (const cmd of ['git grep -E "process\\.env\\.[A-Z_]+" main -- src', 'grep -rn "import\\.meta\\.env" src', 'grep -rn process.env src', 'grep -rn "os\\.environ" src', 'grep -rn "Deno\\.env" src', 'grep -rnE "\\bprocess\\.env\\b" src']) assert.equal(bash(cmd), 0, cmd);
   for (const cmd of ['cat .env', 'grep process\\.env .env', 'cat process.env/../.env', 'grep -r KEY src/.env.local', 'grep KEY "src\\.env"', 'cat .envrc', 'grep KEY "src\\os\\.env"']) assert.equal(bash(cmd), 2, cmd);
 });
 
@@ -147,6 +148,7 @@ test('T-14: hanya pesan user sendiri yang membuka alamat', () => {
     [typed('baca situs.test.md'), false],
     [typed('cek https://lain.test/?next=situs.test'), false],
     [typed('cek https://lain.test/situs.test'), false],
+    [typed('cek https://lain.test/#situs.test,situs.test'), false],
     [typed('cek situs.test.lain.test dan admin.situs.test dan situs.testing'), false],
   ];
   for (const [row, expected] of cases) {
@@ -171,8 +173,6 @@ test('T-14: browser QA hanya melihat di luar lokal, bukti hanya ke lampiran', ()
   assert.match(fill(2), /hanya dilihat/);
   for (const input of [{ action: 'type', text: 'x' }, { action: 'key', text: 'Enter' }]) assert.match(run('computer', { tabId: 2, ...input }), /hanya dilihat/);
   for (const input of [{ action: 'scroll' }, { action: 'screenshot' }, { action: 'key', text: 'Tab shift+Tab' }]) assert.equal(run('computer', { tabId: 2, ...input }), null);
-  assert.equal(run('javascript_tool', { tabId: 2, text: '[window.innerWidth, location.href]' }), null);
-  for (const text of ['document.forms[0].submit()', 'document.title = 1', 'document.cookie', 'localStorage.token', 'delete document.title']) assert.match(run('javascript_tool', { tabId: 2, text }), /hanya dilihat/);
   // Kembali ke alamat berizin di tab yang sama tidak memulihkan izin: "back" dapat membawanya ke situs luar lagi.
   assert.equal(run('navigate', { tabId: 2, url: 'http://localhost:8000' }), null);
   assert.match(fill(2), /tab baru/);
@@ -182,9 +182,14 @@ test('T-14: browser QA hanya melihat di luar lokal, bukti hanya ke lampiran', ()
   assert.equal(run('navigate', { tabId: 1, url: 'back' }), null);
   for (const url of ['contoh.test', 'file:///etc/hosts', ['contoh.test']]) assert.match(run('navigate', { tabId: 1, url }), /URL lengkap/);
   assert.match(run('navigate', { tabId: 1, url: 'https://contoh.test' }), /belum disebut/);
-  for (const text of ['fetch("/api")', 'fetch("https:contoh.test/api", { method: "DELETE" })', 'location.href="https:"+"/"+"/contoh.test"', 'location = x', 'window.open(x)', 'new XMLHttpRequest()', 'navigator.sendBeacon(x)', 'a.src = x', 'import(x)'])
+  for (const text of ['fetch("/api")', 'location.href="https:"+"/"+"/contoh.test"', 'location.host = x', 'window.open("a")', 'new XMLHttpRequest()', 'import("a")', 'axios.post("https://contoh.test")', '$.post("a")',
+    'document.body.innerHTML = "<img src=https://contoh.test>"', 'el.setAttribute("src", "a")', 'window["fetch"]("a")', '(1 ? fetch : 0)("a")', 'const f = fetch; f("a")', 'document.forms[0].submit()', '`${fetch("a")}`', 'document.defaultView.eval("a")', 'document.cookie', 'Object.values(window)[0]("a")', '[window].map((w) => w)', 'const l = window.location; l', ''])
     assert.match(run('javascript_tool', { tabId: 1, text }) ?? 'diizinkan', /qa kirim/, text);
-  for (const text of ['// ukur\n[...document.querySelectorAll("a")].map((a) => a.href)', 'document.querySelector("h1").getBoundingClientRect().width', 'if (location.href === "x") 1', 'el.click()']) assert.equal(run('javascript_tool', { tabId: 1, text }), null, text);
+  const measures = ['// ukur\n[...document.querySelectorAll("a")].map((a) => a.href)', 'document.querySelector("h1").getBoundingClientRect().width', 'const w = document.documentElement; JSON.stringify({ w: w.scrollWidth, c: w.clientWidth })',
+    '[window.innerWidth, location.href]', 'const e = [...document.querySelectorAll("*")].filter((n) => n.getBoundingClientRect().right > innerWidth); return e.slice(0, 5).map((n) => [n.tagName, getComputedStyle(n).color])', 'document.querySelectorAll("li")[0].textContent'];
+  for (const text of measures) for (const tabId of [1, 2]) assert.equal(run('javascript_tool', { tabId, text }), null, text);
+  assert.equal(run('javascript_tool', { tabId: 1, text: 'document.querySelector("button").click()' }), null);
+  assert.match(run('javascript_tool', { tabId: 2, text: 'document.querySelector("button").click()' }), /hanya untuk mengukur/);
   assert.match(run('browser_batch', { actions: [{ name: 'navigate', input: { tabId: 1, url: 'https://contoh.test' } }] }), /belum disebut/);
   assert.match(run('browser_batch', { actions: [{ name: 'form_input', input: { tabId: 2 } }] }), /hanya dilihat/);
   assert.equal(qaWriteReason('/r', 'docs/topics/2026-01-01/a/lampiran/b-qa.md'), null);

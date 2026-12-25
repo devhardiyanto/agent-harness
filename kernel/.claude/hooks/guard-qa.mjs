@@ -4,14 +4,12 @@ import path from 'node:path';
 import { nativePath, words } from './shell-words.mjs';
 import { posix } from './lib.mjs';
 import { permitFile, readPlan } from './qa-kirim.mjs';
+import { measuresOnly } from './qa-script.mjs';
 import { access, markTab, tabOpen, visitReason, webUrl } from './qa-scope.mjs';
 
 export const QA_AGENT = 'soren-qa';
 export const BROWSER_TOOL = /^mcp__claude-in-chrome__/;
-// Skrip halaman untuk mengukur dan mengeklik saja. Permintaan lewat qa kirim, pindah halaman lewat navigate.
-const REQUESTS = /\b(?:fetch|XMLHttpRequest|sendBeacon|WebSocket|EventSource|import|Worker|open)\s*\(|\bnew\s+(?:XMLHttpRequest|Image)/;
-const MOVES = /\blocation\s*=(?!=)|\blocation\.(?:assign|replace)|\.(?:href|src|srcset|action|formAction)\s*=(?!=)/;
-const READ_ONLY = 'halaman ini hanya dilihat: jangan mengisi, mengetik, mengunggah, atau menjalankan skrip. Catat BELUM DIUJI.'
+const READ_ONLY = 'halaman ini hanya dilihat: jangan mengisi, mengetik, atau mengunggah. Catat BELUM DIUJI.'
   + ' Bila alamatnya sudah punya write: true di qa.services, buka lagi di tab baru (T-14).';
 
 // Alasan menolak berkas yang akan ditulis QA, atau null.
@@ -45,16 +43,11 @@ export function qaShellReason(root, cfg, payload, cmd) {
   return null;
 }
 
-// Yang boleh dibaca skrip di halaman mana pun: ukuran layar, judul, dan alamat.
-const PAGE_FACT = '(?:(?:window|screen|visualViewport|document\\.(?:documentElement|body))\\.)?(?:(?:inner|outer|client|scroll|offset)(?:Width|Height|X|Y|Top|Left)|devicePixelRatio|width|height)'
-  + '|(?:(?:window|document)\\.)?location\\.(?:href|origin|host|pathname)|document\\.(?:title|URL|readyState)';
-const PLAIN_READ = new RegExp(`^[\\s[]*(?:${PAGE_FACT})(?:\\s*,\\s*(?:${PAGE_FACT}))*[\\s\\]]*;?\\s*$`);
 const KEYS = /^(?:(?:shift\+)?tab|escape|page_?(?:up|down)|home|end|arrow(?:up|down|left|right)|up|down|left|right)(?:\s+|$)/i;
 
-// Apakah aksi browser ini mengisi, mengetik, atau menjalankan sesuatu di halaman?
+// Apakah aksi browser ini mengisi, mengetik, atau mengunggah?
 function changesPage(name, input) {
   if (['form_input', 'file_upload', 'upload_image', 'shortcuts_execute'].includes(name)) return true;
-  if (name === 'javascript_tool') return !PLAIN_READ.test(String(input.text ?? input.code ?? ''));
   if (name !== 'computer') return false;
   if (['type', 'left_click_drag'].includes(input.action)) return true;
   return input.action === 'key' && !String(input.text ?? '').trim().split(/\s+/).every((k) => KEYS.test(k));
@@ -78,8 +71,11 @@ export function qaBrowserReason(root, cfg, payload, tool = payload.tool_name, in
     if (!reason) markTab(root, payload, tab, access(root, cfg, payload, url) === 'write');
     return reason;
   }
-  if (!changesPage(name, input)) return null;
-  if (!tabOpen(root, payload, tab)) return READ_ONLY;
-  return name === 'javascript_tool' && [REQUESTS, MOVES].some((p) => p.test(String(input.text ?? input.code ?? '')))
-    ? 'skrip halaman hanya untuk mengukur dan mengeklik. Kirim permintaan lewat harness.mjs qa kirim, pindah halaman lewat navigate (T-14).' : null;
+  const open = tabOpen(root, payload, tab);
+  if (name === 'javascript_tool') {
+    return measuresOnly(String(input.text ?? input.code ?? ''), open) ? null
+      : 'skrip halaman hanya untuk mengukur: querySelector, getBoundingClientRect, getComputedStyle, textContent, map, dan sejenisnya, tanpa penugasan.'
+        + ' Kirim permintaan lewat harness.mjs qa kirim. Isi form dan pindah halaman lewat tool browser (T-14).';
+  }
+  return changesPage(name, input) && !open ? READ_ONLY : null;
 }

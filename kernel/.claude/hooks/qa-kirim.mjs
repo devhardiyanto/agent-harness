@@ -34,8 +34,9 @@ export function readPlan(file) {
     const repeat = r.ulang ?? 1;
     if (!Number.isInteger(repeat) || repeat < 1) throw new Error(`${at}: ulang harus bilangan bulat positif`);
     // Header ini membuat server memperlakukan GET sebagai metode lain. Banyak ulangan membebani server.
-    turns[r.url] = (turns[r.url] ?? 0) + repeat;
-    const heavy = r.serentak || turns[r.url] > 5 || Object.keys(r.header ?? {}).some((k) => /method/i.test(k));
+    const place = url.origin + url.pathname;
+    turns[place] = (turns[place] ?? 0) + repeat;
+    const heavy = r.serentak || turns[place] > 5 || Object.keys(r.header ?? {}).some((k) => /method/i.test(k));
     return { ...r, target: url, method, repeat, writes: !!heavy || !['GET', 'HEAD', 'OPTIONS'].includes(method) };
   });
   if (requests.reduce((n, r) => n + r.repeat, 0) > MAX) throw new Error(`maksimal ${MAX} permintaan per berkas`);
@@ -72,11 +73,11 @@ function pick(from, response, body, jar) {
 const SENSITIVE = /token|jwt|otp|password|passwd|sandi|secret|session|api_?key|authorization|cookie/i;
 
 // Samarkan nilai rahasia per teks, sebelum menjadi JSON, supaya bentuk escape apa pun ikut tersamar.
-function mask(value, hidden, key = '') {
-  if (Array.isArray(value)) return value.map((v) => mask(v, hidden, key));
-  if (record(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, mask(v, hidden, k)]));
+function mask(value, hidden, sensitive = false) {
+  if (Array.isArray(value)) return value.map((v) => mask(v, hidden, sensitive));
+  if (record(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, mask(v, hidden, sensitive || (SENSITIVE.test(k) && !/count$/i.test(k)))]));
   if (value === null || typeof value === 'boolean') return value;
-  if ((SENSITIVE.test(key) && value) || (typeof value === 'number' && hidden.includes(String(value)))) return '***';
+  if ((sensitive && value) || (typeof value === 'number' && hidden.includes(String(value)))) return '***';
   if (typeof value === 'number') return value;
   return hidden.reduce((text, v) => text.split(v).join('***'), value);
 }

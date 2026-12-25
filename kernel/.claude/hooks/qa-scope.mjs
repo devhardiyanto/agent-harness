@@ -38,9 +38,12 @@ function saidByUser(line, host) {
   const { content } = row.message ?? {};
   const text = typeof content === 'string' ? content : Array.isArray(content) ? content.filter((p) => p?.type === 'text').map((p) => p.text).join('\n') : '';
   const escaped = host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const words = ownWords(text);
+  const LINK = /https?:\/\/[^\s"'<>()]+/gi;
+  if ((words.match(LINK) ?? []).some((u) => { const link = webUrl(u.replace(/[.,;:!?]+$/, '')); return link && bare(link.hostname) === host; })) return true;
   // "README.md" dan kata tunggal baru dihitung sebagai alamat bila ditulis dengan http(s)://.
-  const start = !host.includes('.') || FILE_NAME.test(host) ? 'https?://' : '(?:^|://|[^\\w.@/=-])';
-  return new RegExp(`${start}(?:www\\.)?${escaped}(?![\\w-]|\\.\\w)`, 'i').test(ownWords(text));
+  if (!host.includes('.') || FILE_NAME.test(host)) return false;
+  return new RegExp(`(?:^|[^\\w.@/=-])(?:www\\.)?${escaped}(?![\\w-]|\\.\\w)`, 'i').test(words.replace(LINK, ' '));
 }
 
 // Apakah user menyebut host ini di sesi berjalan? Yang sudah ditemukan disimpan.
