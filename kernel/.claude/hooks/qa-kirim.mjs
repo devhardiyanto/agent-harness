@@ -65,7 +65,7 @@ function credentials(services) {
 // Bagian rahasia dari isi berkas: utuh, tanpa "Bearer ", dan tiap nilai cookie dengan atau tanpa kutip.
 function secretParts(v) {
   const cookies = [...v.matchAll(/=("?)([^;]*?)\1\s*(?:;|$)/g)].map((m) => m[2]).filter((part) => part.length > 3);
-  return [v, v.replace(/^bearer\s+/i, ''), ...cookies].flatMap((part) => [part, decode(part)]);
+  return [v, v.replace(/^\w+\s+/, ''), ...cookies].flatMap((part) => [part, decode(part)]);
 }
 
 // Nilai {{...}}: hasil "simpan", {{rahasia:nama}} dari ~/.secrets, atau {{login_ref}}. Hanya untuk service terdaftar.
@@ -78,6 +78,7 @@ function valueOf(name, saved, service, root) {
   if (!secret && !service.login_ref) throw new Error('login_ref belum diatur di qa.services');
   const value = (secret ? secretOf(secret, service.tokens) : fs.readFileSync(path.resolve(root, service.login_ref), 'utf8')).trim();
   if (!value || value.includes('\n')) throw new Error(`{{${name}}} harus berisi tepat satu baris`);
+  if (secret && /^[\w-]+:\s/.test(value)) throw new Error(`berkas untuk {{${name}}} berisi baris header utuh. Minta user menyisakan nilainya saja, tanpa nama header`);
   return value;
 }
 // Isi jawaban sebagai JSON bila bisa, atau teks apa adanya.
@@ -119,7 +120,9 @@ export async function sendPlan(root, cfg, plan) {
   const saved = {}; const jars = {}; const hidden = new Set(); const results = [];
   for (const r of plan.requests) {
     const service = credentials(servicesFor(cfg, r.target));
-    const jar = jars[r.target.hostname] ??= {};
+    // Cookie dipisah per user, supaya sesi satu user tidak terbawa ke user lain atau ke kasus tanpa login.
+    const users = [...JSON.stringify(r.header ?? {}).matchAll(VARIABLE)].map((m) => m[1]).filter((name) => name.startsWith('rahasia:'));
+    const jar = jars[[r.target.hostname, ...users].join(' ')] ??= {};
     const fill = (value, encode = (v) => v) => {
       if (Array.isArray(value)) return value.map((v) => fill(v));
       if (record(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v)]));

@@ -132,6 +132,7 @@ test('T-14: token user uji hanya dari daftar service, dan tidak bocor ke bukti',
   const server = http.createServer((req, res) => {
     const { authorization = '', cookie = '' } = req.headers;
     seen.push({ authorization, cookie });
+    if (authorization.endsWith('nilai-a-panjang')) res.setHeader('set-cookie', 'laravel=sesi-milik-a');
     res.end(JSON.stringify({ gema: `${authorization.replace(/^Bearer /, '')} ${cookie.replace(/^\w+=/, '').replaceAll('"', '')}` }));
   });
   await new Promise((done) => { server.listen(0, '127.0.0.1', done); });
@@ -167,6 +168,12 @@ test('T-14: token user uji hanya dari daftar service, dan tidak bocor ke bukti',
   const status = await run('api');
   assert.match(status, /user-a \(stg_a\), user-b \(tim\/stg_b\), user-c \(stg_c\), baru \(stg_d, belum ada\)/);
   assert.doesNotMatch(status, /nilai-/);
+  // Sesi user-a hanya dibawa permintaan user-a.
+  seen.length = 0;
+  await kirim([as('user-a'), as('user-b'), { url }, as('user-a')]);
+  assert.deepEqual(seen.map((r) => r.cookie), ['', '', '', 'laravel=sesi-milik-a']);
+  wr(home, '.secrets/stg_c', 'Authorization: Bearer nilai-c-panjang\n');
+  assert.match((await kirim([as('user-c')])).rows[0].isi, /baris header utuh/);
   // Nilai cookie yang pendek atau berkutip juga disamarkan.
   wr(home, '.secrets/stg_c', 'sesi="k0ki"; tema="gelap9"\n');
   assert.doesNotMatch(JSON.stringify((await kirim([as('user-c', 'Cookie', '')])).rows), /k0ki|gelap9/);

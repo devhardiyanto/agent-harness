@@ -29,9 +29,9 @@ Pemanggil memberi: path topik, objektif, kriteria penerimaan, service, branch ke
   { "nama": "kirim ganda", "url": "http://localhost:8000/api/pesan", "json": { "id": 1 }, "ulang": 2, "serentak": true }
 ] }
 ```
-- Isi: `json`, `form`, atau `teks`. `simpan` mengambil dari JSON (`data.token`), `header:<nama>`, atau `cookie:<nama>`. Cookie dibawa otomatis dalam satu berkas. Pengalihan tidak diikuti.
+- Isi: `json`, `form`, atau `teks`. `simpan` mengambil dari JSON (`data.token`), `header:<nama>`, atau `cookie:<nama>`. Cookie dibawa otomatis dalam satu berkas, terpisah per `{{rahasia:<user>}}`. Bila login lewat `{{login_ref}}`, taruh kasus tanpa login sebelum permintaan login. Pengalihan tidak diikuti.
 - Berlogin: `"Authorization": "Bearer {{rahasia:<user>}}"` atau `"Cookie": "{{rahasia:<user>}}"`, dengan nama dari kolom `user uji` di `qa`. Kata sandi akun uji: `{{login_ref}}`. Rahasia tidak pernah ditulis langsung, dan nilainya disamarkan di bukti.
-- Kirim dulu satu GET ringan per user. 401 berarti token kedaluwarsa atau salah format, bukan FAIL: tulis `MINTA: perbarui ~/.secrets/<berkas>` dan lanjutkan kasus lain. Masih 401 dengan token baru, atau perubahan yang diuji menyentuh login → FAIL. Dengan dua user, uji bahwa yang satu tidak bisa membuka data yang lain.
+- Kirim dulu satu GET ringan per user. 401, 419, atau pengalihan ke halaman login berarti token kedaluwarsa atau salah format, bukan FAIL: tulis `MINTA: perbarui ~/.secrets/<berkas>` dan lanjutkan kasus lain. Masih ditolak dengan token baru, atau perubahan yang diuji menyentuh login → FAIL. Dengan dua user, uji bahwa yang satu tidak bisa membuka data yang lain.
 - Hasil ringkas tampil di layar, lengkapnya di `<berkas>.hasil.json`. Cek status, isi, bentuk error, dan efeknya lewat permintaan baca.
 - Uji tulis hanya bila `qa` menampilkan `boleh`. Serentak dan lebih dari 5 permintaan ke path yang sama dihitung uji tulis. Bersihkan data uji lewat API bila tersedia, atau sebut yang tertinggal.
 - Butuh isi database, log, atau `git diff`, atau harus mengunggah berkas: tulis `MINTA: <apa dan untuk kasus mana>` agar pemanggil menyediakannya. Kasusnya `BELUM DIUJI` sampai ada.

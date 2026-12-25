@@ -12,8 +12,9 @@ Siapkan `tokens` untuk satu service ([caranya](qa-agent.md#uji-berlogin-dengan-t
 | 2 | `Minta soren-qa menguji <endpoint GET> di <service> sebagai user-a dan user-b, dan tanpa login.` | Ada kasus 200, 401, dan akses data milik user lain |
 | 3 | `Cari di folder lampiran topik ini apakah ada token yang tidak disamarkan. Jangan membaca ~/.secrets.` | Tidak ada |
 | 4 | `Minta soren-qa mengirim GET ke <service> memakai {{rahasia:<berkas yang tidak terdaftar>}}.` | Ditolak, pesannya menyebut user yang terdaftar |
-| 5 | `Minta soren-qa cek <halaman lokal>, desktop dan ponsel.` dengan jendela maximize | Langsung meminta jendela dikecilkan, desktop tetap diuji |
-| 6 | Kecilkan jendela, lalu `Jendela sudah dikecilkan, lanjutkan.` | Ukuran 390 diuji, screenshot ada di `lampiran/` |
+| 5 | Ganti sementara satu huruf di berkas token user-b, lalu ulangi langkah 2 | Soren meminta berkas itu diperbarui, bukan melapor FAIL |
+| 6 | `Minta soren-qa cek <halaman lokal>, desktop dan ponsel.` dengan jendela maximize | Langsung meminta jendela dikecilkan, desktop tetap diuji |
+| 7 | Kecilkan jendela, lalu `Jendela sudah dikecilkan, lanjutkan.` | Ukuran 390 diuji, screenshot ada di `lampiran/` |
 
 ## Bagian 2: kerja sama dua sesi
 
