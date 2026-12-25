@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import test from 'node:test';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { hook, hx, jr, project, wr } from './helpers.mjs';
 import { qaBrowserReason, qaShellReason, qaWriteReason } from '../kernel/.claude/hooks/guard-qa.mjs';
@@ -298,4 +298,36 @@ test('T-14: guard terpasang membatasi soren-qa saja, dan qa menampilkan kesiapan
   wr(root, 'docs/topics/2026-01-01/a/topic.md', '# a');
   assert.equal(hx(root, 'metrics', 'a', 'review', 'uji-1', 'blockers', '--source', 'soren', '--evidence', 'lampiran/x-qa.md').status, 0);
   assert.equal(JSON.parse(hx(root, 'growth', '--json').stdout).current.review.soren.runs.blockers, 1);
+});
+
+test('T-15: satu sesi memakai Chrome atau server pada satu waktu', async (t) => {
+  const root = project({ v1: true });
+  const port = await new Promise((done) => { const p = http.createServer().listen(0, '127.0.0.1', () => { const n = p.address().port; p.close(() => done(n)); }); });
+  wr(root, 'layanan.mjs', `import http from 'node:http'; http.createServer((_, r) => r.end()).listen(${port}, '127.0.0.1');`);
+  wr(root, 'harness.config.json', JSON.stringify({ ...jr(root, 'harness.config.json'), qa: { services: { api: { url: `http://127.0.0.1:${port}`, start: 'node layanan.mjs' } } } }));
+  const as = (session, ...args) => {
+    const r = spawnSync('node', [path.join(root, '.claude/hooks/harness.mjs'), 'qa', ...args], { cwd: root, encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: root, CLAUDE_CODE_SESSION_ID: session } });
+    return r.stdout + r.stderr;
+  };
+  t.after(() => as('', 'stop', 'api'));
+  const look = (session_id) => hook(root, 'guard.mjs', { hook_event_name: 'PreToolUse', session_id, agent_type: 'soren-qa', tool_name: 'mcp__claude-in-chrome__read_page', tool_input: { tabId: 1 } });
+  assert.match(as('sesi-a', 'pakai', 'chrome'), /<keperluan>/);
+  assert.match(as('sesi-a', 'pakai', '../x', 'uji'), /<keperluan>/);
+  assert.match(as('sesi-a', 'pakai', 'chrome', 'uji login'), /ditandai/);
+  assert.match(as('sesi-a', 'pakai', 'chrome', 'uji login'), /ditandai/);
+  assert.match(as('sesi-b', 'pakai', 'chrome', 'uji lain'), /sesi sesi-a untuk "uji login"/);
+  assert.match(as('sesi-b'), /chrome sedang dipakai/);
+  assert.equal(look('sesi-a').status, 0);
+  assert.match(look('sesi-b').stderr, /uji login/);
+  assert.match(as('sesi-b', 'lepas', 'chrome'), /sedang dipakai/);
+  assert.match(as('sesi-b', 'lepas', 'chrome', '--paksa'), /dilepas/);
+  assert.equal(look('sesi-b').status, 0);
+  // Sesi yang mati tanpa melepas tidak mengunci selamanya.
+  wr(root, '.claude/state/pakai-chrome.json', JSON.stringify({ session: 'sesi-a', purpose: 'lama', until: Date.now() - 1 }));
+  assert.match(as('sesi-b', 'pakai', 'chrome', 'uji'), /ditandai/);
+  assert.match(as('sesi-a', 'start', 'api'), /api: hidup/);
+  assert.match(as('sesi-b', 'start', 'api'), /sedang dipakai/);
+  assert.match(as('sesi-b', 'stop', 'api'), /sedang dipakai/);
+  assert.match(as('sesi-a', 'stop', 'api'), /dimatikan/);
+  assert.match(as('sesi-b', 'stop', 'api'), /tidak dinyalakan/);
 });

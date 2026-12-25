@@ -119,6 +119,12 @@ ref: ${ref || ''}
 `;
 const PLAN_MD = (title) => `# Plan: ${title}
 
+## Sekarang
+<!-- ditimpa tiap ada perubahan, bukan ditambah; riwayat ada di Aksi dan bukti -->
+- Dikerjakan:
+- Terhalang:
+- Menunggu user:
+
 ## Tugas
 | nama | tugas | service | agent | status |
 |---|---|---|---|---|

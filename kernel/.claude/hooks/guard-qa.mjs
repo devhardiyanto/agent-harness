@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { nativePath, words } from './shell-words.mjs';
 import { posix } from './lib.mjs';
+import { heldByOther } from './qa-pakai.mjs';
 import { permitFile, readPlan } from './qa-kirim.mjs';
 import { EXAMPLE, measuresOnly } from './qa-script.mjs';
 import { access, markTab, tabOpen, visitReason, webUrl } from './qa-scope.mjs';
@@ -65,6 +66,8 @@ export function qaBrowserReason(root, cfg, payload, tool = payload.tool_name, in
     }
     return null;
   }
+  const held = heldByOther(root, 'chrome', payload.session_id);
+  if (held) return held;
   const tab = String(input.tabId ?? 'utama');
   if (input.url !== undefined && !/^(?:back|forward)$/i.test(input.url)) {
     const url = webUrl(input.url);
