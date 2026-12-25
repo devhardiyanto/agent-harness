@@ -125,6 +125,78 @@ test('T-14: qa kirim mengirim, menyimpan nilai, dan menyamarkan rahasia di bukti
   assert.notEqual((await run()).code, 0, 'berkas yang berubah tidak ikut diizinkan');
 });
 
+test('T-14: token user uji hanya dari daftar service, dan tidak bocor ke bukti', async (t) => {
+  const root = project({ v1: true });
+  const home = path.join(root, 'rumah');
+  const seen = [];
+  const server = http.createServer((req, res) => {
+    const { authorization = '', cookie = '' } = req.headers;
+    seen.push({ authorization, cookie });
+    if (authorization.endsWith('nilai-a-panjang')) res.setHeader('set-cookie', 'laravel=sesi-milik-a');
+    res.end(JSON.stringify({ gema: `${authorization.replace(/^Bearer /, '')} ${cookie.replace(/^\w+=/, '').replaceAll('"', '')}` }));
+  });
+  await new Promise((done) => { server.listen(0, '127.0.0.1', done); });
+  t.after(() => server.close());
+  const url = `http://127.0.0.1:${server.address().port}`;
+  wr(home, '.secrets/stg_a', 'nilai-a-panjang\r\n');
+  wr(home, '.secrets/tim/stg_b', 'Bearer nilai-b-panjang\n');
+  wr(home, '.secrets/stg_c', 'sesi=nilai-c-panjang%3D\n');
+  wr(home, '.secrets/prod', 'nilai-prod-panjang\n');
+  const config = jr(root, 'harness.config.json');
+  const save = (tokens) => wr(root, 'harness.config.json', JSON.stringify({ ...config, qa: { services: { api: { url, tokens } } } }));
+  const run = (...args) => new Promise((done) => {
+    let text = '';
+    const child = spawn('node', [path.join(root, '.claude/hooks/harness.mjs'), 'qa', ...args], { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: root, HOME: home, USERPROFILE: home } });
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', (d) => { text += d; });
+    child.on('close', () => done(text));
+  });
+  const file = `${LAMPIRAN}/token.json`;
+  const command = `node .claude/hooks/harness.mjs qa kirim ${file}`;
+  const kirim = async (permintaan) => {
+    wr(root, file, JSON.stringify({ permintaan }));
+    assert.equal(hook(root, 'guard.mjs', { hook_event_name: 'PreToolUse', agent_type: 'soren-qa', session_id: 's', tool_name: 'Bash', tool_input: { command } }).status, 0);
+    const text = await run('kirim', file);
+    return { text, rows: jr(root, `${LAMPIRAN}/token.hasil.json`) };
+  };
+  const as = (name, header = 'Authorization', before = 'Bearer ') => ({ url: `${url}/${name}`, header: { [header]: `${before}{{rahasia:${name}}}` } });
+  save({ 'user-a': 'stg_a', 'user-b': 'tim/stg_b', 'user-c': 'stg_c', baru: 'stg_d' });
+  const { text, rows } = await kirim([as('user-a'), as('user-b'), as('user-b', 'Authorization', ''), as('user-c', 'Cookie', ''), as('prod'), as('constructor'), as('baru')]);
+  assert.deepEqual(seen.map((r) => r.authorization || r.cookie), ['Bearer nilai-a-panjang', 'Bearer nilai-b-panjang', 'Bearer nilai-b-panjang', 'sesi=nilai-c-panjang%3D']);
+  for (const i of [4, 5]) assert.match(rows[i].isi, /tidak terdaftar.*user-a, user-b, user-c, baru/);
+  assert.match(rows[6].isi, /~\/\.secrets\/stg_d tidak terbaca/);
+  assert.doesNotMatch(text + JSON.stringify(rows), /nilai-/);
+  const status = await run('api');
+  assert.match(status, /user-a \(stg_a\), user-b \(tim\/stg_b\), user-c \(stg_c\), baru \(stg_d, belum ada\)/);
+  assert.doesNotMatch(status, /nilai-/);
+  // Sesi user-a hanya dibawa permintaan user-a.
+  seen.length = 0;
+  await kirim([as('user-a'), as('user-b'), { url }, as('user-a')]);
+  assert.deepEqual(seen.map((r) => r.cookie), ['', '', '', 'laravel=sesi-milik-a']);
+  wr(home, '.secrets/stg_c', 'Authorization: Bearer nilai-c-panjang\n');
+  assert.match((await kirim([as('user-c')])).rows[0].isi, /baris header utuh/);
+  // Nilai cookie yang pendek atau berkutip juga disamarkan.
+  wr(home, '.secrets/stg_c', 'sesi="k0ki"; tema="gelap9"\n');
+  assert.doesNotMatch(JSON.stringify((await kirim([as('user-c', 'Cookie', '')])).rows), /k0ki|gelap9/);
+  // Dua service di alamat yang sama: daftar salah satunya membatasi keduanya, apa pun urutannya.
+  const both = (services) => wr(root, 'harness.config.json', JSON.stringify({ ...config, qa: { services } }));
+  const api = { url, tokens: { 'user-a': 'stg_a' } };
+  for (const services of [{ web: { url }, api }, { api, web: { url } }]) {
+    both(services);
+    const { rows: [a, prod] } = await kirim([as('user-a'), as('prod')]);
+    assert.equal(a.status, 200);
+    assert.match(prod.isi, /tidak terdaftar/);
+  }
+  both({ web: { url, tokens: { 'user-a': 'prod' } }, api });
+  assert.match((await kirim([as('user-a')])).rows[0].isi, /berkas berbeda/);
+  // Tanpa daftar, cara lama dengan nama berkas tetap berlaku.
+  save(undefined);
+  assert.equal((await kirim([as('prod')])).rows[0].status, 200);
+  for (const tokens of [{ a: '../luar' }, { a: '/etc/x' }, { a: 'x/../../y' }, { a: 'C:\\x' }, { a: '' }, { 'a b': 'x' }, ['x']]) {
+    save(tokens);
+    assert.match(await run(), /qa\.services/, JSON.stringify(tokens));
+  }
+});
+
 test('guard: hanya alat yang dijaga yang dicegat, dan process.env bukan berkas rahasia', () => {
   const { matcher } = jr(path.join(import.meta.dirname, '..'), 'kernel/.claude/settings.json').hooks.PreToolUse.find((h) => JSON.stringify(h).includes('guard.mjs'));
   // Claude Code juga mencocokkan nama lama: TaskStop dahulu KillShell atau KillBash.
@@ -350,6 +422,7 @@ test('T-15: satu sesi memakai Chrome atau server pada satu waktu', async (t) => 
   const expire = () => wr(root, '.claude/state/pakai-api.json', JSON.stringify({ ...jr(root, '.claude/state/pakai-api.json'), until: 1 }));
   expire();
   assert.match(as('sesi-b', 'start', 'api'), /boleh dipakai menguji.*sesi sesi-a/);
+  assert.doesNotMatch(as('sesi-b', 'start', 'api'), /Tunggu/);
   assert.match(as('sesi-a', 'pakai', 'api', 'uji login'), /selama servernya hidup/);
   expire();
   for (const verb of ['stop', 'lepas']) assert.match(as('sesi-b', verb, 'api'), /selama servernya hidup/);

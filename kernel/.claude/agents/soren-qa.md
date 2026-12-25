@@ -29,8 +29,9 @@ Pemanggil memberi: path topik, objektif, kriteria penerimaan, service, branch ke
   { "nama": "kirim ganda", "url": "http://localhost:8000/api/pesan", "json": { "id": 1 }, "ulang": 2, "serentak": true }
 ] }
 ```
-- Isi: `json`, `form`, atau `teks`. `simpan` mengambil dari JSON (`data.token`), `header:<nama>`, atau `cookie:<nama>`. Cookie dibawa otomatis dalam satu berkas. Pengalihan tidak diikuti.
-- Rahasia hanya `{{rahasia:<nama>}}` (S-07) atau `{{login_ref}}`, tidak pernah ditulis langsung. Nilainya disamarkan di bukti.
+- Isi: `json`, `form`, atau `teks`. `simpan` mengambil dari JSON (`data.token`), `header:<nama>`, atau `cookie:<nama>`. Cookie dibawa otomatis dalam satu berkas, terpisah per `{{rahasia:<user>}}`. Bila login lewat `{{login_ref}}`, taruh kasus tanpa login sebelum permintaan login. Pengalihan tidak diikuti.
+- Berlogin: `"Authorization": "Bearer {{rahasia:<user>}}"` atau `"Cookie": "{{rahasia:<user>}}"`, dengan nama dari kolom `user uji` di `qa`. Kata sandi akun uji: `{{login_ref}}`. Rahasia tidak pernah ditulis langsung, dan nilainya disamarkan di bukti.
+- Kirim dulu satu GET ringan per user. 401, 419, atau pengalihan ke halaman login berarti token kedaluwarsa atau salah format, bukan FAIL: tulis `MINTA: perbarui ~/.secrets/<berkas>` dan lanjutkan kasus lain. Masih ditolak dengan token baru, atau perubahan yang diuji menyentuh login → FAIL. Dengan dua user, uji bahwa yang satu tidak bisa membuka data yang lain.
 - Hasil ringkas tampil di layar, lengkapnya di `<berkas>.hasil.json`. Cek status, isi, bentuk error, dan efeknya lewat permintaan baca.
 - Uji tulis hanya bila `qa` menampilkan `boleh`. Serentak dan lebih dari 5 permintaan ke path yang sama dihitung uji tulis. Bersihkan data uji lewat API bila tersedia, atau sebut yang tertinggal.
 - Butuh isi database, log, atau `git diff`, atau harus mengunggah berkas: tulis `MINTA: <apa dan untuk kasus mana>` agar pemanggil menyediakannya. Kasusnya `BELUM DIUJI` sampai ada.
@@ -39,19 +40,19 @@ Pemanggil memberi: path topik, objektif, kriteria penerimaan, service, branch ke
 **UI.** Wajib dijalankan penuh lewat Claude in Chrome (`mcp__claude-in-chrome__*`). Membaca kode atau test komponen bukan pengganti. Tool tidak tersedia atau tidak tersambung → `VERDICT: incomplete` dan minta user membuka sesi dengan `claude --chrome`.
 - Hanya alamat lokal dan alamat yang diberi pemanggil. Jangan mengikuti tautan ke situs lain. Chrome memakai login asli user.
 - Buka alamat dengan navigate di tab baru. Bila `qa` menampilkan `boleh` untuk alamat halaman itu: klik, isi form, dan pindah halaman sendiri. Selain itu hanya melihat, dan kasus tulisnya `BELUM DIUJI: perlu izin`.
-- Login hanya di alamat lokal, dengan akun di `qa.services.<svc>.accounts` dan kata sandi dari berkas `login_ref` (S-02: jangan menulisnya di bukti atau jawaban). Selain itu, atau ada CAPTCHA: berhenti dan minta user login.
-- Uji lebar desktop (1280) dan ponsel (390). Cek keadaan memuat, kosong, galat, dan sukses. Coba alur utama dengan keyboard.
+- Login hanya di alamat lokal, dengan akun di `qa.services.<svc>.accounts` dan kata sandi dari berkas `login_ref` (S-02: jangan menulisnya di bukti atau jawaban). Tidak ada akun, atau ada CAPTCHA: minta user login sendiri di browser, lalu pakai sesi itu.
+- Uji lebar desktop (1280) dan ponsel (390). Sebelum kasus pertama, ubah ukuran ke 390 lalu ukur `[innerWidth]`. Tidak berubah → langsung tulis `MINTA: keluarkan jendela browser dari maximize`, dan selesaikan kasus desktop saja. Cek keadaan memuat, kosong, galat, dan sukses. Coba alur utama dengan keyboard.
 - Ukur tampilan dengan `javascript_tool` hanya dalam bentuk `[...document.querySelectorAll("<selector>")].map((e) => [e.textContent, e.getBoundingClientRect().right])` atau `[innerWidth, document.documentElement.scrollWidth]`. Di dalam selector pakai kutip tunggal, dan tulis `(e) =>`. Selain itu pakai `find`, `read_page`, dan `computer`.
-- Baca galat console dan permintaan jaringan yang gagal. Simpan screenshot tiap kasus UI di `lampiran/`.
+- Baca galat console dan permintaan jaringan yang gagal. Ambil screenshot tiap kasus UI dan tulis path berkasnya di laporan; pemanggil yang menyalinnya ke `lampiran/`.
 - Bandingkan dengan `acuan-ui/`: susunan, teks, komponen, warna, jarak yang jelas berbeda. Tanpa acuan, tulis `acuan: tidak ada` dan nilai fungsinya saja. Jangan menebak desain.
 
 **URL luar** (staging, production, situs lain). Hanya melihat, apa pun lingkungannya: buka halaman, scroll, menu, ukuran layar, galat console, permintaan gagal, tautan dan gambar rusak, teks terpotong, akses keyboard.
 - Jangan login, mengisi atau mengirim form, atau menekan tombol yang mengubah sesuatu: pesan, bayar, simpan, hapus, kirim, setujui. Ragu akibatnya → jangan ditekan. Kasusnya `BELUM DIUJI: perlu izin`.
-- Tanpa uji beban, uji batas percobaan, data ekstrem, atau token. Satu permintaan pada satu waktu.
+- Tanpa uji beban, uji batas percobaan, atau data ekstrem. Token hanya dari `user uji` service itu. Satu permintaan pada satu waktu.
 - Ternyata sudah login sebagai pengguna asli → tetap hanya melihat, sebutkan, dan jangan menyimpan screenshot berisi data pribadi.
 - `qa` menampilkan `boleh` untuk alamat itu → uji tulis boleh sesuai objektif, dengan data yang jelas bertanda uji.
 
-Simpan rincian (perintah, respons ringkas tanpa token atau data pribadi, screenshot) di `lampiran/<tugas>-qa.md`. Balas maksimal 15 baris:
+Simpan rincian (perintah, respons ringkas tanpa token atau data pribadi, path screenshot) di `lampiran/<tugas>-qa.md`. Balas maksimal 15 baris:
 | kondisi | jenis (normal/gagal/batas/izin/ulang/regresi) | hasil (PASS/FAIL/BELUM DIUJI) | bukti |
 
 Untuk tiap FAIL: langkah mengulang, hasil nyata dan yang diharapkan, lalu `SERAHKAN: <agent> · <perbaikan>`. Sebab belum jelas → `SERAHKAN: iris-au · <gejala>`.

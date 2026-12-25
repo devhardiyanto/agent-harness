@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.16.0
+- `soren-qa` menguji API sebagai beberapa user lewat token di `~/.secrets`. Daftarkan nama berkasnya di `qa.services.<svc>.tokens`, lalu cukup sebut `user-a` di prompt. Cara login service itu tidak berpengaruh.
+- Service yang punya `tokens` hanya menerima token di daftarnya, jadi token production tidak bisa terkirim ke staging. Service tanpa `tokens` tetap menerima `{{rahasia:<nama berkas>}}` seperti sebelumnya.
+- Subfolder di `~/.secrets` terbaca lewat `tokens`. `harness.mjs qa` menampilkan user uji dan berkas yang belum ada, tanpa isinya.
+- Cookie di `qa kirim` dipisah per `{{rahasia:<nama>}}` di header, supaya sesi satu user tidak terbawa ke user lain atau ke kasus tanpa login.
+- Token kedaluwarsa dilaporkan sebagai permintaan memperbarui berkasnya, bukan FAIL. `accounts` dan `login_ref` kini hanya untuk menguji form login.
+- Ukuran ponsel dicek di awal uji UI. Bila jendela browser tidak bisa diubah, `soren-qa` langsung memintamu mengeluarkannya dari maximize.
+- Uji UI berjalan satu per satu, dan screenshot disalin ke `lampiran/`. Uji API tetap boleh paralel.
+- Pesan `qa start` untuk server milik sesi lain tidak lagi menyuruh menunggu.
+- [Panduan uji](docs/qa-2.16.0.md), termasuk uji 2.15.0.
+
 ## 2.15.0
 - Kerja sama antar sesi Claude diatur (T-15). Satu sesi utama melapor ke kamu. Permintaan ke sesi lain ditulis sebagai tiket di `lampiran/`, jadi penerimanya tidak perlu membaca chat.
 - Sesi hanya saling membalas saat status berubah, dan berhenti setelah dua putaran perbaikan. Kamu dipanggil untuk izin, keputusan, dan hasil akhir.
