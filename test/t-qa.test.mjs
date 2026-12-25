@@ -45,6 +45,7 @@ test('T-14: qa kirim memeriksa tiap alamat dan izin tulis sebelum dikirim', () =
   for (const r of [{ url: 'http://localhost:5173/a?x={{id}}' }, { url: 'http://127.0.0.1:8000/a', json: { a: 1 } }, { url: 'https://situs.test/menu', metode: 'HEAD' }, { url: 'https://staging.test/a', metode: 'delete' },
     { url: 'http://localhost:8000/a', form: { a: 1 }, ulang: 20, serentak: true }]) assert.equal(send(s, [r]), null, JSON.stringify(r));
   for (const url of ['https://contoh.test/api', 'http://localhost.contoh.test']) assert.match(send(s, [{ url: 'http://localhost:8000' }, { url }]), /belum disebut user/);
+  assert.match(send(s, Array.from({ length: 6 }, () => ({ url: 'https://situs.test/a' }))), /uji tulis belum diizinkan/);
   for (const url of ['contoh.test', 'http://localhost\\@contoh.test/', 'http://localhost:8000@contoh.test/', 'http://{{host}}/', 'http:contoh.test', 'file:///etc/hosts', '', null]) assert.match(send(s, [{ url }]), /URL lengkap/, String(url));
   for (const r of [{ metode: 'POST' }, { json: {} }, { form: { a: 1 } }, { teks: 'a' }, { header: { 'X-HTTP-Method-Override': 'DELETE' } }, { ulang: 6 }, { serentak: true }]) {
     for (const url of ['http://localhost:5173/api', 'https://situs.test/api']) assert.match(send(s, [{ url, ...r }]) ?? 'diizinkan', /uji tulis belum diizinkan/, JSON.stringify(r));
@@ -70,7 +71,7 @@ test('T-14: qa kirim mengirim, menyimpan nilai, dan menyamarkan rahasia di bukti
       if (req.url === '/pindah') { res.writeHead(302, { location: 'http://contoh.test/' }); return res.end(); }
       if (req.url === '/keluar') { res.setHeader('set-cookie', 'sesi=deleted; Max-Age=0'); return res.end('{}'); }
       res.setHeader('set-cookie', 'sesi=cookie-rahasia-1; HttpOnly');
-      if (req.url === '/php') return res.end(`{"kunci":"token\\/rahasia-2","refresh_token":"segar-rahasia-3","gema":${JSON.stringify(`Bearer ${req.headers['x-sandi']}`)}}`);
+      if (req.url === '/php') return res.end(`{"nomor":1234567890,"token":987654321,"kunci":"token\\/rahasia-2","refresh_token":"segar-rahasia-3","gema":${JSON.stringify(`Bearer ${req.headers['x-sandi']}`)}}`);
       res.end(JSON.stringify({ data: { token: 'token-rahasia-1', id: 'a/b' }, gema: body }));
     });
   });
@@ -85,7 +86,7 @@ test('T-14: qa kirim mengirim, menyimpan nilai, dan menyamarkan rahasia di bukti
     { nama: 'baca', url: `${url}/a/{{id}}`, header: { Authorization: 'Bearer {{token}}' } },
     { nama: 'pindah', url: `${url}/pindah` },
     { nama: 'ganda', url: `${url}/pesan`, json: { a: 1 }, ulang: 3, serentak: true },
-    { nama: 'php', url: `${url}/php`, header: { 'x-sandi': '{{login_ref}}' }, simpan: { kunci: 'kunci' } },
+    { nama: 'php', url: `${url}/php`, header: { 'x-sandi': '{{login_ref}}' }, simpan: { kunci: 'kunci', nomor: 'nomor' } },
     { nama: 'keluar', url: `${url}/keluar` },
     { nama: 'setelah keluar', url: `${url}/a` },
     { nama: 'belum ada', url: `${url}/{{hilang}}` },
@@ -94,7 +95,7 @@ test('T-14: qa kirim mengirim, menyimpan nilai, dan menyamarkan rahasia di bukti
   wr(root, 'source-code/.gitkeep', '');
   const run = (cwd = root) => new Promise((done) => {
     let text = '';
-    const child = spawn('node', [path.join(root, '.claude/hooks/harness.mjs'), 'qa', 'kirim', path.join(root, file)], { cwd });
+    const child = spawn('node', [path.join(root, '.claude/hooks/harness.mjs'), 'qa', 'kirim', path.join(root, file)], { cwd, env: { ...process.env, CLAUDE_PROJECT_DIR: '' } });
     for (const stream of [child.stdout, child.stderr]) stream.on('data', (d) => { text += d; });
     child.on('close', (code) => done({ code, text }));
   });
@@ -111,7 +112,7 @@ test('T-14: qa kirim mengirim, menyimpan nilai, dan menyamarkan rahasia di bukti
   assert.match(rows[0].simpan, /kosong tidak ditemukan/);
   assert.deepEqual([seen[7].cookie, seen[8].cookie], ['sesi=cookie-rahasia-1', undefined]);
   assert.match(rows[9].isi, /hilang.*belum tersimpan/);
-  for (const secret of ['uji-1', 'token-rahasia-1', 'cookie-rahasia-1', 'rahasia-2', 'rahasia-3']) assert.ok(!text.includes(secret) && !JSON.stringify(rows).includes(secret), secret);
+  for (const secret of ['uji-1', 'token-rahasia-1', 'cookie-rahasia-1', 'rahasia-2', 'rahasia-3', '1234567890', '987654321']) assert.ok(!text.includes(secret) && !JSON.stringify(rows).includes(secret), secret);
   assert.notEqual((await run()).code, 0, 'izin hanya sekali pakai');
   assert.equal(allow(), 0);
   wr(root, file, JSON.stringify({ permintaan: [{ url: 'https://contoh.test' }] }));
@@ -126,7 +127,7 @@ test('guard: hanya alat yang dijaga yang dicegat, dan process.env bukan berkas r
   const root = project({ v1: true });
   const bash = (command) => hook(root, 'guard.mjs', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }).status;
   for (const cmd of ['git grep -E "process\\.env\\.[A-Z_]+" main -- src', 'grep -rn "import\\.meta\\.env" src', 'grep -rn process.env src', 'grep -rn "os\\.environ" src', 'grep -rn "Deno\\.env" src']) assert.equal(bash(cmd), 0, cmd);
-  for (const cmd of ['cat .env', 'grep process\\.env .env', 'cat process.env/../.env', 'grep -r KEY src/.env.local', 'grep KEY "src\\.env"', 'cat .envrc']) assert.equal(bash(cmd), 2, cmd);
+  for (const cmd of ['cat .env', 'grep process\\.env .env', 'cat process.env/../.env', 'grep -r KEY src/.env.local', 'grep KEY "src\\.env"', 'cat .envrc', 'grep KEY "src\\os\\.env"']) assert.equal(bash(cmd), 2, cmd);
 });
 
 test('T-14: hanya pesan user sendiri yang membuka alamat', () => {
@@ -144,6 +145,8 @@ test('T-14: hanya pesan user sendiri yang membuka alamat', () => {
     [typed(long), false],
     [typed('email a@situs.test'), false],
     [typed('baca situs.test.md'), false],
+    [typed('cek https://lain.test/?next=situs.test'), false],
+    [typed('cek https://lain.test/situs.test'), false],
     [typed('cek situs.test.lain.test dan admin.situs.test dan situs.testing'), false],
   ];
   for (const [row, expected] of cases) {
@@ -179,10 +182,9 @@ test('T-14: browser QA hanya melihat di luar lokal, bukti hanya ke lampiran', ()
   assert.equal(run('navigate', { tabId: 1, url: 'back' }), null);
   for (const url of ['contoh.test', 'file:///etc/hosts', ['contoh.test']]) assert.match(run('navigate', { tabId: 1, url }), /URL lengkap/);
   assert.match(run('navigate', { tabId: 1, url: 'https://contoh.test' }), /belum disebut/);
-  assert.match(run('javascript_tool', { tabId: 1, text: 'location.href="https://contoh.test"' }), /belum disebut/);
-  assert.match(run('javascript_tool', { tabId: 1, text: 'fetch("//contoh.test/")' }), /belum disebut/);
-  assert.match(run('javascript_tool', { tabId: 1, text: 'fetch("https://situs.test/api", { method: "DELETE" })' }), /uji tulis belum diizinkan/);
-  assert.equal(run('javascript_tool', { tabId: 1, text: 'fetch("http://localhost:8000/api", { method: "DELETE" })' }), null);
+  for (const text of ['fetch("/api")', 'fetch("https:contoh.test/api", { method: "DELETE" })', 'location.href="https:"+"/"+"/contoh.test"', 'location = x', 'window.open(x)', 'new XMLHttpRequest()', 'navigator.sendBeacon(x)', 'a.src = x', 'import(x)'])
+    assert.match(run('javascript_tool', { tabId: 1, text }) ?? 'diizinkan', /qa kirim/, text);
+  for (const text of ['// ukur\n[...document.querySelectorAll("a")].map((a) => a.href)', 'document.querySelector("h1").getBoundingClientRect().width', 'if (location.href === "x") 1', 'el.click()']) assert.equal(run('javascript_tool', { tabId: 1, text }), null, text);
   assert.match(run('browser_batch', { actions: [{ name: 'navigate', input: { tabId: 1, url: 'https://contoh.test' } }] }), /belum disebut/);
   assert.match(run('browser_batch', { actions: [{ name: 'form_input', input: { tabId: 2 } }] }), /hanya dilihat/);
   assert.equal(qaWriteReason('/r', 'docs/topics/2026-01-01/a/lampiran/b-qa.md'), null);

@@ -13,6 +13,7 @@ const PLAIN_URL = /^https?:\/\/(?:\[[\da-f:]+\]|[\w.-]+)(?::\d+)?(?:[/?#][^\s\\]
 export function webUrl(value) {
   try { return PLAIN_URL.test(value) ? new URL(value) : null; } catch { return null; }
 }
+// Apakah alamat ini di komputer sendiri?
 export const isLocal = (url) => !!url && LOCAL.has(url.hostname);
 const origin = (url) => (isLocal(url) ? `lokal:${url.port}` : url.origin);
 const bare = (host) => host.toLowerCase().replace(/^www\./, '');
@@ -38,7 +39,7 @@ function saidByUser(line, host) {
   const text = typeof content === 'string' ? content : Array.isArray(content) ? content.filter((p) => p?.type === 'text').map((p) => p.text).join('\n') : '';
   const escaped = host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // "README.md" dan kata tunggal baru dihitung sebagai alamat bila ditulis dengan http(s)://.
-  const start = !host.includes('.') || FILE_NAME.test(host) ? 'https?://' : '(?:^|[^\\w.@-])';
+  const start = !host.includes('.') || FILE_NAME.test(host) ? 'https?://' : '(?:^|://|[^\\w.@/=-])';
   return new RegExp(`${start}(?:www\\.)?${escaped}(?![\\w-]|\\.\\w)`, 'i').test(ownWords(text));
 }
 
@@ -80,4 +81,5 @@ export function markTab(root, payload, tab, open) {
   tabs[tab] = open;
   save(tabsFile(root, payload), tabs);
 }
+// Apakah tab ini hanya pernah membuka alamat yang boleh ditulis?
 export const tabOpen = (root, payload, tab) => readJson(tabsFile(root, payload), {})[tab] === true;

@@ -3,11 +3,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { record } from './config-check.mjs';
 import { servicesFor, webUrl } from './qa-scope.mjs';
 
 const FIELDS = new Set(['nama', 'metode', 'url', 'header', 'json', 'form', 'teks', 'simpan', 'ulang', 'serentak']);
 const MAX = 100;
-const record = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const textMap = (v) => record(v) && Object.values(v).every((x) => ['string', 'number'].includes(typeof x));
 const VARIABLE = /\{\{\s*([^{}]+?)\s*\}\}/g;
 
@@ -17,6 +17,7 @@ export function readPlan(file) {
   try { text = fs.readFileSync(file, 'utf8'); data = JSON.parse(text); } catch (e) { throw new Error(`berkas permintaan tidak terbaca: ${e.message}`); }
   const list = data?.permintaan;
   if (!Array.isArray(list) || !list.length) throw new Error('isi berkas: {"permintaan": [{"nama": "...", "url": "http://..."}]}');
+  const turns = {};
   const requests = list.map((r, i) => {
     const at = `permintaan ke-${i + 1}`;
     if (!record(r)) throw new Error(`${at} harus objek`);
@@ -33,7 +34,8 @@ export function readPlan(file) {
     const repeat = r.ulang ?? 1;
     if (!Number.isInteger(repeat) || repeat < 1) throw new Error(`${at}: ulang harus bilangan bulat positif`);
     // Header ini membuat server memperlakukan GET sebagai metode lain. Banyak ulangan membebani server.
-    const heavy = r.serentak || repeat > 5 || Object.keys(r.header ?? {}).some((k) => /method/i.test(k));
+    turns[r.url] = (turns[r.url] ?? 0) + repeat;
+    const heavy = r.serentak || turns[r.url] > 5 || Object.keys(r.header ?? {}).some((k) => /method/i.test(k));
     return { ...r, target: url, method, repeat, writes: !!heavy || !['GET', 'HEAD', 'OPTIONS'].includes(method) };
   });
   if (requests.reduce((n, r) => n + r.repeat, 0) > MAX) throw new Error(`maksimal ${MAX} permintaan per berkas`);
@@ -67,14 +69,15 @@ function pick(from, response, body, jar) {
   return from.split('.').reduce((v, k) => v?.[k], parse(body));
 }
 
-const SENSITIVE = /token|password|passwd|sandi|secret|api_?key|authorization|cookie/i;
+const SENSITIVE = /token|jwt|otp|password|passwd|sandi|secret|session|api_?key|authorization|cookie/i;
 
 // Samarkan nilai rahasia per teks, sebelum menjadi JSON, supaya bentuk escape apa pun ikut tersamar.
 function mask(value, hidden, key = '') {
   if (Array.isArray(value)) return value.map((v) => mask(v, hidden, key));
   if (record(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, mask(v, hidden, k)]));
-  if (typeof value !== 'string') return value;
-  if (SENSITIVE.test(key) && value) return '***';
+  if (value === null || typeof value === 'boolean') return value;
+  if ((SENSITIVE.test(key) && value) || (typeof value === 'number' && hidden.includes(String(value)))) return '***';
+  if (typeof value === 'number') return value;
   return hidden.reduce((text, v) => text.split(v).join('***'), value);
 }
 

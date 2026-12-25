@@ -8,7 +8,9 @@ import { access, markTab, tabOpen, visitReason, webUrl } from './qa-scope.mjs';
 
 export const QA_AGENT = 'soren-qa';
 export const BROWSER_TOOL = /^mcp__claude-in-chrome__/;
-const URLS = /(?:\bhttps?:)?\/\/[^\s"'`<>\\)]+/gi;
+// Skrip halaman untuk mengukur dan mengeklik saja. Permintaan lewat qa kirim, pindah halaman lewat navigate.
+const REQUESTS = /\b(?:fetch|XMLHttpRequest|sendBeacon|WebSocket|EventSource|import|Worker|open)\s*\(|\bnew\s+(?:XMLHttpRequest|Image)/;
+const MOVES = /\blocation\s*=(?!=)|\blocation\.(?:assign|replace)|\.(?:href|src|srcset|action|formAction)\s*=(?!=)/;
 const READ_ONLY = 'halaman ini hanya dilihat: jangan mengisi, mengetik, mengunggah, atau menjalankan skrip. Catat BELUM DIUJI.'
   + ' Bila alamatnya sudah punya write: true di qa.services, buka lagi di tab baru (T-14).';
 
@@ -78,6 +80,6 @@ export function qaBrowserReason(root, cfg, payload, tool = payload.tool_name, in
   }
   if (!changesPage(name, input)) return null;
   if (!tabOpen(root, payload, tab)) return READ_ONLY;
-  const targets = name === 'javascript_tool' ? String(input.text ?? input.code ?? '').match(URLS) ?? [] : [];
-  return targets.map((u) => visitReason(root, cfg, payload, webUrl(u.replace(/^\/\//, 'http://')), true)).find(Boolean) ?? null;
+  return name === 'javascript_tool' && [REQUESTS, MOVES].some((p) => p.test(String(input.text ?? input.code ?? '')))
+    ? 'skrip halaman hanya untuk mengukur dan mengeklik. Kirim permintaan lewat harness.mjs qa kirim, pindah halaman lewat navigate (T-14).' : null;
 }

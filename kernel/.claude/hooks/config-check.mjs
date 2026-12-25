@@ -3,7 +3,8 @@ import path from 'node:path';
 import { SECRET_FILE, posix } from './lib.mjs';
 import { isLocal, webUrl } from './qa-scope.mjs';
 
-const record = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+// Objek biasa, bukan null atau daftar.
+export const record = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const text = (v) => typeof v === 'string' && v.trim().length > 0;
 const folder = (v) => text(v) && v.split('/').every((s) =>
   s !== '.' && s !== '..' && s.trim() === s && /^[\p{L}\p{N}_. -]+$/u.test(s));
