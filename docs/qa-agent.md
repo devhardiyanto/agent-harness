@@ -84,6 +84,8 @@ Cara menguji yang terbukti disimpan di `docs/knowledge/<svc>/qa.md`, sehingga pe
 - Guard menolak permintaan API, halaman, dan skrip browser yang menuju alamat selain lokal, terdaftar, atau disebut user. Pemeriksaannya mengenali pola perintah dan bukan sandbox. Klik tautan ke situs lain dibatasi lewat instruksi agent.
 - Shell `soren-qa` hanya menerima `harness.mjs qa` dan `harness.mjs qa kirim <berkas>`. Guard memeriksa tiap alamat di berkas itu sebelum dikirim, lalu memberi izin sekali pakai untuk isi berkas tersebut.
 - Permintaan yang diulang lebih dari 5 kali atau serentak dihitung sebagai uji tulis.
+- Di alamat yang boleh ditulis, URL yang dirangkai skrip halaman tidak bisa dikenali guard. Di alamat lain, skrip hanya boleh membaca ukuran layar, judul, dan alamat.
+- Domain dengan huruf non-ASCII harus disebut dalam bentuk punycode (`xn--...`).
 - Tab yang pernah membuka alamat luar tetap hanya-lihat. Untuk uji lokal, agent membuka tab baru.
 - Token dibaca dari `~/.secrets` (S-07). Kata sandi hanya diketik untuk akun uji di alamat lokal.
 - `soren-qa` tidak menyalakan service dan tidak mengubah kode. Orkestrator yang menjalankan `qa start`.

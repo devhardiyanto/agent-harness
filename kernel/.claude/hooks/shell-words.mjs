@@ -33,7 +33,6 @@ export function words(seg) {
   const out = []; let cur = ''; let q = null; let has = false;
   for (let i = 0; i < seg.length; i++) {
     const c = seg[i];
-    if (q === '"' && c === '\\' && /["\\$`]/.test(seg[i + 1])) { cur += seg[++i]; continue; }
     if (q) { if (c === q) q = null; else cur += c; continue; }
     if (c === '"' || c === "'") { q = c; has = true; continue; }
     if (/\s/.test(c)) { if (cur || has) out.push(cur); cur = ''; has = false; continue; }

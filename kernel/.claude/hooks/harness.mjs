@@ -42,7 +42,9 @@ import { applyRecalls } from './simpul-pakai.mjs';
 import { memoriCli } from './memori-cli.mjs';
 import * as review from './review.mjs';
 
-const root = path.resolve(process.env.CLAUDE_PROJECT_DIR || process.cwd());
+// Dari subfolder, root tetap folder tempat harness ini terpasang.
+const installed = path.resolve(import.meta.dirname, '../..');
+const root = path.resolve(process.env.CLAUDE_PROJECT_DIR || (fs.existsSync(path.join(installed, '.claude/harness.version')) ? installed : process.cwd()));
 let cfg;
 const [cmd, ...args] = process.argv.slice(2);
 const flag = (n) => args.includes(`--${n}`);
@@ -186,7 +188,7 @@ switch (cmd) {
     break;
   }
   case 'qa': {
-    const known = cfg.services.length ? cfg.services : ['root'];
+    const known = [...new Set([...(cfg.services.length ? cfg.services : ['root']), ...Object.keys(cfg.qa.services)])];
     if (['start', 'stop'].includes(args[0])) {
       const names = args.length > 1 ? args.slice(1) : Object.keys(cfg.qa.services).filter((s) => cfg.qa.services[s].start);
       if (!names.length || names.some((s) => !known.includes(s))) die('pakai: harness.mjs qa start|stop [<service> ...] (perintahnya di qa.services.<svc>.start)');
@@ -203,7 +205,8 @@ switch (cmd) {
       const rows = await sendPlan(root, cfg, plan);
       const proof = file.replace(/(?:\.json)?$/, '.hasil.json');
       fs.writeFileSync(proof, JSON.stringify(rows, null, 1));
-      console.log(table(['nama', 'permintaan', 'ke', 'status', 'ms', 'isi'], rows.map((r) => [r.nama, r.permintaan, r.ke, r.status, r.ms, (r.simpan ?? r.isi).replace(/[\s|]+/g, ' ').slice(0, 160)])));
+      const brief = (v) => (typeof v === 'string' ? v : JSON.stringify(v)).replace(/[\s|]+/g, ' ').slice(0, 160);
+      console.log(table(['nama', 'permintaan', 'ke', 'status', 'ms', 'isi'], rows.map((r) => [r.nama, r.permintaan, r.ke, r.status, r.ms, brief(r.simpan ?? r.isi)])));
       console.log(`\nBukti lengkap: ${proof}`);
       break;
     }

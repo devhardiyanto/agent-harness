@@ -43,8 +43,10 @@ export function qaShellReason(root, cfg, payload, cmd) {
   return null;
 }
 
-// Membaca ukuran layar dan alamat aman di halaman mana pun: rantai properti tanpa pemanggilan atau penugasan.
-const PLAIN_READ = /^[\w$.\s,[\]{}:'"]{1,300}$/;
+// Yang boleh dibaca skrip di halaman mana pun: ukuran layar, judul, dan alamat.
+const PAGE_FACT = '(?:(?:window|screen|visualViewport|document\\.(?:documentElement|body))\\.)?(?:(?:inner|outer|client|scroll|offset)(?:Width|Height|X|Y|Top|Left)|devicePixelRatio|width|height)'
+  + '|(?:(?:window|document)\\.)?location\\.(?:href|origin|host|pathname)|document\\.(?:title|URL|readyState)';
+const PLAIN_READ = new RegExp(`^[\\s[]*(?:${PAGE_FACT})(?:\\s*,\\s*(?:${PAGE_FACT}))*[\\s\\]]*;?\\s*$`);
 const KEYS = /^(?:(?:shift\+)?tab|escape|page_?(?:up|down)|home|end|arrow(?:up|down|left|right)|up|down|left|right)(?:\s+|$)/i;
 
 // Apakah aksi browser ini mengisi, mengetik, atau menjalankan sesuatu di halaman?

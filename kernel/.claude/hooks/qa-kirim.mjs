@@ -54,6 +54,9 @@ function valueOf(name, saved, service, root) {
   if (!value || value.includes('\n')) throw new Error(`{{${name}}} harus berisi tepat satu baris`);
   return value;
 }
+// Isi jawaban sebagai JSON bila bisa, atau teks apa adanya.
+const parse = (text) => { try { return JSON.parse(text); } catch { return text; } };
+// Nilai cookie tanpa escape URL. Escape yang rusak dibiarkan.
 const decode = (v) => { try { return decodeURIComponent(v); } catch { return v; } };
 
 // Ambil nilai dari jawaban: "data.token", "header:x-id", atau "cookie:XSRF-TOKEN".
@@ -61,13 +64,23 @@ function pick(from, response, body, jar) {
   const [, kind, key] = /^(header|cookie):(.+)$/.exec(from) ?? [];
   if (kind === 'header') return response.headers.get(key);
   if (kind === 'cookie') return jar[key] === undefined ? undefined : decode(jar[key]);
-  try { return from.split('.').reduce((v, k) => v?.[k], JSON.parse(body)); } catch { return undefined; }
+  return from.split('.').reduce((v, k) => v?.[k], parse(body));
+}
+
+const SENSITIVE = /token|password|passwd|sandi|secret|api_?key|authorization|cookie/i;
+
+// Samarkan nilai rahasia per teks, sebelum menjadi JSON, supaya bentuk escape apa pun ikut tersamar.
+function mask(value, hidden, key = '') {
+  if (Array.isArray(value)) return value.map((v) => mask(v, hidden, key));
+  if (record(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, mask(v, hidden, k)]));
+  if (typeof value !== 'string') return value;
+  if (SENSITIVE.test(key) && value) return '***';
+  return hidden.reduce((text, v) => text.split(v).join('***'), value);
 }
 
 // Kirim berurutan (atau serentak per permintaan) dan kembalikan bukti tanpa nilai rahasia.
 export async function sendPlan(root, cfg, plan) {
   const saved = {}; const jars = {}; const hidden = new Set(); const results = [];
-  const mask = (text) => [...hidden].sort((a, b) => b.length - a.length).reduce((t, v) => t.split(JSON.stringify(v).slice(1, -1)).join('***'), text);
   for (const r of plan.requests) {
     const service = servicesFor(cfg, r.target)[0];
     const jar = jars[r.target.hostname] ??= {};
@@ -94,8 +107,12 @@ export async function sendPlan(root, cfg, plan) {
         const response = await fetch(url, { method: r.method, headers, body, redirect: 'manual', signal: AbortSignal.timeout(30000) });
         const text = await response.text();
         for (const c of response.headers.getSetCookie()) {
-          const [, key, value] = /^([^=;]+)=([^;]*)/.exec(c) ?? [];
-          if (key) { jar[key.trim()] = value; if (value.length > 7) hidden.add(value).add(decode(value)); }
+          const [, key, value] = /^\s*([^=;\s]+)\s*=([^;]*)/.exec(c) ?? [];
+          if (!key) continue;
+          const expires = /;\s*expires=([^;]+)/i.exec(c)?.[1];
+          if (/;\s*max-age=(?:0|-)/i.test(c) || Date.parse(expires) < Date.now()) { delete jar[key]; continue; }
+          jar[key] = value;
+          if (value.length > 7) hidden.add(value).add(decode(value));
         }
         for (const [name, from] of Object.entries(r.simpan ?? {})) {
           const value = pick(from, response, text, jar);
@@ -103,12 +120,15 @@ export async function sendPlan(root, cfg, plan) {
           saved[name] = value;
           if (String(value).length > 7) hidden.add(String(value));
         }
-        Object.assign(row, { status: response.status, ms: Math.round(performance.now() - start), header: Object.fromEntries(response.headers), isi: text.slice(0, 20000) });
+        Object.assign(row, { status: response.status, ms: Math.round(performance.now() - start), header: Object.fromEntries(response.headers), isi: parse(text) });
       } catch (e) { Object.assign(row, { status: 'galat', ms: Math.round(performance.now() - start), isi: e.cause?.code ?? e.message }); }
       results.push(row);
     };
     const turns = Array.from({ length: r.repeat }, (_, i) => i + 1);
     if (r.serentak) await Promise.all(turns.map(send)); else for (const t of turns) await send(t);
   }
-  return JSON.parse(mask(JSON.stringify(results)));
+  // Server dapat menggemakan nilai dalam bentuk escape JSON atau URL.
+  const forms = new Set([...hidden].flatMap((v) => [v, JSON.stringify(v).slice(1, -1), encodeURIComponent(v)]));
+  const longestFirst = [...forms].sort((a, b) => b.length - a.length);
+  return results.map((row) => ({ ...row, header: mask(row.header ?? {}, longestFirst), isi: mask(row.isi, longestFirst) }));
 }

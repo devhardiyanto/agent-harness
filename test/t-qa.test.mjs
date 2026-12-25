@@ -68,7 +68,9 @@ test('T-14: qa kirim mengirim, menyimpan nilai, dan menyamarkan rahasia di bukti
     req.on('data', (d) => { body += d; }).on('end', () => {
       seen.push({ url: req.url, method: req.method, cookie: req.headers.cookie, auth: req.headers.authorization, body });
       if (req.url === '/pindah') { res.writeHead(302, { location: 'http://contoh.test/' }); return res.end(); }
+      if (req.url === '/keluar') { res.setHeader('set-cookie', 'sesi=deleted; Max-Age=0'); return res.end('{}'); }
       res.setHeader('set-cookie', 'sesi=cookie-rahasia-1; HttpOnly');
+      if (req.url === '/php') return res.end(`{"kunci":"token\\/rahasia-2","refresh_token":"segar-rahasia-3","gema":${JSON.stringify(`Bearer ${req.headers['x-sandi']}`)}}`);
       res.end(JSON.stringify({ data: { token: 'token-rahasia-1', id: 'a/b' }, gema: body }));
     });
   });
@@ -76,19 +78,23 @@ test('T-14: qa kirim mengirim, menyimpan nilai, dan menyamarkan rahasia di bukti
   t.after(() => server.close());
   const url = `http://127.0.0.1:${server.address().port}`;
   wr(root, 'harness.config.json', JSON.stringify({ ...jr(root, 'harness.config.json'), qa: { services: { api: { url, write: true, login_ref: 'uji-login.txt' } } } }));
-  wr(root, 'uji-login.txt', 'sandi-uji-1\n');
+  wr(root, 'uji-login.txt', 'sandi"uji-1\n');
   const file = `${LAMPIRAN}/api.json`;
   wr(root, file, JSON.stringify({ permintaan: [
     { nama: 'masuk', url: `${url}/masuk`, json: { sandi: '{{login_ref}}' }, simpan: { token: 'data.token', id: 'data.id', kosong: 'data.x' } },
     { nama: 'baca', url: `${url}/a/{{id}}`, header: { Authorization: 'Bearer {{token}}' } },
     { nama: 'pindah', url: `${url}/pindah` },
     { nama: 'ganda', url: `${url}/pesan`, json: { a: 1 }, ulang: 3, serentak: true },
+    { nama: 'php', url: `${url}/php`, header: { 'x-sandi': '{{login_ref}}' }, simpan: { kunci: 'kunci' } },
+    { nama: 'keluar', url: `${url}/keluar` },
+    { nama: 'setelah keluar', url: `${url}/a` },
     { nama: 'belum ada', url: `${url}/{{hilang}}` },
   ] }));
   const command = `node .claude/hooks/harness.mjs qa kirim ${file}`;
-  const run = () => new Promise((done) => {
+  wr(root, 'source-code/.gitkeep', '');
+  const run = (cwd = root) => new Promise((done) => {
     let text = '';
-    const child = spawn('node', command.split(' ').slice(1), { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: root } });
+    const child = spawn('node', [path.join(root, '.claude/hooks/harness.mjs'), 'qa', 'kirim', path.join(root, file)], { cwd });
     for (const stream of [child.stdout, child.stderr]) stream.on('data', (d) => { text += d; });
     child.on('close', (code) => done({ code, text }));
   });
@@ -96,15 +102,16 @@ test('T-14: qa kirim mengirim, menyimpan nilai, dan menyamarkan rahasia di bukti
   assert.equal(seen.length, 0);
   const allow = () => hook(root, 'guard.mjs', { hook_event_name: 'PreToolUse', agent_type: 'soren-qa', session_id: 's', tool_name: 'Bash', tool_input: { command } }).status;
   assert.equal(allow(), 0);
-  const { code, text } = await run();
+  const { code, text } = await run(path.join(root, 'source-code'));
   assert.equal(code, 0, text);
   const rows = jr(root, `${LAMPIRAN}/api.hasil.json`);
-  assert.deepEqual(rows.map((r) => r.status), [200, 200, 302, 200, 200, 200, 'galat']);
-  assert.equal(JSON.parse(seen[0].body).sandi, 'sandi-uji-1');
+  assert.deepEqual(rows.map((r) => r.status), [200, 200, 302, 200, 200, 200, 200, 200, 200, 'galat']);
+  assert.equal(JSON.parse(seen[0].body).sandi, 'sandi"uji-1');
   assert.deepEqual([seen[1].url, seen[1].auth, seen[1].cookie], ['/a/a%2Fb', 'Bearer token-rahasia-1', 'sesi=cookie-rahasia-1']);
   assert.match(rows[0].simpan, /kosong tidak ditemukan/);
-  assert.match(rows[6].isi, /hilang.*belum tersimpan/);
-  for (const secret of ['sandi-uji-1', 'token-rahasia-1', 'cookie-rahasia-1']) assert.ok(!text.includes(secret) && !JSON.stringify(rows).includes(secret), secret);
+  assert.deepEqual([seen[7].cookie, seen[8].cookie], ['sesi=cookie-rahasia-1', undefined]);
+  assert.match(rows[9].isi, /hilang.*belum tersimpan/);
+  for (const secret of ['uji-1', 'token-rahasia-1', 'cookie-rahasia-1', 'rahasia-2', 'rahasia-3']) assert.ok(!text.includes(secret) && !JSON.stringify(rows).includes(secret), secret);
   assert.notEqual((await run()).code, 0, 'izin hanya sekali pakai');
   assert.equal(allow(), 0);
   wr(root, file, JSON.stringify({ permintaan: [{ url: 'https://contoh.test' }] }));
@@ -118,8 +125,8 @@ test('guard: hanya alat yang dijaga yang dicegat, dan process.env bukan berkas r
   for (const name of ['TaskStop', 'KillBash', 'BashOutput', 'TodoWrite', 'mcp__lain__Write']) assert.doesNotMatch(name, new RegExp(matcher));
   const root = project({ v1: true });
   const bash = (command) => hook(root, 'guard.mjs', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }).status;
-  for (const cmd of ['git grep -E "process\\.env\\.[A-Z_]+" main -- src', 'grep -rn "import\\.meta\\.env" src', 'grep -rn process.env src']) assert.equal(bash(cmd), 0, cmd);
-  for (const cmd of ['cat .env', 'grep process\\.env .env', 'cat process.env/../.env', 'grep -r KEY src/.env.local']) assert.equal(bash(cmd), 2, cmd);
+  for (const cmd of ['git grep -E "process\\.env\\.[A-Z_]+" main -- src', 'grep -rn "import\\.meta\\.env" src', 'grep -rn process.env src', 'grep -rn "os\\.environ" src', 'grep -rn "Deno\\.env" src']) assert.equal(bash(cmd), 0, cmd);
+  for (const cmd of ['cat .env', 'grep process\\.env .env', 'cat process.env/../.env', 'grep -r KEY src/.env.local', 'grep KEY "src\\.env"', 'cat .envrc']) assert.equal(bash(cmd), 2, cmd);
 });
 
 test('T-14: hanya pesan user sendiri yang membuka alamat', () => {
@@ -162,7 +169,7 @@ test('T-14: browser QA hanya melihat di luar lokal, bukti hanya ke lampiran', ()
   for (const input of [{ action: 'type', text: 'x' }, { action: 'key', text: 'Enter' }]) assert.match(run('computer', { tabId: 2, ...input }), /hanya dilihat/);
   for (const input of [{ action: 'scroll' }, { action: 'screenshot' }, { action: 'key', text: 'Tab shift+Tab' }]) assert.equal(run('computer', { tabId: 2, ...input }), null);
   assert.equal(run('javascript_tool', { tabId: 2, text: '[window.innerWidth, location.href]' }), null);
-  for (const text of ['document.forms[0].submit()', 'document.title = 1']) assert.match(run('javascript_tool', { tabId: 2, text }), /hanya dilihat/);
+  for (const text of ['document.forms[0].submit()', 'document.title = 1', 'document.cookie', 'localStorage.token', 'delete document.title']) assert.match(run('javascript_tool', { tabId: 2, text }), /hanya dilihat/);
   // Kembali ke alamat berizin di tab yang sama tidak memulihkan izin: "back" dapat membawanya ke situs luar lagi.
   assert.equal(run('navigate', { tabId: 2, url: 'http://localhost:8000' }), null);
   assert.match(fill(2), /tab baru/);
@@ -192,9 +199,7 @@ test('T-14: qa start menunggu siap, qa stop hanya mematikan yang dinyalakan harn
   const config = jr(root, 'harness.config.json');
   const save = (svc) => wr(root, 'harness.config.json', JSON.stringify({ ...config, qa: { services: { api: svc } } }));
   const url = `http://127.0.0.1:${port}`;
-  wr(root, 'layanan.mjs', `import fs from 'node:fs';
-import http from 'node:http';
-import os from 'node:os'; http.createServer((_, r) => r.end()).listen(${port}, '127.0.0.1');`);
+  wr(root, 'layanan.mjs', `import http from 'node:http'; http.createServer((_, r) => r.end()).listen(${port}, '127.0.0.1');`);
   save({ url, start: 'node layanan.mjs' });
   t.after(() => hx(root, 'qa', 'stop', 'api'));
   const alive = () => fetch(url).then(() => true, () => false);
@@ -261,6 +266,8 @@ test('T-14: guard terpasang membatasi soren-qa saja, dan qa menampilkan kesiapan
   assert.match(out, /\| api \| http:\/\/127\.0\.0\.1:\d+ \| hidup \| boleh \| user \| — \| 1 \|/);
   assert.match(out, /\| web \| belum diatur \| — \| baca saja \| user \| — \| belum ada \|/);
   const lokal = 'http://localhost:1';
+  save({ staging: { url: 'http://127.0.0.1:9', write: true } });
+  assert.match(hx(root, 'qa', 'staging').stdout, /\| staging \| http:\/\/127\.0\.0\.1:9 \| mati \| boleh/);
   for (const entry of [{ url: 'contoh.test' }, { url: 'https://contoh.test', start: 'x' }, { url: 'https://contoh.test', accounts: ['a'] }, { url: lokal, login_ref: 'api/.env' }, { url: lokal, login_ref: 'api/kunci.pem' }, { url: lokal, login_ref: '~/.secrets/uji' }, { url: lokal, accounts: 'a' }]) {
     save({ api: entry });
     const bad = hx(root, 'qa');

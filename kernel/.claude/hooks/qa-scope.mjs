@@ -6,7 +6,7 @@ import { readJson, writeAtomic } from './lib.mjs';
 
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 
-// Bentuk host yang dibaca sama oleh URL, curl, dan browser. "\\", "@" dan spasi bisa mengalihkan tujuan.
+// Bentuk host yang dibaca sama oleh semua pengurai URL. "\\", "@" dan spasi bisa mengalihkan tujuan.
 const PLAIN_URL = /^https?:\/\/(?:\[[\da-f:]+\]|[\w.-]+)(?::\d+)?(?:[/?#][^\s\\]*)?$/i;
 
 // URL http(s) lengkap tanpa kredensial, atau null.
@@ -19,6 +19,7 @@ const bare = (host) => host.toLowerCase().replace(/^www\./, '');
 
 const stateFile = (root, session, kind) =>
   path.join(root, '.claude/state', `qa-${kind}-${createHash('sha256').update(String(session)).digest('hex').slice(0, 24)}.json`);
+// Simpan status sesi secara utuh.
 function save(file, value) { fs.mkdirSync(path.dirname(file), { recursive: true }); writeAtomic(file, JSON.stringify(value)); }
 
 // Aplikasi menandai pesan user dengan origin "human", terminal dengan promptSource "typed" tanpa origin.
