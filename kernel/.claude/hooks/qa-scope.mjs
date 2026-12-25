@@ -6,14 +6,15 @@ import { readJson, writeAtomic } from './lib.mjs';
 
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 
-// URL http(s) tanpa kredensial, atau null.
+// Bentuk host yang dibaca sama oleh URL, curl, dan browser. "\\", "@" dan spasi bisa mengalihkan tujuan.
+const PLAIN_URL = /^https?:\/\/(?:\[[\da-f:]+\]|[\w.-]+)(?::\d+)?(?:[/?#][^\s\\]*)?$/i;
+
+// URL http(s) lengkap tanpa kredensial, atau null.
 export function webUrl(value) {
-  try {
-    const url = new URL(value);
-    return /^https?:$/.test(url.protocol) && url.hostname && !url.username && !url.password ? url : null;
-  } catch { return null; }
+  try { return PLAIN_URL.test(value) ? new URL(value) : null; } catch { return null; }
 }
 export const isLocal = (url) => !!url && LOCAL.has(url.hostname);
+const origin = (url) => (isLocal(url) ? `lokal:${url.port}` : url.origin);
 const bare = (host) => host.toLowerCase().replace(/^www\./, '');
 
 const stateFile = (root, session, kind) =>
@@ -25,6 +26,8 @@ const byHuman = (row) => row.origin ? row.origin.kind === 'human' : row.promptSo
 // Tempelan panjang (log, email, dokumen) bukan permintaan user untuk membuka alamat di dalamnya.
 const ownWords = (text) => text.replace(/<(pasted_content|system-reminder)\b[^>]*>([\s\S]*?)<\/\1>/gi,
   (_, tag, body) => tag.toLowerCase() === 'pasted_content' && body.trim().length <= 300 ? body : ' ');
+const FILE_NAME = /\.(?:md|js|mjs|ts|py|rs|sh|php|java|zip|sql|env|json|lock|log)$/;
+
 // Apakah baris transkrip ini pesan user yang menyebut host itu?
 function saidByUser(line, host) {
   if (!line.toLowerCase().includes(host)) return false;
@@ -33,7 +36,9 @@ function saidByUser(line, host) {
   const { content } = row.message ?? {};
   const text = typeof content === 'string' ? content : Array.isArray(content) ? content.filter((p) => p?.type === 'text').map((p) => p.text).join('\n') : '';
   const escaped = host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`(?:^|[^\\w.@-])(?:www\\.)?${escaped}(?![\\w-]|\\.\\w)`, 'i').test(ownWords(text));
+  // "README.md" dan kata tunggal baru dihitung sebagai alamat bila ditulis dengan http(s)://.
+  const start = !host.includes('.') || FILE_NAME.test(host) ? 'https?://' : '(?:^|[^\\w.@-])';
+  return new RegExp(`${start}(?:www\\.)?${escaped}(?![\\w-]|\\.\\w)`, 'i').test(ownWords(text));
 }
 
 // Apakah user menyebut host ini di sesi berjalan? Yang sudah ditemukan disimpan.
@@ -50,9 +55,16 @@ export function mentioned(root, payload, url) {
 
 // 'write' | 'read' | null. Izin menulis hanya dari qa.services.<svc>.write untuk alamat yang sama persis.
 export function access(root, cfg, payload, url) {
-  const entry = Object.values(cfg.qa?.services ?? {}).filter((s) => webUrl(s?.url)?.origin === url.origin);
+  const entry = Object.values(cfg.qa?.services ?? {}).filter((s) => webUrl(s?.url) && origin(webUrl(s.url)) === origin(url));
   if (entry.some((s) => s.write === true)) return 'write';
   return entry.length || isLocal(url) || mentioned(root, payload, url) ? 'read' : null;
+}
+
+// Alasan menolak kunjungan ke alamat ini, atau null.
+export function visitReason(root, cfg, payload, url, write = false) {
+  const level = url && access(root, cfg, payload, url);
+  if (!level) return 'alamat ini belum disebut user di sesi ini dan tidak terdaftar di qa.services. Minta user menyebut alamatnya di chat (T-14).';
+  return write && level !== 'write' ? 'uji tulis belum diizinkan untuk alamat ini. Catat BELUM DIUJI. User mengizinkannya lewat qa.services.<svc>.write (T-14).' : null;
 }
 
 // Tab yang pernah membuka alamat luar tetap hanya-lihat, karena klik dan "back" tidak membawa URL.

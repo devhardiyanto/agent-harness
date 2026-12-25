@@ -1,11 +1,12 @@
 # Changelog
 
 ## 2.14.1
-- Menutup celah `soren-qa` di 2.14.0: alamat tanpa `http://`, proxy, dan `wget` bisa menjangkau situs yang tidak kamu sebut, dan perintah seperti `sed -i` bisa mengubah kode. Shell-nya kini hanya menerima `curl` dengan opsi dasar, perintah baca, dan `harness.mjs qa`.
-- URL tetap dinamis. Alamat apa pun yang kamu tulis di chat bisa diperiksa, termasuk yang memakai port atau IP.
-- Mencari teks berisi URL, misalnya `grep https://...`, tidak lagi ditolak.
+- Menutup celah `soren-qa` di 2.14.0. Agent bisa menjangkau alamat yang tidak kamu sebut, menjalankan program lain, dan mengubah kode lewat shell. Shell-nya kini hanya menerima `curl` dengan opsi dasar, perintah baca, dan `harness.mjs qa`, dalam bentuk sederhana.
+- Perlu tindakan: mengisi form di browser kini butuh `write: true` pada alamat halaman itu, juga di lokal. Tambahkan ke service frontend di `qa.services` bila form-nya ingin diuji. `localhost` dan `127.0.0.1` dengan port yang sama dianggap satu alamat.
+- URL tetap dinamis. Alamat apa pun yang kamu tulis di chat bisa diperiksa, termasuk yang memakai port atau IP. Nama berkas seperti `README.md` tidak lagi dianggap alamat.
+- `qa stop` mencocokkan waktu mulai proses sebelum mematikannya, dan melapor bila server tidak mau berhenti.
+- Config `"qa": {}` tidak lagi membuat perintah `qa` gagal. `login_ref` menolak semua berkas rahasia yang dikenal guard.
 - Orkestrator membandingkan `git status` sebelum dan sesudah uji. Perubahan kode saat uji membuat hasilnya tidak sah.
-- Guard membaca `\"` di dalam kutip ganda dengan benar.
 
 ## 2.14.0
 - `soren-qa` bisa memeriksa URL apa pun yang kamu tulis di chat, termasuk staging dan production, tanpa mengubah config. Bawaannya hanya melihat: guard menolak pengisian form dan permintaan tulis.

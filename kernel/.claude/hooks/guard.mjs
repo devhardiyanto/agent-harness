@@ -9,7 +9,8 @@ import { AUTO_MEMORY, AUTO_REASON, SHELL_REASON, nodeTargetReason, scriptWritesM
 import { pushGate } from './review.mjs';
 import { nativePath, segments, words } from './shell-words.mjs';
 import { checkSecrets } from './guard-secrets.mjs';
-import { BROWSER_TOOL, QA_AGENT, qaBrowserReason, qaShellReason, qaWriteReason } from './guard-qa.mjs';
+import { BROWSER_TOOL, QA_AGENT, qaBrowserReason } from './guard-qa.mjs';
+import { qaShellReason, qaWriteReason } from './qa-shell.mjs';
 
 export { nativePath, segments, words, checkSecrets };
 import { runGit, readStdinJson, projectRoot, loadConfig, globToRegex, posix, deny, SECRET_FILE, isMain } from './lib.mjs';

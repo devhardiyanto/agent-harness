@@ -32,7 +32,7 @@ export const DEFAULT_CONFIG = {
   second_opinion: { agy: false, timeout_s: 600, model: '', model_audit: '', model_task: '', max_kb: 400 }, // model: nama dari `agy models` (effort ikut nama, mis. gemini-4-neon-high)
 };
 
-const NESTED = ['git', 'remap', 'tui', 'update', 'metrics', 'knowledge_check', 'learn', 'antislop', 'second_opinion'];
+const NESTED = ['git', 'remap', 'tui', 'update', 'metrics', 'knowledge_check', 'learn', 'antislop', 'second_opinion', 'qa'];
 
 // True bila modul dijalankan sebagai skrip. Gagal membandingkan = anggap skrip (gerbang tetap berlaku).
 export function isMain(metaUrl, argv1 = process.argv[1]) {

@@ -24,7 +24,7 @@ Minta soren-qa cek https://contoh.com, desktop dan ponsel.
 | buka halaman, scroll, ukuran ponsel, screenshot | ya | ya |
 | galat console, permintaan gagal, tautan rusak | ya | ya |
 | curl GET | ya | ya |
-| isi dan kirim form di browser | ya | tidak |
+| isi dan kirim form di browser | bila `write: true` | tidak |
 | curl POST, PUT, PATCH, DELETE | bila `write: true` | tidak |
 
 Untuk mengizinkan uji tulis di alamat luar, misalnya staging, daftarkan alamat itu di `qa.services` dengan `write: true`.
@@ -54,7 +54,7 @@ Tambahkan alamat lokal tiap service yang ingin diuji di `harness.config.json`. U
 }
 ```
 
-`write` mengizinkan POST, PUT, PATCH dan DELETE lewat curl. Isi `true` hanya setelah memastikan **database yang dipakai server itu lokal**. API di localhost bisa tersambung ke database staging atau production. Tanpa `write`, hanya permintaan baca yang diuji. Izin ini tidak membatasi form di browser, jadi pastikan hal yang sama untuk API di belakang UI.
+`write` mengizinkan POST, PUT, PATCH dan DELETE lewat curl. Isi `true` hanya setelah memastikan **database yang dipakai server itu lokal**. API di localhost bisa tersambung ke database staging atau production. Tanpa `write`, hanya permintaan baca yang diuji. Untuk form di browser, isi `write` pada alamat halamannya, dan pastikan database di belakang API-nya juga lokal.
 
 Tiga isian berikut opsional dan hanya diterima untuk alamat lokal.
 
@@ -81,7 +81,7 @@ Cara menguji yang terbukti disimpan di `docs/knowledge/<svc>/qa.md`, sehingga pe
 ## Batas
 
 - Guard menolak curl, halaman, dan skrip browser yang menuju alamat selain lokal, terdaftar, atau disebut user. Pemeriksaannya mengenali pola perintah dan bukan sandbox. Klik tautan ke situs lain dibatasi lewat instruksi agent.
-- Shell `soren-qa` hanya menerima `curl` dengan opsi dasar, perintah baca, dan `harness.mjs qa`. `wget`, proxy, pengalihan otomatis, dan menulis di luar lampiran topik atau `/tmp/` ditolak.
+- Shell `soren-qa` hanya menerima `curl` dengan opsi dasar, perintah baca, dan `harness.mjs qa`. Bentuk yang tidak bisa diperiksa dengan pasti ditolak: subshell, heredoc, variabel tanpa kutip, dan variabel di depan perintah. Menulis hanya ke lampiran topik atau `/tmp/`.
 - Tab yang pernah membuka alamat luar tetap hanya-lihat. Untuk uji lokal, agent membuka tab baru.
 - Token dibaca dari `~/.secrets` (S-07). Kata sandi hanya diketik untuk akun uji di alamat lokal.
 - `soren-qa` tidak menyalakan service dan tidak mengubah kode. Orkestrator yang menjalankan `qa start`.

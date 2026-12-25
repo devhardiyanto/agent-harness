@@ -1,6 +1,5 @@
 // Menyalakan service lokal dari perintah yang didaftarkan user, lalu mematikan hanya yang dinyalakan di sini.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { readJson, writeAtomic } from './lib.mjs';
@@ -8,17 +7,29 @@ import { alive } from './qa.mjs';
 
 const dir = (root) => path.join(root, '.claude/state');
 const file = (root) => path.join(dir(root), 'qa-servers.json');
-// PID bisa dipakai ulang setelah komputer dinyalakan ulang.
-const boot = () => Math.round((Date.now() / 1000 - os.uptime()) / 60);
-const saved = (root) => Object.fromEntries(Object.entries(readJson(file(root), {}) ?? {}).filter(([, s]) => Math.abs(s.boot - boot()) <= 2));
-const running = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+const saved = (root) => readJson(file(root), {}) ?? {};
 
+// Waktu mulai proses, atau '' bila tidak berjalan. Nomor proses saja bisa sudah dipakai program lain.
+function startedAt(pid) {
+  if (process.platform === 'linux') {
+    try {
+      const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1).split(' ');
+      return stat[0] === 'Z' ? '' : stat[19];
+    } catch { return ''; }
+  }
+  const [cmd, args] = process.platform === 'win32'
+    ? ['powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${Number(pid)}).StartTime.Ticks`]] : ['ps', ['-o', 'lstart=', '-p', String(pid)]];
+  return (spawnSync(cmd, args, { encoding: 'utf8', windowsHide: true }).stdout ?? '').trim();
+}
+const running = (server) => !!server?.started && startedAt(server.pid) === server.started;
+
+// Nyalakan service dari qa.services.<svc>.start dan tunggu sampai alamatnya menjawab.
 export async function startServer(root, svc, entry, waitMs) {
   if (!entry?.start) return { ok: false, text: `perintah belum didaftarkan. Isi qa.services.${svc}.start` };
   if (await alive(entry.url)) return { ok: true, text: 'sudah hidup, tidak dinyalakan ulang' };
   const servers = saved(root);
   let failed = false;
-  if (!servers[svc] || !running(servers[svc].pid)) {
+  if (!running(servers[svc])) {
     fs.mkdirSync(dir(root), { recursive: true });
     const log = fs.openSync(path.join(dir(root), `qa-${svc}.log`), 'w');
     const child = spawn(entry.start, { cwd: root, shell: true, detached: true, windowsHide: true, stdio: ['ignore', log, log] });
@@ -26,7 +37,7 @@ export async function startServer(root, svc, entry, waitMs) {
     child.on('exit', (code) => { failed = code !== 0; });
     child.unref();
     fs.closeSync(log);
-    servers[svc] = { pid: child.pid, boot: boot() };
+    servers[svc] = { pid: child.pid, started: startedAt(child.pid) };
     writeAtomic(file(root), JSON.stringify(servers));
   }
   const log = `.claude/state/qa-${svc}.log`;
@@ -39,19 +50,18 @@ export async function startServer(root, svc, entry, waitMs) {
   return { ok: false, text: `masih menyala. Jalankan lagi perintah yang sama, atau baca ${log}` };
 }
 
-export function stopServer(root, svc) {
-  const servers = saved(root);
-  const pid = servers[svc]?.pid;
-  if (!pid) return { ok: true, text: 'tidak dinyalakan oleh harness, dibiarkan' };
-  delete servers[svc];
-  if (!running(pid)) {
-    writeAtomic(file(root), JSON.stringify(servers));
-    return { ok: true, text: 'perintah awalnya sudah selesai. Bila server masih hidup, matikan sendiri' };
-  }
-  let stopped = true;
-  if (process.platform === 'win32') stopped = spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }).status === 0;
-  else { try { process.kill(-pid, 'SIGTERM'); } catch { stopped = false; } }
-  if (!stopped) return { ok: false, text: `gagal dimatikan. Hentikan proses ${pid} secara manual` };
-  writeAtomic(file(root), JSON.stringify(servers));
-  return { ok: true, text: 'dimatikan' };
+// Matikan service yang dinyalakan startServer. Catatannya dihapus setelah prosesnya benar-benar berhenti.
+export async function stopServer(root, svc) {
+  const server = saved(root)[svc];
+  if (!server) return { ok: true, text: 'tidak dinyalakan oleh harness, dibiarkan' };
+  const forget = (text) => {
+    const { [svc]: _, ...rest } = saved(root);
+    writeAtomic(file(root), JSON.stringify(rest));
+    return { ok: true, text };
+  };
+  if (!running(server)) return forget('perintah awalnya sudah selesai. Bila server masih hidup, matikan sendiri');
+  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(server.pid), '/T', '/F'], { windowsHide: true });
+  else { try { process.kill(-server.pid, 'SIGTERM'); } catch { /* berhenti lebih dulu */ } }
+  for (let i = 0; i < 20 && running(server); i++) await new Promise((done) => { setTimeout(done, 250); });
+  return running(server) ? { ok: false, text: `masih hidup setelah diminta berhenti. Hentikan proses ${server.pid} secara manual` } : forget('dimatikan');
 }
