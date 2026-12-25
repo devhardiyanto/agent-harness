@@ -22,7 +22,8 @@ export function qaWriteReason(root, file, cwd = root) {
 export function qaShellReason(root, cfg, payload, cmd) {
   const harness = path.join(root, '.claude/hooks/harness.mjs');
   const cwd = payload.cwd || root;
-  const [node, script = '', qa, sub, file, ...rest] = /^[\w ./:"@+-]+$/.test(cmd.trim()) ? words(cmd) : [];
+  // "~" di tengah nama tidak diuraikan shell, mis. RUNNER~1 di Windows.
+  const [node, script = '', qa, sub, file, ...rest] = /^(?:[\w ./:"@+-]|(?<=\w)~)+$/.test(cmd.trim()) ? words(cmd) : [];
   const ours = node === 'node' && qa === 'qa' && !rest.length && !path.relative(harness, path.resolve(cwd, nativePath(script)));
   const status = !file && !/^(?:start|stop)$/.test(sub);
   if (!ours || (sub !== 'kirim' && !status)) {

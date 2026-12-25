@@ -37,6 +37,8 @@ test('T-14: shell QA hanya menerima perintah harness.mjs qa', () => {
     'node .claude/hooks/harness.mjs qa start', 'node .claude/hooks/harness.mjs qa stop api', 'node .claude/hooks/harness.mjs qa api; rm a', 'node .claude/hooks/harness.mjs qa\nrm a', 'node .claude/hooks/harness.mjs qa st\\art',
     'node .claude/hooks/harness.mjs qa "$x"', 'node .claude/hooks/harness.mjs qa $(rm a)', 'node .claude/hooks/harness.mjs qa > a.js', 'X=1 node .claude/hooks/harness.mjs qa', '']) assert.match(shell(cmd) ?? 'diizinkan', /shell QA hanya untuk/, cmd);
   assert.match(shell('node .claude/hooks/harness.mjs qa', { ...s.payload, cwd: os.tmpdir() }) ?? 'diizinkan', /shell QA hanya untuk/);
+  assert.equal(qaShellReason('/r/A~1', cfg, { ...s.payload, cwd: '/r/A~1' }, 'node /r/A~1/.claude/hooks/harness.mjs qa'), null);
+  assert.match(shell('node ~/.claude/hooks/harness.mjs qa'), /shell QA hanya untuk/);
   assert.match(shell('node .claude/hooks/harness.mjs qa kirim'), /sebutkan berkas/);
   assert.match(shell(`node .claude/hooks/harness.mjs qa kirim ${LAMPIRAN}/tidak-ada.json`), /tidak terbaca/);
   assert.match(send(s, [{ url: 'http://localhost:8000' }], 'source-code/uji.json'), /lampiran/);
