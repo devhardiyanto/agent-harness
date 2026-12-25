@@ -349,7 +349,9 @@ test('T-15: satu sesi memakai Chrome atau server pada satu waktu', async (t) => 
   // Lewat waktu, tanda tetap berlaku selama servernya hidup.
   const expire = () => wr(root, '.claude/state/pakai-api.json', JSON.stringify({ ...jr(root, '.claude/state/pakai-api.json'), until: 1 }));
   expire();
-  assert.match(as('sesi-b', 'start', 'api'), /Boleh dipakai menguji/);
+  assert.match(as('sesi-b', 'start', 'api'), /boleh dipakai menguji.*sesi sesi-a/);
+  assert.match(as('sesi-a', 'pakai', 'api', 'uji login'), /selama servernya hidup/);
+  expire();
   for (const verb of ['stop', 'lepas']) assert.match(as('sesi-b', verb, 'api'), /selama servernya hidup/);
   assert.match(as('sesi-b', 'api'), /selama servernya hidup/);
   // Server mati: masa bersiap masih melindungi tanda, sesudahnya sesi lain boleh mulai.
@@ -362,6 +364,10 @@ test('T-15: satu sesi memakai Chrome atau server pada satu waktu', async (t) => 
   assert.match(as('sesi-b', 'start', 'api'), /api: hidup/);
   assert.match(as('sesi-b', 'stop', 'api'), /dimatikan/);
   assert.match(as('sesi-b', 'stop', 'api'), /tidak dinyalakan/);
+  // Server sesi lain yang belum menjawab tidak disebut hidup.
+  wr(root, '.claude/state/pakai-api.json', JSON.stringify({ session: 'sesi-a', purpose: 'server lokal', until: Date.now() + 60000 }));
+  assert.doesNotMatch(as('sesi-b', 'start', 'api'), /boleh dipakai/);
+  as('sesi-a', 'lepas', 'api');
   const slow = await startServer(root, 'api', { url: `http://127.0.0.1:${port}`, start: 'node -e "setTimeout(() => {}, 20000)"' }, 1500);
   assert.equal(slow.starting, true);
 });

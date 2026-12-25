@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { table } from './format.mjs';
-import { qaRows, qaStatus } from './qa.mjs';
+import { alive, qaRows, qaStatus } from './qa.mjs';
 import { permitFile, readPlan, sendPlan } from './qa-kirim.mjs';
 import { heldByOther, holder, inUse, release, take } from './qa-pakai.mjs';
 import { serverUp, startServer, stopServer } from './qa-server.mjs';
@@ -30,7 +30,7 @@ export async function qaCli(root, cfg, args, die) {
       const marked = holder(root, s, up);
       // Sepuluh menit menutup masa bersiap. Sesudahnya tanda berlaku selama servernya hidup.
       const reason = starting ? take(root, s, session, { minutes: 10, up }) : heldByOther(root, s, session, up);
-      if (reason && starting && up) return { ok: true, text: 'sudah hidup, dinyalakan sesi lain. Boleh dipakai menguji, jangan dimatikan' };
+      if (reason && starting && await alive(cfg.qa.services[s]?.url)) return { ok: true, text: `sudah menjawab, boleh dipakai menguji tetapi jangan dimatikan. ${reason}` };
       if (reason) return { ok: false, text: reason };
       const result = starting ? await startServer(root, s, cfg.qa.services[s], 100000) : await stopServer(root, s, cfg.qa.services[s]);
       // Start yang gagal hanya menghapus tanda buatannya sendiri.
