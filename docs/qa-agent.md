@@ -84,7 +84,7 @@ Cara menguji yang terbukti disimpan di `docs/knowledge/<svc>/qa.md`, sehingga pe
 - Guard menolak permintaan API dan halaman yang menuju alamat selain lokal, terdaftar, atau disebut user. Guard bukan sandbox. Klik tautan ke situs lain dibatasi lewat instruksi agent.
 - Shell `soren-qa` hanya menerima `harness.mjs qa` dan `harness.mjs qa kirim <berkas>`. Guard memeriksa tiap alamat di berkas itu sebelum dikirim, lalu memberi izin sekali pakai untuk isi berkas tersebut.
 - Permintaan serentak dihitung sebagai uji tulis.
-- Skrip halaman hanya boleh memakai nama yang dikenal untuk mengukur (`qa-script.mjs`), dan mengeklik di alamat yang boleh ditulis. Permintaan dan pengisian form punya tool sendiri.
+- Skrip halaman hanya punya satu bentuk tetap untuk mengukur elemen (`qa-script.mjs`). Klik, form, dan permintaan punya tool sendiri.
 - Rahasia di bukti disamarkan dari nilai yang dipakai dan nama field. Token baru di jawaban yang bukan JSON tidak dikenali.
 - Permintaan baca ke path yang sama lebih dari 5 kali dihitung sebagai uji tulis.
 - Menyebut sebuah host membuka semua port dan protokolnya, juga dalam kalimat larangan.

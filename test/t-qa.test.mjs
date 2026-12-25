@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { hook, hx, jr, project, wr } from './helpers.mjs';
 import { qaBrowserReason, qaShellReason, qaWriteReason } from '../kernel/.claude/hooks/guard-qa.mjs';
+import { EXAMPLE } from '../kernel/.claude/hooks/qa-script.mjs';
 import { mentioned, webUrl } from '../kernel/.claude/hooks/qa-scope.mjs';
 
 const cfg = { qa: { services: {
@@ -71,7 +72,7 @@ test('T-14: qa kirim mengirim, menyimpan nilai, dan menyamarkan rahasia di bukti
       if (req.url === '/pindah') { res.writeHead(302, { location: 'http://contoh.test/' }); return res.end(); }
       if (req.url === '/keluar') { res.setHeader('set-cookie', 'sesi=deleted; Max-Age=0'); return res.end('{}'); }
       res.setHeader('set-cookie', 'sesi=cookie-rahasia-1; HttpOnly');
-      if (req.url === '/php') return res.end(`{"nomor":1234567890,"token":987654321,"kunci":"token\\/rahasia-2","tokens":{"refresh":"segar-rahasia-3"},"token_count":5,"gema":${JSON.stringify(`Bearer ${req.headers['x-sandi']}`)}}`);
+      if (req.url === '/php') return res.end(`{"nomor":1234567890,"token":987654321,"kunci":"token\\/rahasia-2","tokens":{"refresh":"segar-rahasia-3"},"token_count":5,"session":{"judul":"Kelas A"},"errors":{"password":["wajib diisi"]},"gema":${JSON.stringify(`Bearer ${req.headers['x-sandi']}`)}}`);
       res.end(JSON.stringify({ data: { token: 'token-rahasia-1', id: 'a/b' }, gema: body }));
     });
   });
@@ -109,7 +110,7 @@ test('T-14: qa kirim mengirim, menyimpan nilai, dan menyamarkan rahasia di bukti
   assert.deepEqual(rows.map((r) => r.status), [200, 200, 302, 200, 200, 200, 200, 200, 200, 'galat']);
   assert.equal(JSON.parse(seen[0].body).sandi, 'sandi"uji-1');
   assert.deepEqual([seen[1].url, seen[1].auth, seen[1].cookie], ['/a/a%2Fb', 'Bearer token-rahasia-1', 'sesi=cookie-rahasia-1']);
-  assert.equal(rows[6].isi.token_count, 5);
+  assert.deepEqual([rows[6].isi.token_count, rows[6].isi.session.judul, rows[6].isi.errors.password[0]], [5, 'Kelas A', 'wajib diisi']);
   assert.match(rows[0].simpan, /kosong tidak ditemukan/);
   assert.deepEqual([seen[7].cookie, seen[8].cookie], ['sesi=cookie-rahasia-1', undefined]);
   assert.match(rows[9].isi, /hilang.*belum tersimpan/);
@@ -146,6 +147,9 @@ test('T-14: hanya pesan user sendiri yang membuka alamat', () => {
     [typed(long), false],
     [typed('email a@situs.test'), false],
     [typed('baca situs.test.md'), false],
+    ...['`https://situs.test`', '**https://situs.test**', '[https://situs.test]', 'https://b.test,https://situs.test', 'https://situs.test…', '(http://www.situs.test:8080/a)'].map((text) => [typed(text), true]),
+    [typed('cek https://lain.test/?next=https://situs.test'), false],
+    [typed('cek https://situs.test@lain.test'), false],
     [typed('cek https://lain.test/?next=situs.test'), false],
     [typed('cek https://lain.test/situs.test'), false],
     [typed('cek https://lain.test/#situs.test,situs.test'), false],
@@ -185,11 +189,10 @@ test('T-14: browser QA hanya melihat di luar lokal, bukti hanya ke lampiran', ()
   for (const text of ['fetch("/api")', 'location.href="https:"+"/"+"/contoh.test"', 'location.host = x', 'window.open("a")', 'new XMLHttpRequest()', 'import("a")', 'axios.post("https://contoh.test")', '$.post("a")',
     'document.body.innerHTML = "<img src=https://contoh.test>"', 'el.setAttribute("src", "a")', 'window["fetch"]("a")', '(1 ? fetch : 0)("a")', 'const f = fetch; f("a")', 'document.forms[0].submit()', '`${fetch("a")}`', 'document.defaultView.eval("a")', 'document.cookie', 'Object.values(window)[0]("a")', '[window].map((w) => w)', 'const l = window.location; l', ''])
     assert.match(run('javascript_tool', { tabId: 1, text }) ?? 'diizinkan', /qa kirim/, text);
-  const measures = ['// ukur\n[...document.querySelectorAll("a")].map((a) => a.href)', 'document.querySelector("h1").getBoundingClientRect().width', 'const w = document.documentElement; JSON.stringify({ w: w.scrollWidth, c: w.clientWidth })',
-    '[window.innerWidth, location.href]', 'const e = [...document.querySelectorAll("*")].filter((n) => n.getBoundingClientRect().right > innerWidth); return e.slice(0, 5).map((n) => [n.tagName, getComputedStyle(n).color])', 'document.querySelectorAll("li")[0].textContent'];
+  for (const text of ['for (location.href of ["https://contoh.test"]);', '[1].map((fetch) => 1); fetch("a")', '/"/; fetch("a")', '// ukur\rfetch("a")', 'location.href++', '[innerWidth]; fetch("a")', '[innerWidth]\nfetch("a")', '[...document.querySelectorAll("a")].map((e) => [e.click()])'])
+    assert.match(run('javascript_tool', { tabId: 1, text }) ?? 'diizinkan', /qa kirim/, text);
+  const measures = [EXAMPLE, `JSON.stringify(${EXAMPLE});`, '[window.innerWidth, location.href]', '[innerWidth, document.documentElement.scrollWidth]', '[...document.querySelectorAll("img[alt=\'\']")].slice(0, 20).map((e) => [e.src, e.complete, e.getAttribute("aria-label")])'];
   for (const text of measures) for (const tabId of [1, 2]) assert.equal(run('javascript_tool', { tabId, text }), null, text);
-  assert.equal(run('javascript_tool', { tabId: 1, text: 'document.querySelector("button").click()' }), null);
-  assert.match(run('javascript_tool', { tabId: 2, text: 'document.querySelector("button").click()' }), /hanya untuk mengukur/);
   assert.match(run('browser_batch', { actions: [{ name: 'navigate', input: { tabId: 1, url: 'https://contoh.test' } }] }), /belum disebut/);
   assert.match(run('browser_batch', { actions: [{ name: 'form_input', input: { tabId: 2 } }] }), /hanya dilihat/);
   assert.equal(qaWriteReason('/r', 'docs/topics/2026-01-01/a/lampiran/b-qa.md'), null);

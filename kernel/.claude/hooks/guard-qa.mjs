@@ -4,7 +4,7 @@ import path from 'node:path';
 import { nativePath, words } from './shell-words.mjs';
 import { posix } from './lib.mjs';
 import { permitFile, readPlan } from './qa-kirim.mjs';
-import { measuresOnly } from './qa-script.mjs';
+import { EXAMPLE, measuresOnly } from './qa-script.mjs';
 import { access, markTab, tabOpen, visitReason, webUrl } from './qa-scope.mjs';
 
 export const QA_AGENT = 'soren-qa';
@@ -36,7 +36,7 @@ export function qaShellReason(root, cfg, payload, cmd) {
   let plan; try { plan = readPlan(target); } catch (e) { return `${e.message} (T-14).`; }
   for (const r of plan.requests) {
     const reason = visitReason(root, cfg, payload, r.target, r.writes);
-    if (reason) return `${r.method} ${r.url}: ${reason}`;
+    if (reason) return `${r.method} ${r.url}${r.heavy ? ' (serentak, header metode, atau lebih dari 5 kali ke path yang sama)' : ''}: ${reason}`;
   }
   fs.mkdirSync(path.dirname(permitFile(root, plan.hash)), { recursive: true });
   fs.writeFileSync(permitFile(root, plan.hash), '');
@@ -71,11 +71,9 @@ export function qaBrowserReason(root, cfg, payload, tool = payload.tool_name, in
     if (!reason) markTab(root, payload, tab, access(root, cfg, payload, url) === 'write');
     return reason;
   }
-  const open = tabOpen(root, payload, tab);
-  if (name === 'javascript_tool') {
-    return measuresOnly(String(input.text ?? input.code ?? ''), open) ? null
-      : 'skrip halaman hanya untuk mengukur: querySelector, getBoundingClientRect, getComputedStyle, textContent, map, dan sejenisnya, tanpa penugasan.'
-        + ' Kirim permintaan lewat harness.mjs qa kirim. Isi form dan pindah halaman lewat tool browser (T-14).';
+  if (name === 'javascript_tool' && !measuresOnly(String(input.text ?? input.code ?? ''))) {
+    return `skrip halaman hanya untuk mengukur, dalam bentuk ini: ${EXAMPLE} atau [innerWidth, document.documentElement.scrollWidth].`
+      + ' Klik, isi form, dan pindah halaman lewat tool browser. Permintaan lewat harness.mjs qa kirim (T-14).';
   }
-  return changesPage(name, input) && !open ? READ_ONLY : null;
+  return changesPage(name, input) && !tabOpen(root, payload, tab) ? READ_ONLY : null;
 }

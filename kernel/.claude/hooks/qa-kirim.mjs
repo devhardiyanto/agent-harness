@@ -36,8 +36,8 @@ export function readPlan(file) {
     // Header ini membuat server memperlakukan GET sebagai metode lain. Banyak ulangan membebani server.
     const place = url.origin + url.pathname;
     turns[place] = (turns[place] ?? 0) + repeat;
-    const heavy = r.serentak || turns[place] > 5 || Object.keys(r.header ?? {}).some((k) => /method/i.test(k));
-    return { ...r, target: url, method, repeat, writes: !!heavy || !['GET', 'HEAD', 'OPTIONS'].includes(method) };
+    const heavy = !!r.serentak || turns[place] > 5 || Object.keys(r.header ?? {}).some((k) => /method/i.test(k));
+    return { ...r, target: url, method, repeat, heavy, writes: heavy || !['GET', 'HEAD', 'OPTIONS'].includes(method) };
   });
   if (requests.reduce((n, r) => n + r.repeat, 0) > MAX) throw new Error(`maksimal ${MAX} permintaan per berkas`);
   return { requests, hash: createHash('sha256').update(text).digest('hex').slice(0, 32) };
@@ -70,12 +70,20 @@ function pick(from, response, body, jar) {
   return from.split('.').reduce((v, k) => v?.[k], parse(body));
 }
 
-const SENSITIVE = /token|jwt|otp|password|passwd|sandi|secret|session|api_?key|authorization|cookie/i;
+const CREDENTIAL = /token|jwt|otp|password|passwd|sandi|secret|api_?key|authorization|cookie/i;
+const SENSITIVE = new RegExp(`${CREDENTIAL.source}|session`, 'i');
 
 // Samarkan nilai rahasia per teks, sebelum menjadi JSON, supaya bentuk escape apa pun ikut tersamar.
 function mask(value, hidden, sensitive = false) {
   if (Array.isArray(value)) return value.map((v) => mask(v, hidden, sensitive));
-  if (record(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, mask(v, hidden, sensitive || (SENSITIVE.test(k) && !/count$/i.test(k)))]));
+  if (record(value)) {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => {
+      // Pesan validasi di bawah errors bukan rahasia, walau nama fieldnya password.
+      if (sensitive === null || /^errors?$/i.test(k)) return [k, mask(v, hidden, null)];
+      const own = (v !== null && typeof v === 'object' ? CREDENTIAL : SENSITIVE).test(k) && !/count$/i.test(k);
+      return [k, mask(v, hidden, sensitive || own)];
+    }));
+  }
   if (value === null || typeof value === 'boolean') return value;
   if ((sensitive && value) || (typeof value === 'number' && hidden.includes(String(value)))) return '***';
   if (typeof value === 'number') return value;

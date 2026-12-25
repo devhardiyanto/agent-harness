@@ -39,11 +39,12 @@ function saidByUser(line, host) {
   const text = typeof content === 'string' ? content : Array.isArray(content) ? content.filter((p) => p?.type === 'text').map((p) => p.text).join('\n') : '';
   const escaped = host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const words = ownWords(text);
-  const LINK = /https?:\/\/[^\s"'<>()]+/gi;
-  if ((words.match(LINK) ?? []).some((u) => { const link = webUrl(u.replace(/[.,;:!?]+$/, '')); return link && bare(link.hostname) === host; })) return true;
+  // Hanya awal tautan yang dibaca, supaya tanda baca atau markdown di belakangnya tidak mengubah host.
+  const links = words.matchAll(/(?<![\w=/?&#%])https?:\/\/(\[[\da-f:]+\]|[\w.-]*[\w-])(?::\d+)?(?![\w@\\])/gi);
+  if ([...links].some((m) => bare(m[1]) === host)) return true;
   // "README.md" dan kata tunggal baru dihitung sebagai alamat bila ditulis dengan http(s)://.
   if (!host.includes('.') || FILE_NAME.test(host)) return false;
-  return new RegExp(`(?:^|[^\\w.@/=-])(?:www\\.)?${escaped}(?![\\w-]|\\.\\w)`, 'i').test(words.replace(LINK, ' '));
+  return new RegExp(`(?:^|[^\\w.@/=-])(?:www\\.)?${escaped}(?![\\w-]|\\.\\w)`, 'i').test(words.replace(/https?:\/\/\S+/gi, ' '));
 }
 
 // Apakah user menyebut host ini di sesi berjalan? Yang sudah ditemukan disimpan.

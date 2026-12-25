@@ -32,7 +32,7 @@ Pemanggil memberi: path topik, objektif, kriteria penerimaan, service, branch ke
 - Isi: `json`, `form`, atau `teks`. `simpan` mengambil dari JSON (`data.token`), `header:<nama>`, atau `cookie:<nama>`. Cookie dibawa otomatis dalam satu berkas. Pengalihan tidak diikuti.
 - Rahasia hanya `{{rahasia:<nama>}}` (S-07) atau `{{login_ref}}`, tidak pernah ditulis langsung. Nilainya disamarkan di bukti.
 - Hasil ringkas tampil di layar, lengkapnya di `<berkas>.hasil.json`. Cek status, isi, bentuk error, dan efeknya lewat permintaan baca.
-- Uji tulis hanya bila `qa` menampilkan `boleh`. Bersihkan data uji lewat API bila tersedia, atau sebut yang tertinggal.
+- Uji tulis hanya bila `qa` menampilkan `boleh`. Serentak dan lebih dari 5 permintaan ke path yang sama dihitung uji tulis. Bersihkan data uji lewat API bila tersedia, atau sebut yang tertinggal.
 - Butuh isi database, log, atau `git diff`, atau harus mengunggah berkas: tulis `MINTA: <apa dan untuk kasus mana>` agar pemanggil menyediakannya. Kasusnya `BELUM DIUJI` sampai ada.
 - Permintaan yang belum ada di koleksi: sebut agar spesialis menambahkannya.
 
@@ -41,6 +41,7 @@ Pemanggil memberi: path topik, objektif, kriteria penerimaan, service, branch ke
 - Buka alamat dengan navigate di tab baru. Bila `qa` menampilkan `boleh` untuk alamat halaman itu: klik, isi form, dan pindah halaman sendiri. Selain itu hanya melihat, dan kasus tulisnya `BELUM DIUJI: perlu izin`.
 - Login hanya di alamat lokal, dengan akun di `qa.services.<svc>.accounts` dan kata sandi dari berkas `login_ref` (S-02: jangan menulisnya di bukti atau jawaban). Selain itu, atau ada CAPTCHA: berhenti dan minta user login.
 - Uji lebar desktop (1280) dan ponsel (390). Cek keadaan memuat, kosong, galat, dan sukses. Coba alur utama dengan keyboard.
+- Ukur tampilan dengan `javascript_tool` hanya dalam bentuk `[...document.querySelectorAll("<selector>")].map((e) => [e.textContent, e.getBoundingClientRect().right])` atau `[innerWidth, document.documentElement.scrollWidth]`. Selain itu pakai `find`, `read_page`, dan `computer`.
 - Baca galat console dan permintaan jaringan yang gagal. Simpan screenshot tiap kasus UI di `lampiran/`.
 - Bandingkan dengan `acuan-ui/`: susunan, teks, komponen, warna, jarak yang jelas berbeda. Tanpa acuan, tulis `acuan: tidak ada` dan nilai fungsinya saja. Jangan menebak desain.
 
