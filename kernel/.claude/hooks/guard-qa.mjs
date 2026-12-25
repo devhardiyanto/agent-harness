@@ -56,7 +56,8 @@ function changesPage(name, input) {
 // Alasan menolak satu aksi Claude in Chrome, atau null.
 export function qaBrowserReason(root, cfg, payload, tool = payload.tool_name, input = payload.tool_input) {
   const name = tool.replace(BROWSER_TOOL, '');
-  if (Array.isArray(input.actions)) {
+  if (name === 'browser_batch') {
+    if (!Array.isArray(input.actions)) return 'browser_batch butuh daftar actions (T-14).';
     for (const step of input.actions) {
       const reason = qaBrowserReason(root, cfg, payload, String(step?.name ?? step?.tool ?? ''), step?.input ?? step ?? {});
       if (reason) return reason;
@@ -68,8 +69,8 @@ export function qaBrowserReason(root, cfg, payload, tool = payload.tool_name, in
     const url = webUrl(input.url);
     if (!url) return 'tulis URL lengkap, mis. http://localhost:3000/masuk atau https://contoh.com (T-14).';
     const reason = visitReason(root, cfg, payload, url);
-    if (!reason) markTab(root, payload, tab, access(root, cfg, payload, url) === 'write');
-    return reason;
+    if (reason) return reason;
+    if (name === 'navigate') markTab(root, payload, tab, access(root, cfg, payload, url) === 'write');
   }
   if (name === 'javascript_tool' && !measuresOnly(String(input.text ?? input.code ?? ''))) {
     return `skrip halaman hanya untuk mengukur, dalam bentuk ini: ${EXAMPLE} atau [innerWidth, document.documentElement.scrollWidth].`

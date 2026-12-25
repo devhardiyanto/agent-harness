@@ -39,9 +39,10 @@ function saidByUser(line, host) {
   const text = typeof content === 'string' ? content : Array.isArray(content) ? content.filter((p) => p?.type === 'text').map((p) => p.text).join('\n') : '';
   const escaped = host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const words = ownWords(text);
-  // Hanya awal tautan yang dibaca, supaya tanda baca atau markdown di belakangnya tidak mengubah host.
-  const links = words.matchAll(/(?<![\w=/?&#%])https?:\/\/(\[[\da-f:]+\]|[\w.-]*[\w-])(?::\d+)?(?![\w@\\])/gi);
-  if ([...links].some((m) => bare(m[1]) === host)) return true;
+  // Hanya awal tiap tautan yang dibaca. Alamat di dalam path atau query tautan lain tidak dihitung.
+  const links = words.match(/https?:\/\/(?:\[[\da-f:]+\])?[^\s"'`<>*|,;…()[\]]*/gi) ?? [];
+  const START = /^https?:\/\/(\[[\da-f:]+\]|[\w.-]*[\da-z-])(?::\d+)?(?=$|[/?#]|[.:!}_~]+$)/i;
+  if (links.some((link) => bare(START.exec(link)?.[1] ?? '') === host)) return true;
   // "README.md" dan kata tunggal baru dihitung sebagai alamat bila ditulis dengan http(s)://.
   if (!host.includes('.') || FILE_NAME.test(host)) return false;
   return new RegExp(`(?:^|[^\\w.@/=-])(?:www\\.)?${escaped}(?![\\w-]|\\.\\w)`, 'i').test(words.replace(/https?:\/\/\S+/gi, ' '));

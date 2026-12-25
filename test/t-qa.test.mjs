@@ -72,7 +72,7 @@ test('T-14: qa kirim mengirim, menyimpan nilai, dan menyamarkan rahasia di bukti
       if (req.url === '/pindah') { res.writeHead(302, { location: 'http://contoh.test/' }); return res.end(); }
       if (req.url === '/keluar') { res.setHeader('set-cookie', 'sesi=deleted; Max-Age=0'); return res.end('{}'); }
       res.setHeader('set-cookie', 'sesi=cookie-rahasia-1; HttpOnly');
-      if (req.url === '/php') return res.end(`{"nomor":1234567890,"token":987654321,"kunci":"token\\/rahasia-2","tokens":{"refresh":"segar-rahasia-3"},"token_count":5,"session":{"judul":"Kelas A"},"errors":{"password":["wajib diisi"]},"gema":${JSON.stringify(`Bearer ${req.headers['x-sandi']}`)}}`);
+      if (req.url === '/php') return res.end(`{"nomor":1234567890,"token":987654321,"kunci":"token\\/rahasia-2","tokens":{"refresh":"segar-rahasia-3"},"token_count":5,"session":{"judul":"Kelas A"},"errors":{"password":["wajib diisi"]},"error":{"access_token":"rahasia-4","config":{"headers":{"Authorization":"rahasia-5"}}},"user_session":{"id":"rahasia-6"},"gema":${JSON.stringify(`Bearer ${req.headers['x-sandi']}`)}}`);
       res.end(JSON.stringify({ data: { token: 'token-rahasia-1', id: 'a/b' }, gema: body }));
     });
   });
@@ -114,7 +114,7 @@ test('T-14: qa kirim mengirim, menyimpan nilai, dan menyamarkan rahasia di bukti
   assert.match(rows[0].simpan, /kosong tidak ditemukan/);
   assert.deepEqual([seen[7].cookie, seen[8].cookie], ['sesi=cookie-rahasia-1', undefined]);
   assert.match(rows[9].isi, /hilang.*belum tersimpan/);
-  for (const secret of ['uji-1', 'token-rahasia-1', 'cookie-rahasia-1', 'rahasia-2', 'rahasia-3', '1234567890', '987654321']) assert.ok(!text.includes(secret) && !JSON.stringify(rows).includes(secret), secret);
+  for (const secret of ['uji-1', 'token-rahasia-1', 'cookie-rahasia-1', 'rahasia-2', 'rahasia-3', 'rahasia-4', 'rahasia-5', 'rahasia-6', '1234567890', '987654321']) assert.ok(!text.includes(secret) && !JSON.stringify(rows).includes(secret), secret);
   assert.notEqual((await run()).code, 0, 'izin hanya sekali pakai');
   assert.equal(allow(), 0);
   wr(root, file, JSON.stringify({ permintaan: [{ url: 'https://contoh.test' }] }));
@@ -147,9 +147,9 @@ test('T-14: hanya pesan user sendiri yang membuka alamat', () => {
     [typed(long), false],
     [typed('email a@situs.test'), false],
     [typed('baca situs.test.md'), false],
-    ...['`https://situs.test`', '**https://situs.test**', '[https://situs.test]', 'https://b.test,https://situs.test', 'https://situs.test…', '(http://www.situs.test:8080/a)'].map((text) => [typed(text), true]),
+    ...['`https://situs.test`', '**https://situs.test**', '[https://situs.test]', 'https://b.test,https://situs.test', 'https://situs.test…', '[situs](https://situs.test)', 'URL=https://situs.test', 'staging/https://situs.test', '_https://situs.test._', '(http://www.situs.test:8080/a)'].map((text) => [typed(text), true]),
     [typed('cek https://lain.test/?next=https://situs.test'), false],
-    [typed('cek https://situs.test@lain.test'), false],
+    [typed('cek https://situs.test@lain.test https://situs.test:80@lain.test https://situs.testé/ https://situs.test\\@lain.test'), false],
     [typed('cek https://lain.test/?next=situs.test'), false],
     [typed('cek https://lain.test/situs.test'), false],
     [typed('cek https://lain.test/#situs.test,situs.test'), false],
@@ -189,10 +189,16 @@ test('T-14: browser QA hanya melihat di luar lokal, bukti hanya ke lampiran', ()
   for (const text of ['fetch("/api")', 'location.href="https:"+"/"+"/contoh.test"', 'location.host = x', 'window.open("a")', 'new XMLHttpRequest()', 'import("a")', 'axios.post("https://contoh.test")', '$.post("a")',
     'document.body.innerHTML = "<img src=https://contoh.test>"', 'el.setAttribute("src", "a")', 'window["fetch"]("a")', '(1 ? fetch : 0)("a")', 'const f = fetch; f("a")', 'document.forms[0].submit()', '`${fetch("a")}`', 'document.defaultView.eval("a")', 'document.cookie', 'Object.values(window)[0]("a")', '[window].map((w) => w)', 'const l = window.location; l', ''])
     assert.match(run('javascript_tool', { tabId: 1, text }) ?? 'diizinkan', /qa kirim/, text);
-  for (const text of ['for (location.href of ["https://contoh.test"]);', '[1].map((fetch) => 1); fetch("a")', '/"/; fetch("a")', '// ukur\rfetch("a")', 'location.href++', '[innerWidth]; fetch("a")', '[innerWidth]\nfetch("a")', '[...document.querySelectorAll("a")].map((e) => [e.click()])'])
+  for (const text of ['for (location.href of ["https://contoh.test"]);', '[1].map((fetch) => 1); fetch("a")', '/"/; fetch("a")', '// ukur\rfetch("a")', 'location.href++', '[innerWidth]; fetch("a")', '[...document.querySelectorAll("input")].map((e) => [e.value])', '[innerWidth]\nfetch("a")', '[...document.querySelectorAll("a")].map((e) => [e.click()])'])
     assert.match(run('javascript_tool', { tabId: 1, text }) ?? 'diizinkan', /qa kirim/, text);
   const measures = [EXAMPLE, `JSON.stringify(${EXAMPLE});`, '[window.innerWidth, location.href]', '[innerWidth, document.documentElement.scrollWidth]', '[...document.querySelectorAll("img[alt=\'\']")].slice(0, 20).map((e) => [e.src, e.complete, e.getAttribute("aria-label")])'];
   for (const text of measures) for (const tabId of [1, 2]) assert.equal(run('javascript_tool', { tabId, text }), null, text);
+  // Field tambahan tidak boleh melewati pemeriksaan tool aslinya.
+  for (const extra of [{ url: 'https://situs.test' }, { actions: [] }]) {
+    assert.match(run('javascript_tool', { tabId: 2, text: 'fetch("/x")', ...extra }) ?? 'diizinkan', /qa kirim/);
+    assert.match(run('form_input', { tabId: 2, ref: 'a', value: 'b', ...extra }) ?? 'diizinkan', /hanya dilihat/);
+    assert.match(run('computer', { tabId: 2, action: 'type', text: 'b', ...extra }) ?? 'diizinkan', /hanya dilihat/);
+  }
   assert.match(run('browser_batch', { actions: [{ name: 'navigate', input: { tabId: 1, url: 'https://contoh.test' } }] }), /belum disebut/);
   assert.match(run('browser_batch', { actions: [{ name: 'form_input', input: { tabId: 2 } }] }), /hanya dilihat/);
   assert.equal(qaWriteReason('/r', 'docs/topics/2026-01-01/a/lampiran/b-qa.md'), null);

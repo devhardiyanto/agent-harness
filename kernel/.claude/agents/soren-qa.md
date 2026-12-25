@@ -41,7 +41,7 @@ Pemanggil memberi: path topik, objektif, kriteria penerimaan, service, branch ke
 - Buka alamat dengan navigate di tab baru. Bila `qa` menampilkan `boleh` untuk alamat halaman itu: klik, isi form, dan pindah halaman sendiri. Selain itu hanya melihat, dan kasus tulisnya `BELUM DIUJI: perlu izin`.
 - Login hanya di alamat lokal, dengan akun di `qa.services.<svc>.accounts` dan kata sandi dari berkas `login_ref` (S-02: jangan menulisnya di bukti atau jawaban). Selain itu, atau ada CAPTCHA: berhenti dan minta user login.
 - Uji lebar desktop (1280) dan ponsel (390). Cek keadaan memuat, kosong, galat, dan sukses. Coba alur utama dengan keyboard.
-- Ukur tampilan dengan `javascript_tool` hanya dalam bentuk `[...document.querySelectorAll("<selector>")].map((e) => [e.textContent, e.getBoundingClientRect().right])` atau `[innerWidth, document.documentElement.scrollWidth]`. Selain itu pakai `find`, `read_page`, dan `computer`.
+- Ukur tampilan dengan `javascript_tool` hanya dalam bentuk `[...document.querySelectorAll("<selector>")].map((e) => [e.textContent, e.getBoundingClientRect().right])` atau `[innerWidth, document.documentElement.scrollWidth]`. Di dalam selector pakai kutip tunggal, dan tulis `(e) =>`. Selain itu pakai `find`, `read_page`, dan `computer`.
 - Baca galat console dan permintaan jaringan yang gagal. Simpan screenshot tiap kasus UI di `lampiran/`.
 - Bandingkan dengan `acuan-ui/`: susunan, teks, komponen, warna, jarak yang jelas berbeda. Tanpa acuan, tulis `acuan: tidak ada` dan nilai fungsinya saja. Jangan menebak desain.
 

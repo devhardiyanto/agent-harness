@@ -74,14 +74,15 @@ const CREDENTIAL = /token|jwt|otp|password|passwd|sandi|secret|api_?key|authoriz
 const SENSITIVE = new RegExp(`${CREDENTIAL.source}|session`, 'i');
 
 // Samarkan nilai rahasia per teks, sebelum menjadi JSON, supaya bentuk escape apa pun ikut tersamar.
-function mask(value, hidden, sensitive = false) {
+function mask(value, hidden, sensitive = false, validation = false) {
   if (Array.isArray(value)) return value.map((v) => mask(v, hidden, sensitive));
   if (record(value)) {
     return Object.fromEntries(Object.entries(value).map(([k, v]) => {
-      // Pesan validasi di bawah errors bukan rahasia, walau nama fieldnya password.
-      if (sensitive === null || /^errors?$/i.test(k)) return [k, mask(v, hidden, null)];
+      // Daftar pesan di bawah errors.<field> bukan rahasia, walau nama fieldnya password.
+      if (validation && Array.isArray(v) && v.every((m) => typeof m === 'string')) return [k, mask(v, hidden)];
       const own = (v !== null && typeof v === 'object' ? CREDENTIAL : SENSITIVE).test(k) && !/count$/i.test(k);
-      return [k, mask(v, hidden, sensitive || own)];
+      const inner = /session/i.test(k) && record(v) && v.id !== undefined ? { ...v, id: '***' } : v;
+      return [k, mask(inner, hidden, sensitive || own, /^errors$/i.test(k))];
     }));
   }
   if (value === null || typeof value === 'boolean') return value;
