@@ -1,72 +1,64 @@
-// T-14: batas agent QA. Alamat di luar lokal hanya dilihat, kecuali user mengizinkan uji tulis di qa.services.
-// Best-effort seperti guard lain: guard tidak tahu apakah sebuah tombol mengubah data. Itu dibatasi lewat instruksi agent.
+// T-14: batas agent QA. Bukan sandbox: guard tidak tahu apakah sebuah tombol mengubah data.
+import fs from 'node:fs';
 import path from 'node:path';
-import { segments, words } from './shell-words.mjs';
+import { nativePath, words } from './shell-words.mjs';
 import { posix } from './lib.mjs';
-import { access, isLocal, markTab, tabOpen, webUrl } from './qa-scope.mjs';
+import { permitFile, readPlan } from './qa-kirim.mjs';
+import { EXAMPLE, measuresOnly } from './qa-script.mjs';
+import { access, markTab, tabOpen, visitReason, webUrl } from './qa-scope.mjs';
 
 export const QA_AGENT = 'soren-qa';
 export const BROWSER_TOOL = /^mcp__claude-in-chrome__/;
-const URLS = /\bhttps?:\/\/[^\s"'`<>\\)]+/gi;
-const WRITE_FLAG = /^(?:-d|-F|-T|--data(?:-\w+)*|--json|--form(?:-\w+)*|--upload-file|--post-data|--post-file)(?:=|$)|^-[sSifkvgjN]*[dFT]/;
-const CLIENT = /^(?:curl|wget)(?:\.exe)?$/i;
-const OUTSIDE = 'alamat ini belum disebut user di sesi ini dan tidak terdaftar di qa.services. Minta user menyebut alamatnya di chat (T-14).';
-const READ_ONLY = 'halaman di luar lokal hanya dilihat: jangan mengisi, mengetik, mengunggah, atau menjalankan skrip.'
-  + ' Halaman lokal: buka alamatnya dengan navigate di tab baru. Selain itu catat BELUM DIUJI. User mengizinkan lewat qa.services.<svc>.write (T-14).';
+const READ_ONLY = 'halaman ini hanya dilihat: jangan mengisi, mengetik, atau mengunggah. Catat BELUM DIUJI.'
+  + ' Bila alamatnya sudah punya write: true di qa.services, buka lagi di tab baru (T-14).';
 
-function method(args) {
-  for (let i = 0; i < args.length; i++) {
-    const inline = /^(?:-[sSifkvgjN]*X|--request=|--method=)(.+)$/.exec(args[i]);
-    if (inline) return inline[1].toUpperCase();
-    if (/^-[sSifkvgjN]*X$|^--(?:request|method)$/.test(args[i])) return (args[i + 1] ?? '').toUpperCase();
-  }
-  const get = args.some((a) => ['-G', '--get', '-I', '--head'].includes(a));
-  return !get && args.some((a) => WRITE_FLAG.test(a)) ? 'POST' : 'GET';
+// Alasan menolak berkas yang akan ditulis QA, atau null.
+export function qaWriteReason(root, file, cwd = root) {
+  const rel = posix(path.relative(root, path.resolve(cwd, nativePath(file))));
+  return /^docs\/topics\/\d{4}-\d{2}-\d{2}\/[^/]+\/lampiran\/./.test(rel) ? null : 'soren-qa hanya menulis di docs/topics/<topik>/lampiran/ (T-14).';
 }
 
+// Shell QA hanya satu perintah harness tanpa tanda khusus, sehingga tidak ada tata bahasa shell yang perlu ditebak.
 export function qaShellReason(root, cfg, payload, cmd) {
-  for (const seg of segments(cmd)) {
-    const [name = '', ...args] = words(seg);
-    const program = posix(name).split('/').pop();
-    if (/^(?:bru|newman|httpie|http|https|xh)$/i.test(program) || (/^(?:npx|pnpx|bunx)$/i.test(program) && args.some((a) => /usebruno|newman/i.test(a)))) {
-      return 'soren-qa menjalankan koleksi API lewat curl agar alamat dan metodenya bisa diperiksa (T-14).';
-    }
-    if (!CLIENT.test(program)) {
-      if ((seg.match(URLS) ?? []).some((u) => !isLocal(webUrl(u)))) return 'akses jaringan ke alamat luar hanya lewat curl atau Claude in Chrome (T-14).';
-      continue;
-    }
-    // Isi permintaan dan header boleh memuat URL lain, mis. menguji pengalihan. Yang diperiksa tujuannya.
-    const targets = args.filter((a, i) => /^(?:--url=)?https?:/i.test(a) && !['-e', '--referer', '-H', '--header', '-d', '--data', '--json'].includes(args[i - 1]));
-    if (!targets.length) return 'tulis URL lengkap di perintah curl, mis. http://localhost:8000/api/x, tanpa variabel (T-14).';
-    if (args.some((a) => ['-L', '--location', '--location-trusted', '-K', '--config'].includes(a) || /^-[sSifkvgjN]*L/.test(a))) {
-      return 'curl QA tanpa -L atau --config: pengalihan bisa keluar dari alamat yang diizinkan (T-14).';
-    }
-    const writes = !['GET', 'HEAD', 'OPTIONS'].includes(method(args));
-    for (const target of targets) {
-      const url = webUrl(target.replace(/^--url=/, ''));
-      const level = url && access(root, cfg, payload, url);
-      if (!level) return OUTSIDE;
-      if (writes && level !== 'write') return 'uji tulis belum diizinkan untuk alamat ini. Catat BELUM DIUJI. User mengizinkannya lewat qa.services.<svc>.write (T-14).';
-    }
+  const harness = path.join(root, '.claude/hooks/harness.mjs');
+  const cwd = payload.cwd || root;
+  // "~" di tengah nama tidak diuraikan shell, mis. RUNNER~1 di Windows.
+  const [node, script = '', qa, sub, file, ...rest] = /^(?:[\w ./:"@+-]|(?<=\w)~)+$/.test(cmd.trim()) ? words(cmd) : [];
+  const ours = node === 'node' && qa === 'qa' && !rest.length && !path.relative(harness, path.resolve(cwd, nativePath(script)));
+  const status = !file && !/^(?:start|stop)$/.test(sub);
+  if (!ours || (sub !== 'kirim' && !status)) {
+    return `shell QA hanya untuk: node ${posix(harness)} qa [<service>], atau qa kirim <berkas.json di lampiran topik>.`
+      + ' Membaca berkas pakai Read, Grep, Glob. Menulis pakai Write (T-14).';
   }
+  if (sub !== 'kirim') return null;
+  const target = path.resolve(cwd, nativePath(file ?? ''));
+  const denied = file ? qaWriteReason(root, target) : 'sebutkan berkas permintaannya (T-14).';
+  if (denied) return denied;
+  let plan; try { plan = readPlan(target); } catch (e) { return `${e.message} (T-14).`; }
+  for (const r of plan.requests) {
+    const reason = visitReason(root, cfg, payload, r.target, r.writes);
+    if (reason) return `${r.method} ${r.url}${r.heavy ? ' (serentak, header metode, atau lebih dari 5 kali ke path yang sama)' : ''}: ${reason}`;
+  }
+  fs.mkdirSync(path.dirname(permitFile(root, plan.hash)), { recursive: true });
+  fs.writeFileSync(permitFile(root, plan.hash), '');
   return null;
 }
 
-// Membaca ukuran layar dan alamat aman di halaman mana pun: rantai properti tanpa pemanggilan atau penugasan.
-const PLAIN_READ = /^[\w$.\s,[\]{}:'"]{1,300}$/;
 const KEYS = /^(?:(?:shift\+)?tab|escape|page_?(?:up|down)|home|end|arrow(?:up|down|left|right)|up|down|left|right)(?:\s+|$)/i;
 
+// Apakah aksi browser ini mengisi, mengetik, atau mengunggah?
 function changesPage(name, input) {
   if (['form_input', 'file_upload', 'upload_image', 'shortcuts_execute'].includes(name)) return true;
-  if (name === 'javascript_tool') return !PLAIN_READ.test(String(input.text ?? input.code ?? ''));
   if (name !== 'computer') return false;
   if (['type', 'left_click_drag'].includes(input.action)) return true;
   return input.action === 'key' && !String(input.text ?? '').trim().split(/\s+/).every((k) => KEYS.test(k));
 }
 
+// Alasan menolak satu aksi Claude in Chrome, atau null.
 export function qaBrowserReason(root, cfg, payload, tool = payload.tool_name, input = payload.tool_input) {
   const name = tool.replace(BROWSER_TOOL, '');
-  if (Array.isArray(input.actions)) {
+  if (name === 'browser_batch') {
+    if (!Array.isArray(input.actions)) return 'browser_batch butuh daftar actions (T-14).';
     for (const step of input.actions) {
       const reason = qaBrowserReason(root, cfg, payload, String(step?.name ?? step?.tool ?? ''), step?.input ?? step ?? {});
       if (reason) return reason;
@@ -74,20 +66,16 @@ export function qaBrowserReason(root, cfg, payload, tool = payload.tool_name, in
     return null;
   }
   const tab = String(input.tabId ?? 'utama');
-  const script = name === 'javascript_tool' ? String(input.text ?? input.code ?? '').match(URLS) ?? [] : [];
-  if (script.some((u) => !webUrl(u) || !access(root, cfg, payload, webUrl(u)))) return OUTSIDE;
   if (input.url !== undefined && !/^(?:back|forward)$/i.test(input.url)) {
     const url = webUrl(input.url);
     if (!url) return 'tulis URL lengkap, mis. http://localhost:3000/masuk atau https://contoh.com (T-14).';
-    const level = access(root, cfg, payload, url);
-    if (!level) return OUTSIDE;
-    markTab(root, payload, tab, isLocal(url) || level === 'write');
-    return null;
+    const reason = visitReason(root, cfg, payload, url);
+    if (reason) return reason;
+    if (name === 'navigate') markTab(root, payload, tab, access(root, cfg, payload, url) === 'write');
+  }
+  if (name === 'javascript_tool' && !measuresOnly(String(input.text ?? input.code ?? ''))) {
+    return `skrip halaman hanya untuk mengukur, dalam bentuk ini: ${EXAMPLE} atau [innerWidth, document.documentElement.scrollWidth].`
+      + ' Klik, isi form, dan pindah halaman lewat tool browser. Permintaan lewat harness.mjs qa kirim (T-14).';
   }
   return changesPage(name, input) && !tabOpen(root, payload, tab) ? READ_ONLY : null;
-}
-
-export function qaWriteReason(root, file) {
-  const rel = posix(path.relative(root, path.resolve(root, file)));
-  return /^docs\/topics\/\d{4}-\d{2}-\d{2}\/[^/]+\/lampiran\/./.test(rel) ? null : 'soren-qa hanya menulis bukti di docs/topics/<topik>/lampiran/ (T-14).';
 }

@@ -106,7 +106,8 @@ export function evaluateBash(root, cfg, payload, { platform = process.platform }
   if (sec) return fail(sec);
 
   const readRe = /\b(cat|less|more|head|tail|bat|grep|rg|awk|sed|cp|source|xxd|strings|base64|type|Get-Content|gc)\b[^|;&]*?(\S*\.env(\.[\w.-]+)?|\S+\.pem|\S*id_(rsa|ed25519)\S*)/g;
-  for (const m of flat.matchAll(readRe)) {
+  // process.env, os.environ dan sejenisnya adalah kode, juga saat titiknya di-escape di pola pencarian.
+  for (const m of flat.replace(/(?<=["'\s(|])\\[bs<](?=process|import|os|Deno|Bun)/g, ' ').replace(/(?<![\\/\w])(process|import\\*\.meta|os|Deno|Bun)\\*\.env(iron)?\b/g, '$1_env').matchAll(readRe)) {
     const f = m[2];
     if (SECRET_FILE.test(posix(f).replace(/^.*\//, '')) && !/\.(example|sample|template)$/.test(f)) return fail(`membaca ${f} (berkas rahasia) dilarang.`);
   }

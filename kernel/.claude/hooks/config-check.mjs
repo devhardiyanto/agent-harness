@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { SECRET_FILE, posix } from './lib.mjs';
 import { isLocal, webUrl } from './qa-scope.mjs';
 
-const record = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+// Objek biasa, bukan null atau daftar.
+export const record = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const text = (v) => typeof v === 'string' && v.trim().length > 0;
 const folder = (v) => text(v) && v.split('/').every((s) =>
   s !== '.' && s !== '..' && s.trim() === s && /^[\p{L}\p{N}_. -]+$/u.test(s));
@@ -22,7 +24,7 @@ function servicePath(key) {
 // start, accounts dan login_ref hanya berlaku lokal: harness tidak menyalakan atau login ke server lain.
 function qaService(s) {
   if (!record(s) || !webUrl(s.url) || ![undefined, true, false].includes(s.write)) return false;
-  const localOnly = [[s.start, text], [s.accounts, list], [s.login_ref, (v) => text(v) && !/(^|[\\/])\.(env|secrets)/.test(v)]].filter(([v]) => v !== undefined);
+  const localOnly = [[s.start, text], [s.accounts, list], [s.login_ref, (v) => text(v) && !SECRET_FILE.test(posix(v)) && !/(^|\/)\.secrets(\/|$)/.test(posix(v))]].filter(([v]) => v !== undefined);
   return localOnly.every(([v, valid]) => valid(v)) && (!localOnly.length || isLocal(webUrl(s.url)));
 }
 const schema = {

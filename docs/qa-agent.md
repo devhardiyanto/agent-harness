@@ -23,9 +23,9 @@ Minta soren-qa cek https://contoh.com, desktop dan ponsel.
 |---|---|---|
 | buka halaman, scroll, ukuran ponsel, screenshot | ya | ya |
 | galat console, permintaan gagal, tautan rusak | ya | ya |
-| curl GET | ya | ya |
-| isi dan kirim form di browser | ya | tidak |
-| curl POST, PUT, PATCH, DELETE | bila `write: true` | tidak |
+| permintaan API baca (GET) | ya | ya |
+| isi dan kirim form di browser | bila `write: true` | tidak |
+| permintaan API yang mengubah (POST, PUT, PATCH, DELETE) | bila `write: true` | tidak |
 
 Untuk mengizinkan uji tulis di alamat luar, misalnya staging, daftarkan alamat itu di `qa.services` dengan `write: true`.
 
@@ -45,16 +45,17 @@ Tambahkan alamat lokal tiap service yang ingin diuji di `harness.config.json`. U
       "api": { "url": "http://localhost:8000", "write": true, "start": "npm --prefix source-code/api run dev" },
       "web": {
         "url": "http://localhost:5173",
+        "write": true,
         "start": "npm --prefix source-code/web run dev",
         "accounts": ["e2e-staff@contoh.test"],
-        "login_ref": "source-code/api/database/seeders/E2eSeeder.php"
+        "login_ref": "docs/qa-akun-uji.txt"
       }
     }
   }
 }
 ```
 
-`write` mengizinkan POST, PUT, PATCH dan DELETE lewat curl. Isi `true` hanya setelah memastikan **database yang dipakai server itu lokal**. API di localhost bisa tersambung ke database staging atau production. Tanpa `write`, hanya permintaan baca yang diuji. Izin ini tidak membatasi form di browser, jadi pastikan hal yang sama untuk API di belakang UI.
+`write` mengizinkan POST, PUT, PATCH dan DELETE. Isi `true` hanya setelah memastikan **database yang dipakai server itu lokal**. API di localhost bisa tersambung ke database staging atau production. Tanpa `write`, hanya permintaan baca yang diuji. Untuk form di browser, isi `write` pada alamat halamannya, dan pastikan database di belakang API-nya juga lokal.
 
 Tiga isian berikut opsional dan hanya diterima untuk alamat lokal.
 
@@ -62,7 +63,7 @@ Tiga isian berikut opsional dan hanya diterima untuk alamat lokal.
 |---|---|
 | `start` | perintah menyalakan service, dijalankan dari root project |
 | `accounts` | akun uji sintetis yang boleh dipakai login. Jangan isi akun asli |
-| `login_ref` | berkas yang memuat kata sandi akun uji, misalnya seeder. `.env` dan `.secrets` ditolak |
+| `login_ref` | berkas yang memuat kata sandi akun uji. Untuk uji API, isinya tepat satu baris. `.env` dan `.secrets` ditolak |
 
 `start` dijalankan apa adanya di komputermu. Periksa isinya sebelum memakai config dari orang lain.
 
@@ -80,11 +81,18 @@ Cara menguji yang terbukti disimpan di `docs/knowledge/<svc>/qa.md`, sehingga pe
 
 ## Batas
 
-- Guard menolak curl, halaman, dan skrip browser yang menuju alamat selain lokal, terdaftar, atau disebut user. Pemeriksaannya mengenali pola perintah dan bukan sandbox. Klik tautan ke situs lain dibatasi lewat instruksi agent.
+- Guard menolak permintaan API dan halaman yang menuju alamat selain lokal, terdaftar, atau disebut user. Guard bukan sandbox. Klik tautan ke situs lain dibatasi lewat instruksi agent.
+- Shell `soren-qa` hanya menerima `harness.mjs qa` dan `harness.mjs qa kirim <berkas>`. Guard memeriksa tiap alamat di berkas itu sebelum dikirim, lalu memberi izin sekali pakai untuk isi berkas tersebut.
+- Permintaan serentak dihitung sebagai uji tulis.
+- Skrip halaman hanya punya dua bentuk tetap untuk mengukur: fakta halaman dan daftar elemen (`qa-script.mjs`). Isi input tidak bisa dibaca lewat skrip. Klik, form, dan permintaan punya tool sendiri.
+- Rahasia di bukti disamarkan dari nilai yang dipakai dan nama field. Token baru di jawaban yang bukan JSON tidak dikenali.
+- Permintaan baca ke path yang sama lebih dari 5 kali dihitung sebagai uji tulis.
+- Menyebut sebuah host membuka semua port dan protokolnya, juga dalam kalimat larangan.
+- Domain dengan huruf non-ASCII harus disebut dalam bentuk punycode (`xn--...`).
 - Tab yang pernah membuka alamat luar tetap hanya-lihat. Untuk uji lokal, agent membuka tab baru.
 - Token dibaca dari `~/.secrets` (S-07). Kata sandi hanya diketik untuk akun uji di alamat lokal.
 - `soren-qa` tidak menyalakan service dan tidak mengubah kode. Orkestrator yang menjalankan `qa start`.
-- Koleksi dijalankan lewat curl. Bruno dapat membuka folder yang sama untuk uji manual.
+- Koleksi Bruno menjadi bahan permintaan `soren-qa`. Bruno dapat membuka folder yang sama untuk uji manual.
 
 ## Uji lapangan yang masih perlu dijalankan
 

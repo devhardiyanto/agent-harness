@@ -16,6 +16,7 @@
 import { recordClean, recordOpinion, recordDraft } from './metrics-review.mjs';
 import { metricsCli } from './metrics-cli.mjs';
 import { qaStatus, qaRows } from './qa.mjs';
+import { permitFile, readPlan, sendPlan } from './qa-kirim.mjs';
 import { startServer, stopServer } from './qa-server.mjs';
 import { interactive } from './terminal.mjs';
 import { knowledgeView } from './dashboard-health.mjs';
@@ -41,7 +42,9 @@ import { applyRecalls } from './simpul-pakai.mjs';
 import { memoriCli } from './memori-cli.mjs';
 import * as review from './review.mjs';
 
-const root = path.resolve(process.env.CLAUDE_PROJECT_DIR || process.cwd());
+// Dari subfolder, root tetap folder tempat harness ini terpasang.
+const installed = path.resolve(import.meta.dirname, '../..');
+const root = path.resolve(process.env.CLAUDE_PROJECT_DIR || (fs.existsSync(path.join(installed, '.claude/harness.version')) ? installed : process.cwd()));
 let cfg;
 const [cmd, ...args] = process.argv.slice(2);
 const flag = (n) => args.includes(`--${n}`);
@@ -185,14 +188,26 @@ switch (cmd) {
     break;
   }
   case 'qa': {
-    const known = cfg.services.length ? cfg.services : ['root'];
+    const known = [...new Set([...(cfg.services.length ? cfg.services : ['root']), ...Object.keys(cfg.qa.services)])];
     if (['start', 'stop'].includes(args[0])) {
       const names = args.length > 1 ? args.slice(1) : Object.keys(cfg.qa.services).filter((s) => cfg.qa.services[s].start);
       if (!names.length || names.some((s) => !known.includes(s))) die('pakai: harness.mjs qa start|stop [<service> ...] (perintahnya di qa.services.<svc>.start)');
-      const run = (s) => args[0] === 'start' ? startServer(root, s, cfg.qa.services[s], 100000) : stopServer(root, s);
+      const run = (s) => args[0] === 'start' ? startServer(root, s, cfg.qa.services[s], 100000) : stopServer(root, s, cfg.qa.services[s]);
       const results = await Promise.all(names.map(async (s) => [s, await run(s)]));
       for (const [s, r] of results) console.log(`${s}: ${r.text}`);
       if (results.some(([, r]) => !r.ok)) process.exitCode = 1;
+      break;
+    }
+    if (args[0] === 'kirim') {
+      const file = path.resolve(args[1] ?? '');
+      let plan; try { plan = readPlan(file); } catch (e) { die(e.message); }
+      try { fs.unlinkSync(permitFile(root, plan.hash)); } catch { die('qa kirim dijalankan oleh soren-qa setelah alamatnya diperiksa guard. Agent lain memakai curl.'); }
+      const rows = await sendPlan(root, cfg, plan);
+      const proof = file.replace(/(?:\.json)?$/, '.hasil.json');
+      fs.writeFileSync(proof, JSON.stringify(rows, null, 1));
+      const brief = (v) => (typeof v === 'string' ? v : JSON.stringify(v)).replace(/[\s|]+/g, ' ').slice(0, 160);
+      console.log(table(['nama', 'permintaan', 'ke', 'status', 'ms', 'isi'], rows.map((r) => [r.nama, r.permintaan, r.ke, r.status, r.ms, brief(r.simpan ?? r.isi)])));
+      console.log(`\nBukti lengkap: ${proof}`);
       break;
     }
     const svc = args[0];
@@ -264,6 +279,7 @@ switch (cmd) {
     console.log('harness.mjs doctor | update [--all|--rollback] | topic new|list|find|use|close|active|dates'
       + ' | remap [--apply] | git-auth [--apply] | git-auth which|repo <svc> | knowledge [svc] | growth [--arsip <skill>] | memori [--rapikan|--pecah [--apply]]'
       + ' | memori --bangun|--audit|--pakai|--arsip|--hapus <simpul> | ingat <kata> | agy-review <topik> <svc> [--base <ref>] [--audit] [--legacy-exit]'
-      + ' | metrics inspect [--json] | metrics sync | qa [<svc>] | qa start|stop [<svc>] | metrics <topik> <jenis> <id> <status> | agy-task <topik> <svc> "<instruksi>" | review <svc> --clean');
+      + ' | metrics inspect [--json] | metrics sync | qa [<svc>] | qa start|stop [<svc>] | qa kirim <berkas>'
+      + ' | metrics <topik> <jenis> <id> <status> | agy-task <topik> <svc> "<instruksi>" | review <svc> --clean');
     if (cmd && cmd !== 'help') process.exit(EXIT.FAIL);
 }

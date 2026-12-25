@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const DEFAULT_CONFIG = {
-  harness_version: '2.14.0',
+  harness_version: '2.14.1',
   project: '',
   root_branch: 'main',
   layout: 'multi-repo', // 'multi-repo' (services_dir berisi repo git) | 'single'
@@ -32,7 +32,7 @@ export const DEFAULT_CONFIG = {
   second_opinion: { agy: false, timeout_s: 600, model: '', model_audit: '', model_task: '', max_kb: 400 }, // model: nama dari `agy models` (effort ikut nama, mis. gemini-4-neon-high)
 };
 
-const NESTED = ['git', 'remap', 'tui', 'update', 'metrics', 'knowledge_check', 'learn', 'antislop', 'second_opinion'];
+const NESTED = ['git', 'remap', 'tui', 'update', 'metrics', 'knowledge_check', 'learn', 'antislop', 'second_opinion', 'qa'];
 
 // True bila modul dijalankan sebagai skrip. Gagal membandingkan = anggap skrip (gerbang tetap berlaku).
 export function isMain(metaUrl, argv1 = process.argv[1]) {
