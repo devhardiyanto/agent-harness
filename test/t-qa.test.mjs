@@ -132,7 +132,7 @@ test('T-14: token user uji hanya dari daftar service, dan tidak bocor ke bukti',
   const server = http.createServer((req, res) => {
     const { authorization = '', cookie = '' } = req.headers;
     seen.push({ authorization, cookie });
-    res.end(JSON.stringify({ gema: `${authorization.replace(/^Bearer /, '')} ${cookie.replace(/^\w+=/, '')}` }));
+    res.end(JSON.stringify({ gema: `${authorization.replace(/^Bearer /, '')} ${cookie.replace(/^\w+=/, '').replaceAll('"', '')}` }));
   });
   await new Promise((done) => { server.listen(0, '127.0.0.1', done); });
   t.after(() => server.close());
@@ -167,6 +167,20 @@ test('T-14: token user uji hanya dari daftar service, dan tidak bocor ke bukti',
   const status = await run('api');
   assert.match(status, /user-a \(stg_a\), user-b \(tim\/stg_b\), user-c \(stg_c\), baru \(stg_d, belum ada\)/);
   assert.doesNotMatch(status, /nilai-/);
+  // Nilai cookie yang pendek atau berkutip juga disamarkan.
+  wr(home, '.secrets/stg_c', 'sesi="k0ki"; tema="gelap9"\n');
+  assert.doesNotMatch(JSON.stringify((await kirim([as('user-c', 'Cookie', '')])).rows), /k0ki|gelap9/);
+  // Dua service di alamat yang sama: daftar salah satunya membatasi keduanya, apa pun urutannya.
+  const both = (services) => wr(root, 'harness.config.json', JSON.stringify({ ...config, qa: { services } }));
+  const api = { url, tokens: { 'user-a': 'stg_a' } };
+  for (const services of [{ web: { url }, api }, { api, web: { url } }]) {
+    both(services);
+    const { rows: [a, prod] } = await kirim([as('user-a'), as('prod')]);
+    assert.equal(a.status, 200);
+    assert.match(prod.isi, /tidak terdaftar/);
+  }
+  both({ web: { url, tokens: { 'user-a': 'prod' } }, api });
+  assert.match((await kirim([as('user-a')])).rows[0].isi, /berkas berbeda/);
   // Tanpa daftar, cara lama dengan nama berkas tetap berlaku.
   save(undefined);
   assert.equal((await kirim([as('prod')])).rows[0].status, 200);

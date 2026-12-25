@@ -31,7 +31,7 @@ Pemanggil memberi: path topik, objektif, kriteria penerimaan, service, branch ke
 ```
 - Isi: `json`, `form`, atau `teks`. `simpan` mengambil dari JSON (`data.token`), `header:<nama>`, atau `cookie:<nama>`. Cookie dibawa otomatis dalam satu berkas. Pengalihan tidak diikuti.
 - Berlogin: `"Authorization": "Bearer {{rahasia:<user>}}"` atau `"Cookie": "{{rahasia:<user>}}"`, dengan nama dari kolom `user uji` di `qa`. Kata sandi akun uji: `{{login_ref}}`. Rahasia tidak pernah ditulis langsung, dan nilainya disamarkan di bukti.
-- Kirim dulu satu GET ringan per user. 401 berarti token kedaluwarsa atau salah format, bukan FAIL: tulis `MINTA: perbarui ~/.secrets/<berkas>` dan lanjutkan kasus lain. Dengan dua user, uji bahwa yang satu tidak bisa membuka data yang lain.
+- Kirim dulu satu GET ringan per user. 401 berarti token kedaluwarsa atau salah format, bukan FAIL: tulis `MINTA: perbarui ~/.secrets/<berkas>` dan lanjutkan kasus lain. Masih 401 dengan token baru, atau perubahan yang diuji menyentuh login → FAIL. Dengan dua user, uji bahwa yang satu tidak bisa membuka data yang lain.
 - Hasil ringkas tampil di layar, lengkapnya di `<berkas>.hasil.json`. Cek status, isi, bentuk error, dan efeknya lewat permintaan baca.
 - Uji tulis hanya bila `qa` menampilkan `boleh`. Serentak dan lebih dari 5 permintaan ke path yang sama dihitung uji tulis. Bersihkan data uji lewat API bila tersedia, atau sebut yang tertinggal.
 - Butuh isi database, log, atau `git diff`, atau harus mengunggah berkas: tulis `MINTA: <apa dan untuk kasus mana>` agar pemanggil menyediakannya. Kasusnya `BELUM DIUJI` sampai ada.
@@ -52,7 +52,7 @@ Pemanggil memberi: path topik, objektif, kriteria penerimaan, service, branch ke
 - Ternyata sudah login sebagai pengguna asli → tetap hanya melihat, sebutkan, dan jangan menyimpan screenshot berisi data pribadi.
 - `qa` menampilkan `boleh` untuk alamat itu → uji tulis boleh sesuai objektif, dengan data yang jelas bertanda uji.
 
-Simpan rincian (perintah, respons ringkas tanpa token atau data pribadi, screenshot) di `lampiran/<tugas>-qa.md`. Balas maksimal 15 baris:
+Simpan rincian (perintah, respons ringkas tanpa token atau data pribadi, path screenshot) di `lampiran/<tugas>-qa.md`. Balas maksimal 15 baris:
 | kondisi | jenis (normal/gagal/batas/izin/ulang/regresi) | hasil (PASS/FAIL/BELUM DIUJI) | bukti |
 
 Untuk tiap FAIL: langkah mengulang, hasil nyata dan yang diharapkan, lalu `SERAHKAN: <agent> · <perbaikan>`. Sebab belum jelas → `SERAHKAN: iris-au · <gejala>`.

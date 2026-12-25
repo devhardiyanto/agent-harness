@@ -53,12 +53,28 @@ function secretOf(name, tokens) {
   try { return fs.readFileSync(path.join(os.homedir(), '.secrets', file), 'utf8'); } catch { throw new Error(`~/.secrets/${file} tidak terbaca. Minta user membuatnya`); }
 }
 
+// Izin rahasia untuk satu alamat. Beberapa service di alamat yang sama digabung, dan satu daftar tokens saja sudah membatasi semuanya.
+function credentials(services) {
+  if (!services.length) return null;
+  const lists = services.flatMap((s) => (s.tokens ? [s.tokens] : []));
+  const all = lists.flatMap(Object.entries);
+  const clashes = all.filter(([user, file]) => all.some(([u, f]) => u === user && f !== file)).map(([user]) => user);
+  return { login_ref: services.find((s) => s.login_ref)?.login_ref, tokens: lists.length ? Object.fromEntries(all) : undefined, clashes };
+}
+
+// Bagian rahasia dari isi berkas: utuh, tanpa "Bearer ", dan tiap nilai cookie dengan atau tanpa kutip.
+function secretParts(v) {
+  const cookies = [...v.matchAll(/=("?)([^;]*?)\1\s*(?:;|$)/g)].map((m) => m[2]).filter((part) => part.length > 3);
+  return [v, v.replace(/^bearer\s+/i, ''), ...cookies].flatMap((part) => [part, decode(part)]);
+}
+
 // Nilai {{...}}: hasil "simpan", {{rahasia:nama}} dari ~/.secrets, atau {{login_ref}}. Hanya untuk service terdaftar.
 function valueOf(name, saved, service, root) {
   if (!service) throw new Error(`{{${name}}} hanya dikirim ke alamat di qa.services`);
   if (Object.hasOwn(saved, name)) return saved[name];
   const secret = /^rahasia:([\w.-]+)$/.exec(name)?.[1];
   if (!secret && name !== 'login_ref') throw new Error(`{{${name}}} belum tersimpan dari permintaan sebelumnya`);
+  if (secret && service.clashes.includes(secret)) throw new Error(`user "${secret}" menunjuk berkas berbeda di dua service dengan alamat yang sama. Samakan di qa.services`);
   if (!secret && !service.login_ref) throw new Error('login_ref belum diatur di qa.services');
   const value = (secret ? secretOf(secret, service.tokens) : fs.readFileSync(path.resolve(root, service.login_ref), 'utf8')).trim();
   if (!value || value.includes('\n')) throw new Error(`{{${name}}} harus berisi tepat satu baris`);
@@ -102,7 +118,7 @@ function mask(value, hidden, sensitive = false, validation = false) {
 export async function sendPlan(root, cfg, plan) {
   const saved = {}; const jars = {}; const hidden = new Set(); const results = [];
   for (const r of plan.requests) {
-    const service = servicesFor(cfg, r.target)[0];
+    const service = credentials(servicesFor(cfg, r.target));
     const jar = jars[r.target.hostname] ??= {};
     const fill = (value, encode = (v) => v) => {
       if (Array.isArray(value)) return value.map((v) => fill(v));
@@ -111,8 +127,7 @@ export async function sendPlan(root, cfg, plan) {
         // Berkas boleh berisi token saja atau sudah diawali "Bearer ".
         const bearer = /bearer\s+$/i.test(value.slice(0, at)) ? /^bearer\s+/i : '';
         const v = String(valueOf(name, saved, service, root)).replace(bearer, '');
-        // Isi berkas bisa "Bearer xyz" atau "nama=xyz". Bagian xyz saja juga rahasia.
-        if (!Object.hasOwn(saved, name)) [v, ...v.split(/[\s;=]+/).filter((part) => part.length > 7)].forEach((part) => hidden.add(part).add(decode(part)));
+        if (!Object.hasOwn(saved, name)) secretParts(v).forEach((part) => hidden.add(part));
         return encode(v);
       });
     };
