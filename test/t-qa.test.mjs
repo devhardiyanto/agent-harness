@@ -345,12 +345,12 @@ test('T-15: satu sesi memakai Chrome atau server pada satu waktu', async (t) => 
   assert.match(as('sesi-a', 'start', 'tanpa'), /belum didaftarkan/);
   assert.match(as('', 'tanpa'), /uji manual/);
   assert.match(as('sesi-a', 'start', 'api'), /api: hidup/);
-  assert.match(as('sesi-b', 'start', 'api'), /sedang dipakai/);
   assert.match(as('sesi-b', 'stop', 'api'), /sedang dipakai/);
   // Lewat waktu, tanda tetap berlaku selama servernya hidup.
   const expire = () => wr(root, '.claude/state/pakai-api.json', JSON.stringify({ ...jr(root, '.claude/state/pakai-api.json'), until: 1 }));
   expire();
-  for (const verb of ['start', 'stop', 'lepas']) assert.match(as('sesi-b', verb, 'api'), /selama servernya hidup/);
+  assert.match(as('sesi-b', 'start', 'api'), /Boleh dipakai menguji/);
+  for (const verb of ['stop', 'lepas']) assert.match(as('sesi-b', verb, 'api'), /selama servernya hidup/);
   assert.match(as('sesi-b', 'api'), /selama servernya hidup/);
   // Server mati: masa bersiap masih melindungi tanda, sesudahnya sesi lain boleh mulai.
   const { pid } = jr(root, '.claude/state/qa-servers.json').api;

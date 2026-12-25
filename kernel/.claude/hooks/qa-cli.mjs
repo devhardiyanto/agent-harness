@@ -18,7 +18,7 @@ export async function qaCli(root, cfg, args, die) {
     const up = await serverUp(root, name, cfg.qa.services[name]?.url);
     const reason = verb === 'pakai' ? take(root, name, session, { purpose, minutes: 120, up }) : release(root, name, session, { up, force: args.includes('--paksa') });
     if (reason) die(reason);
-    console.log(`${name}: ${verb === 'pakai' ? 'ditandai sedang dipakai, habis setelah 2 jam' : 'dilepas'}`);
+    console.log(`${name}: ${verb === 'pakai' ? `ditandai sedang dipakai ${up ? 'selama servernya hidup' : 'selama 2 jam'}` : 'dilepas'}`);
     return;
   }
   if (['start', 'stop'].includes(args[0])) {
@@ -30,6 +30,7 @@ export async function qaCli(root, cfg, args, die) {
       const marked = holder(root, s, up);
       // Sepuluh menit menutup masa bersiap. Sesudahnya tanda berlaku selama servernya hidup.
       const reason = starting ? take(root, s, session, { minutes: 10, up }) : heldByOther(root, s, session, up);
+      if (reason && starting && up) return { ok: true, text: 'sudah hidup, dinyalakan sesi lain. Boleh dipakai menguji, jangan dimatikan' };
       if (reason) return { ok: false, text: reason };
       const result = starting ? await startServer(root, s, cfg.qa.services[s], 100000) : await stopServer(root, s, cfg.qa.services[s]);
       // Start yang gagal hanya menghapus tanda buatannya sendiri.
