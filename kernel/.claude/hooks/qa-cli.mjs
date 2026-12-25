@@ -15,7 +15,8 @@ export async function qaCli(root, cfg, args, die) {
     const [verb, name, purpose] = args;
     if (![...known, 'chrome'].includes(name) || (verb === 'pakai' && !purpose)) die('pakai: harness.mjs qa pakai chrome|<service> "<keperluan>" | qa lepas chrome|<service>');
     if (verb === 'pakai' && !session) die('tanda hanya bisa dibuat dari sesi Claude. Terminalmu tidak dihalangi tanda apa pun.');
-    const reason = verb === 'pakai' ? take(root, name, session, purpose) : release(root, name, session, args.includes('--paksa'));
+    const up = await serverUp(root, name, cfg.qa.services[name]?.url);
+    const reason = verb === 'pakai' ? take(root, name, session, { purpose, minutes: 120, up }) : release(root, name, session, { up, force: args.includes('--paksa') });
     if (reason) die(reason);
     console.log(`${name}: ${verb === 'pakai' ? 'ditandai sedang dipakai, habis setelah 2 jam' : 'dilepas'}`);
     return;
@@ -25,15 +26,14 @@ export async function qaCli(root, cfg, args, die) {
     if (!names.length || names.some((s) => !known.includes(s))) die('pakai: harness.mjs qa start|stop [<service> ...] (perintahnya di qa.services.<svc>.start)');
     const run = async (s) => {
       const starting = args[0] === 'start';
-      const { url } = cfg.qa.services[s] ?? {};
-      // Tanda server yang sudah mati tidak menghalangi sesi lain.
-      if (starting && holder(root, s)?.until === null && !await serverUp(root, s, url)) release(root, s, session, true);
-      const mark = holder(root, s);
-      const reason = starting ? take(root, s, session, mark?.purpose ?? 'server lokal', null) : heldByOther(root, s, session);
+      const up = await serverUp(root, s, cfg.qa.services[s]?.url);
+      const marked = holder(root, s, up);
+      // Sepuluh menit menutup masa bersiap. Sesudahnya tanda berlaku selama servernya hidup.
+      const reason = starting ? take(root, s, session, { minutes: 10, up }) : heldByOther(root, s, session, up);
       if (reason) return { ok: false, text: reason };
       const result = starting ? await startServer(root, s, cfg.qa.services[s], 100000) : await stopServer(root, s, cfg.qa.services[s]);
-      // Tanda yang sudah ada sebelum start gagal, dan server yang masih bersiap, tetap ditandai.
-      if (starting ? !result.ok && !result.starting && !mark : result.ok) release(root, s, session);
+      // Start yang gagal hanya menghapus tanda buatannya sendiri.
+      if (starting ? !result.ok && !result.starting && !marked : result.ok) release(root, s, session);
       return result;
     };
     const results = await Promise.all(names.map(async (s) => [s, await run(s)]));
@@ -44,7 +44,7 @@ export async function qaCli(root, cfg, args, die) {
   if (args[0] === 'kirim') {
     const file = path.resolve(args[1] ?? '');
     let plan; try { plan = readPlan(file); } catch (e) { die(e.message); }
-    try { fs.unlinkSync(permitFile(root, plan.hash)); } catch { die('qa kirim hanya dijalankan oleh soren-qa, setelah alamatnya diperiksa guard. Minta soren-qa menguji (T-14).'); }
+    try { fs.unlinkSync(permitFile(root, plan.hash)); } catch { die('qa kirim dijalankan soren-qa setelah alamatnya diperiksa guard. Agent lain memakai curl, atau meminta soren-qa menguji.'); }
     const rows = await sendPlan(root, cfg, plan);
     const proof = file.replace(/(?:\.json)?$/, '.hasil.json');
     fs.writeFileSync(proof, JSON.stringify(rows, null, 1));
@@ -57,7 +57,7 @@ export async function qaCli(root, cfg, args, die) {
   if (args.length > 1 || (svc && !known.includes(svc))) die('pakai: harness.mjs qa [<service terdaftar>] | qa start|stop [<service> ...] | qa pakai|lepas chrome|<service>');
   const rows = await qaStatus(root, cfg, svc ? [svc] : known);
   console.log(table(['service', 'alamat', 'server', 'uji tulis', 'nyala', 'akun uji', 'permintaan di koleksi'], qaRows(rows)));
-  const used = inUse(root, [...rows.map((r) => r.svc), 'chrome']);
+  const used = [...rows.flatMap((r) => inUse(root, r.svc, r.alive)), ...inUse(root, 'chrome')];
   if (used.length) console.log(`\n${used.join('\n')}`);
   if (rows.some((r) => !r.url)) console.log('\nAtur alamat: qa.services.<svc> di harness.config.json. "write": true hanya bila databasenya lokal.');
 }

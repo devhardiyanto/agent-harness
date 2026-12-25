@@ -28,7 +28,7 @@ export function qaShellReason(root, cfg, payload, cmd) {
   const ours = node === 'node' && qa === 'qa' && !rest.length && !path.relative(harness, path.resolve(cwd, nativePath(script)));
   const status = !file && !/^(?:start|stop)$/.test(sub);
   if (!ours || (sub !== 'kirim' && !status)) {
-    return `shell QA hanya untuk: node ${posix(harness)} qa [<service>], atau qa kirim <berkas.json di lampiran topik>.`
+    return `shell QA hanya untuk: node ${posix(path.relative(cwd, harness))} qa [<service>], atau qa kirim <berkas.json di lampiran topik>.`
       + ' Membaca berkas pakai Read, Grep, Glob. Menulis pakai Write (T-14).';
   }
   if (sub !== 'kirim') return null;

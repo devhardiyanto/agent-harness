@@ -3,7 +3,7 @@
 ## 2.15.0
 - Kerja sama antar sesi Claude diatur (T-15). Satu sesi utama melapor ke kamu. Permintaan ke sesi lain ditulis sebagai tiket di `lampiran/`, jadi penerimanya tidak perlu membaca chat.
 - Sesi hanya saling membalas saat status berubah, dan berhenti setelah dua putaran perbaikan. Kamu dipanggil untuk izin, keputusan, dan hasil akhir.
-- `harness.mjs qa pakai` dan `qa lepas` menandai Chrome atau server yang sedang dipakai satu sesi. `soren-qa` di sesi lain ditolak selama tandanya berlaku. `qa start` dan `qa stop` menandai sendiri. Tanda Chrome habis setelah dua jam, tanda server berlaku selama servernya hidup.
+- `harness.mjs qa pakai` dan `qa lepas` menandai Chrome atau server yang sedang dipakai satu sesi. Selama Chrome ditandai, `soren-qa` di sesi lain ditolak memakainya. `qa start` dan `qa stop` menandai sendiri. Tanda Chrome habis setelah dua jam, tanda server berlaku selama servernya hidup.
 - `soren-qa` yang kehabisan langkah dilanjutkan tanpa bertanya. Uji ulang perbaikan kecil memakai agent yang sama.
 - `plan.md` topik baru punya bagian `Sekarang`, terpisah dari riwayat. PR yang membawa migrasi menyebut urutan rilisnya.
 - [Panduan uji](docs/qa-2.15.0.md).
