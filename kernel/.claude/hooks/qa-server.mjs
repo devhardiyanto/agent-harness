@@ -50,8 +50,8 @@ export async function startServer(root, svc, entry, waitMs) {
   return { ok: false, text: `masih menyala. Jalankan lagi perintah yang sama, atau baca ${log}` };
 }
 
-// Matikan service yang dinyalakan startServer. Catatannya dihapus setelah prosesnya benar-benar berhenti.
-export async function stopServer(root, svc) {
+// Matikan service yang dinyalakan startServer. Catatannya dihapus setelah proses dan alamatnya berhenti.
+export async function stopServer(root, svc, entry) {
   const server = saved(root)[svc];
   if (!server) return { ok: true, text: 'tidak dinyalakan oleh harness, dibiarkan' };
   const forget = (text) => {
@@ -62,6 +62,8 @@ export async function stopServer(root, svc) {
   if (!running(server)) return forget('perintah awalnya sudah selesai. Bila server masih hidup, matikan sendiri');
   if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(server.pid), '/T', '/F'], { windowsHide: true });
   else { try { process.kill(-server.pid, 'SIGTERM'); } catch { /* berhenti lebih dulu */ } }
-  for (let i = 0; i < 20 && running(server); i++) await new Promise((done) => { setTimeout(done, 250); });
-  return running(server) ? { ok: false, text: `masih hidup setelah diminta berhenti. Hentikan proses ${server.pid} secara manual` } : forget('dimatikan');
+  // Shell induk bisa berhenti lebih dulu daripada server di bawahnya.
+  const up = async () => running(server) || (!!entry?.url && await alive(entry.url));
+  for (let i = 0; i < 20 && await up(); i++) await new Promise((done) => { setTimeout(done, 250); });
+  return await up() ? { ok: false, text: `masih hidup setelah diminta berhenti. Hentikan proses ${server.pid} dan turunannya secara manual` } : forget('dimatikan');
 }

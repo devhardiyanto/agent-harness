@@ -189,7 +189,7 @@ switch (cmd) {
     if (['start', 'stop'].includes(args[0])) {
       const names = args.length > 1 ? args.slice(1) : Object.keys(cfg.qa.services).filter((s) => cfg.qa.services[s].start);
       if (!names.length || names.some((s) => !known.includes(s))) die('pakai: harness.mjs qa start|stop [<service> ...] (perintahnya di qa.services.<svc>.start)');
-      const run = (s) => args[0] === 'start' ? startServer(root, s, cfg.qa.services[s], 100000) : stopServer(root, s);
+      const run = (s) => args[0] === 'start' ? startServer(root, s, cfg.qa.services[s], 100000) : stopServer(root, s, cfg.qa.services[s]);
       const results = await Promise.all(names.map(async (s) => [s, await run(s)]));
       for (const [s, r] of results) console.log(`${s}: ${r.text}`);
       if (results.some(([, r]) => !r.ok)) process.exitCode = 1;

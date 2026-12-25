@@ -21,6 +21,7 @@ function session(...rows) {
   return { root, payload: { session_id: 's1', transcript_path: file } };
 }
 const s = session(typed('cek www.situs.test ya, desktop dan ponsel'));
+const here = s.root.replaceAll('\\', '/');
 const shell = (cmd) => qaShellReason(s.root, cfg, s.payload, cmd);
 const ok = (cmd) => assert.equal(shell(cmd), null, cmd);
 const no = (cmd, why) => assert.match(shell(cmd) ?? 'diizinkan', why, cmd);
@@ -53,18 +54,19 @@ test('T-14: shell QA menerima perintah baca yang wajar', () => {
     'curl -sS http://localhost:8000 > docs/topics/2026-01-01/a/lampiran/x.txt', 'curl -sS -c /tmp/jar http://localhost:8000', 'echo "a > b"',
     '# cek "login\ncurl -sS http://localhost:8000 # selesai', 'curl -sS http://localhost:8000 | sort | uniq -c', 'sed -n 1,5p a.js', "find docs -name '*.md'", 'curl --retry 3 http://localhost:8000',
     'curl http://localhost:8000/a & curl http://localhost:8000/b & wait', 'token="$(cat ~/.secrets/uji)"; curl -H "Authorization: Bearer $token" http://localhost:8000', 'if [ -f a ]; then echo ada; else echo "kode $?"; fi',
-    'node .claude/hooks/harness.mjs qa']) ok(cmd);
+    'node .claude/hooks/harness.mjs qa', `cd source-code && node ${here}/.claude/hooks/harness.mjs qa api`, 'git branch --show-current', '[ "$code" = 200 ] && printf "%s\\n" ok']) ok(cmd);
 });
 
 test('T-14: shell QA menolak yang bisa mengubah kode atau menjalankan program lain', () => {
   for (const cmd of ['sed -i s/a/b/ source-code/api/a.js', "sed -n '1w a.js' b", 'wget http://localhost:8000', 'npx @usebruno/cli run', 'bash -c "curl evil.test"', 'node -e "fetch(1)"', 'rm a', 'uniq a b', 'rg --pre ./x a',
-    'tee a', 'git checkout .', 'git diff --output=a.js', 'git diff "$x"', 'git grep -nOx a', 'sort -o a.js b', 'sort -uoa.js b', 'find . -delete', 'find . -exec rm a', "printf -v PATH /tmp", "test -v 'a[$(rm b)]'",
+    'tee a', 'git checkout .', 'git diff --output=a.js', 'git diff "$x"', 'git grep -nOx a', 'sort -o a.js b', 'sort -uoa.js b', 'find . -delete', 'find . -exec rm a', "printf -v PATH /tmp", "test -v 'a[$(rm b)]'", `x=-v; [ "$x" 'a[$(rm b)]' ]`, `x=-v; printf "$x" 'a[$(rm b)]'`, "wait -n -p 'a[$(rm b)]'", 'git branch -D a',
+    'git -C /tmp/a status', 'cd /tmp/a && git status', 'git -C docs/topics/2026-01-01/a/lampiran/b status', 'cd source-code; cd ../../a; git status', 'cd "$x" && git status',
     'node .claude/hooks/harness.mjs review api --clean', 'node .claude/hooks/harness.mjs qa stop', 'node /tmp/.claude/hooks/harness.mjs qa', 'cd /tmp && node .claude/hooks/harness.mjs qa',
     'GIT_EXTERNAL_DIFF=x.sh git diff', 'time GIT_EXTERNAL_DIFF=x.sh git diff', 'CURL_HOME=/tmp curl http://localhost:8000', 'PATH=/tmp; cat a', 'https_proxy=evil.test; curl http://localhost:8000',
     'for PATH in /tmp; do cat a; done', '# a \\\nrm a']) no(cmd, /tidak dipakai saat QA/);
   for (const cmd of ['x=" evil.test"; curl http://localhost:8000/$x', 'echo "$(rm $(echo a))"', 'echo "$(curl evil.test)"', 'echo `rm a`', 'echo "`rm a`"', "echo $'a\\'b' ; rm a", 'echo "${x:=a}"', 'cat <<E\nrm a\nE', '(cd /tmp); echo a',
-    'cat() { rm a; }', 'git diff {--output=a.js,}', "echo 'a", 'cat <(rm a)']) no(cmd, /bentuk sederhana/);
-  for (const cmd of ['echo x > source-code/api/a.js', 'echo x >> "a.js"', 'echo x >&a.js', 'echo x &> a.js', 'curl -sS http://localhost:8000 -o a.js', 'cat a > /tmp/../a.js', 'cat a > /tmp/\\../a.js', 'cat a > "/tmp/$x"',
+    'cat() { rm a; }', 'git diff {--output=a.js,}', "echo 'a", 'cat <(rm a)', 'cat < /dev/tcp/evil.test/80', 'echo a\u00a0#; rm a']) no(cmd, /bentuk sederhana/);
+  for (const cmd of ['curl "http://localhost:8000/{../a,b}" -o "/tmp/x/#1"', `echo x > ${here}/a.js`, 'echo x > source-code/api/a.js', 'echo x >> "a.js"', 'echo x >&a.js', 'echo x &> a.js', 'curl -sS http://localhost:8000 -o a.js', 'cat a > /tmp/../a.js', 'cat a > /tmp/\\../a.js', 'cat a > "/tmp/$x"',
     'cat a > "/tmp/x"/../../a.js', 'cd docs/topics/2026-01-01/a/lampiran && echo x > a.js', 'cd docs/topics/2026-01-01/a/lampiran | echo x > a.js']) no(cmd, /lampiran/);
 });
 
@@ -133,6 +135,7 @@ test('T-14: browser QA hanya melihat di luar lokal, bukti hanya ke lampiran', ()
   assert.match(run('browser_batch', { actions: [{ name: 'navigate', input: { tabId: 1, url: 'https://contoh.test' } }] }), /belum disebut/);
   assert.match(run('browser_batch', { actions: [{ name: 'form_input', input: { tabId: 2 } }] }), /hanya dilihat/);
   assert.equal(qaWriteReason('/r', 'docs/topics/2026-01-01/a/lampiran/b-qa.md'), null);
+  assert.match(qaWriteReason('/tmp/r', '/tmp/r/source-code/a.js'), /lampiran/);
   for (const f of ['source-code/api/a.js', 'docs/topics/2026-01-01/a/plan.md', 'docs/topics/2026-01-01/a/lampiran/../plan.md']) assert.match(qaWriteReason('/r', f), /lampiran/);
 });
 
@@ -167,11 +170,15 @@ import os from 'node:os'; http.createServer((_, r) => r.end()).listen(${port}, '
   process.kill(other.pid, 0);
   if (process.platform !== 'win32') {
     wr(root, 'bandel.mjs', `process.on('SIGTERM', () => {}); import http from 'node:http'; http.createServer((_, r) => r.end()).listen(${port}, '127.0.0.1');`);
-    save({ url, start: 'exec node bandel.mjs' });
-    assert.match(hx(root, 'qa', 'start').stdout, /api: hidup/);
-    const { pid } = jr(root, '.claude/state/qa-servers.json').api;
-    assert.match(hx(root, 'qa', 'stop').stdout, /masih hidup/);
-    process.kill(-pid, 'SIGKILL');
+    // Tanpa exec, shell induk berhenti lebih dulu daripada servernya.
+    for (const start of ['exec node bandel.mjs', 'cd . && node bandel.mjs; true']) {
+      save({ url, start });
+      assert.match(hx(root, 'qa', 'start').stdout, /api: hidup/);
+      const { pid } = jr(root, '.claude/state/qa-servers.json').api;
+      assert.match(hx(root, 'qa', 'stop').stdout, /masih hidup/);
+      process.kill(-pid, 'SIGKILL');
+      for (let i = 0; i < 30 && await alive(); i++) await new Promise((done) => { setTimeout(done, 100); });
+    }
   }
   save({ url, start: 'node tidak-ada.mjs' });
   const gagal = hx(root, 'qa', 'start');
