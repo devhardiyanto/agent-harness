@@ -1,12 +1,14 @@
 # Changelog
 
 ## 2.14.1
-- Menutup celah `soren-qa` di 2.14.0. Agent bisa menjangkau alamat yang tidak kamu sebut, menjalankan program lain, dan mengubah kode lewat shell. Shell-nya kini hanya menerima `curl` dengan opsi dasar, perintah baca, dan `harness.mjs qa`, dalam bentuk sederhana.
+- `TaskStop` tidak lagi diblokir. Sejak 2.13.0 pola hook ikut mencegat alat lain, sehingga agent tidak bisa mematikan server yang ia nyalakan.
+- Menutup celah `soren-qa`: agent bisa menjangkau alamat yang tidak kamu sebut, menjalankan program lain, dan mengubah kode lewat shell. Shell bebasnya diganti `harness.mjs qa kirim <berkas>`. Tiap alamat dan izin tulis diperiksa sebelum dikirim, dan rahasia disamarkan di bukti.
 - Perlu tindakan: mengisi form di browser kini butuh `write: true` pada alamat halaman itu, juga di lokal. Tambahkan ke service frontend di `qa.services` bila form-nya ingin diuji. `localhost` dan `127.0.0.1` dengan port yang sama dianggap satu alamat.
 - URL tetap dinamis. Alamat apa pun yang kamu tulis di chat bisa diperiksa, termasuk yang memakai port atau IP. Nama berkas seperti `README.md` tidak lagi dianggap alamat.
+- Mencari `process.env` atau `import.meta.env` di kode tidak lagi dianggap membaca berkas rahasia.
 - `qa stop` mencocokkan waktu mulai proses sebelum mematikannya, dan melapor bila server tidak mau berhenti.
 - Config `"qa": {}` tidak lagi membuat perintah `qa` gagal. `login_ref` menolak semua berkas rahasia yang dikenal guard.
-- Orkestrator membandingkan `git status` sebelum dan sesudah uji. Perubahan kode saat uji membuat hasilnya tidak sah.
+- [Panduan uji](docs/qa-2.14.1.md).
 
 ## 2.14.0
 - `soren-qa` bisa memeriksa URL apa pun yang kamu tulis di chat, termasuk staging dan production, tanpa mengubah config. Bawaannya hanya melihat: guard menolak pengisian form dan permintaan tulis.

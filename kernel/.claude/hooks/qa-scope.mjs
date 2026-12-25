@@ -53,9 +53,13 @@ export function mentioned(root, payload, url) {
   return found;
 }
 
+// Service di qa.services dengan alamat ini. localhost dan 127.0.0.1 dianggap sama.
+export const servicesFor = (cfg, url) =>
+  Object.values(cfg.qa?.services ?? {}).filter((s) => webUrl(s?.url) && origin(webUrl(s.url)) === origin(url));
+
 // 'write' | 'read' | null. Izin menulis hanya dari qa.services.<svc>.write untuk alamat yang sama persis.
 export function access(root, cfg, payload, url) {
-  const entry = Object.values(cfg.qa?.services ?? {}).filter((s) => webUrl(s?.url) && origin(webUrl(s.url)) === origin(url));
+  const entry = servicesFor(cfg, url);
   if (entry.some((s) => s.write === true)) return 'write';
   return entry.length || isLocal(url) || mentioned(root, payload, url) ? 'read' : null;
 }

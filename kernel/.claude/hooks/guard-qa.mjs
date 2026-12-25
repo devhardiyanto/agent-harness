@@ -1,4 +1,9 @@
-// T-14: batas agent QA di browser. Bukan sandbox: guard tidak tahu apakah sebuah tombol mengubah data.
+// T-14: batas agent QA. Bukan sandbox: guard tidak tahu apakah sebuah tombol mengubah data.
+import fs from 'node:fs';
+import path from 'node:path';
+import { nativePath, words } from './shell-words.mjs';
+import { posix } from './lib.mjs';
+import { permitFile, readPlan } from './qa-kirim.mjs';
 import { access, markTab, tabOpen, visitReason, webUrl } from './qa-scope.mjs';
 
 export const QA_AGENT = 'soren-qa';
@@ -6,6 +11,37 @@ export const BROWSER_TOOL = /^mcp__claude-in-chrome__/;
 const URLS = /(?:\bhttps?:)?\/\/[^\s"'`<>\\)]+/gi;
 const READ_ONLY = 'halaman ini hanya dilihat: jangan mengisi, mengetik, mengunggah, atau menjalankan skrip. Catat BELUM DIUJI.'
   + ' Bila alamatnya sudah punya write: true di qa.services, buka lagi di tab baru (T-14).';
+
+// Alasan menolak berkas yang akan ditulis QA, atau null.
+export function qaWriteReason(root, file, cwd = root) {
+  const rel = posix(path.relative(root, path.resolve(cwd, nativePath(file))));
+  return /^docs\/topics\/\d{4}-\d{2}-\d{2}\/[^/]+\/lampiran\/./.test(rel) ? null : 'soren-qa hanya menulis di docs/topics/<topik>/lampiran/ (T-14).';
+}
+
+// Shell QA hanya satu perintah harness tanpa tanda khusus, sehingga tidak ada tata bahasa shell yang perlu ditebak.
+export function qaShellReason(root, cfg, payload, cmd) {
+  const harness = path.join(root, '.claude/hooks/harness.mjs');
+  const cwd = payload.cwd || root;
+  const [node, script = '', qa, sub, file, ...rest] = /^[\w ./:"@+-]+$/.test(cmd.trim()) ? words(cmd) : [];
+  const ours = node === 'node' && qa === 'qa' && !rest.length && !path.relative(harness, path.resolve(cwd, nativePath(script)));
+  const status = !file && !/^(?:start|stop)$/.test(sub);
+  if (!ours || (sub !== 'kirim' && !status)) {
+    return `shell QA hanya untuk: node ${posix(harness)} qa [<service>], atau qa kirim <berkas.json di lampiran topik>.`
+      + ' Membaca berkas pakai Read, Grep, Glob. Menulis pakai Write (T-14).';
+  }
+  if (sub !== 'kirim') return null;
+  const target = path.resolve(cwd, nativePath(file ?? ''));
+  const denied = file ? qaWriteReason(root, target) : 'sebutkan berkas permintaannya (T-14).';
+  if (denied) return denied;
+  let plan; try { plan = readPlan(target); } catch (e) { return `${e.message} (T-14).`; }
+  for (const r of plan.requests) {
+    const reason = visitReason(root, cfg, payload, r.target, r.writes);
+    if (reason) return `${r.method} ${r.url}: ${reason}`;
+  }
+  fs.mkdirSync(path.dirname(permitFile(root, plan.hash)), { recursive: true });
+  fs.writeFileSync(permitFile(root, plan.hash), '');
+  return null;
+}
 
 // Membaca ukuran layar dan alamat aman di halaman mana pun: rantai properti tanpa pemanggilan atau penugasan.
 const PLAIN_READ = /^[\w$.\s,[\]{}:'"]{1,300}$/;

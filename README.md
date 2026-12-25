@@ -229,7 +229,7 @@ Sesi utama baru memakai `claude-opus-5-6` dengan effort medium. Tujuh agen mengg
 | `kofi-ops` | CI/CD, deploy, konfigurasi, container | Sonnet 5.6 · high | "ops", "devops", "Kofi" |
 | `lucia-rv` | review diff read-only | Opus 5.6 · medium | "review", "Lucia" |
 | `iris-au` | audit problem/issue sampai akar masalah, read-only; tanya-jawab dengan spesialis lewat orkestrator | Opus 5.6 · medium | "audit", "investigasi", "Iris" |
-| `soren-qa` | uji API (curl) dan UI (Claude in Chrome) dengan menjalankannya, di lokal atau di URL yang kamu sebut (hanya melihat); tidak mengubah kode; lihat [panduan QA](docs/qa-agent.md) | Sonnet 5.6 · high | "qa", "uji", "Soren" |
+| `soren-qa` | uji API (`harness.mjs qa kirim`) dan UI (Claude in Chrome) dengan menjalankannya, di lokal atau di URL yang kamu sebut (hanya melihat); tidak mengubah kode; lihat [panduan QA](docs/qa-agent.md) | Sonnet 5.6 · high | "qa", "uji", "Soren" |
 | `scout` | cari/baca kode cepat | haiku | otomatis |
 | `runner` | jalankan test/lint/build | haiku | otomatis |
 

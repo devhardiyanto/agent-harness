@@ -16,6 +16,7 @@
 import { recordClean, recordOpinion, recordDraft } from './metrics-review.mjs';
 import { metricsCli } from './metrics-cli.mjs';
 import { qaStatus, qaRows } from './qa.mjs';
+import { permitFile, readPlan, sendPlan } from './qa-kirim.mjs';
 import { startServer, stopServer } from './qa-server.mjs';
 import { interactive } from './terminal.mjs';
 import { knowledgeView } from './dashboard-health.mjs';
@@ -195,6 +196,17 @@ switch (cmd) {
       if (results.some(([, r]) => !r.ok)) process.exitCode = 1;
       break;
     }
+    if (args[0] === 'kirim') {
+      const file = path.resolve(args[1] ?? '');
+      let plan; try { plan = readPlan(file); } catch (e) { die(e.message); }
+      try { fs.unlinkSync(permitFile(root, plan.hash)); } catch { die('qa kirim dijalankan oleh soren-qa setelah alamatnya diperiksa guard. Agent lain memakai curl.'); }
+      const rows = await sendPlan(root, cfg, plan);
+      const proof = file.replace(/(?:\.json)?$/, '.hasil.json');
+      fs.writeFileSync(proof, JSON.stringify(rows, null, 1));
+      console.log(table(['nama', 'permintaan', 'ke', 'status', 'ms', 'isi'], rows.map((r) => [r.nama, r.permintaan, r.ke, r.status, r.ms, (r.simpan ?? r.isi).replace(/[\s|]+/g, ' ').slice(0, 160)])));
+      console.log(`\nBukti lengkap: ${proof}`);
+      break;
+    }
     const svc = args[0];
     if (args.length > 1 || (svc && !known.includes(svc))) die('pakai: harness.mjs qa [<service terdaftar>] | qa start|stop [<service> ...]');
     const rows = await qaStatus(root, cfg, svc ? [svc] : known);
@@ -264,6 +276,7 @@ switch (cmd) {
     console.log('harness.mjs doctor | update [--all|--rollback] | topic new|list|find|use|close|active|dates'
       + ' | remap [--apply] | git-auth [--apply] | git-auth which|repo <svc> | knowledge [svc] | growth [--arsip <skill>] | memori [--rapikan|--pecah [--apply]]'
       + ' | memori --bangun|--audit|--pakai|--arsip|--hapus <simpul> | ingat <kata> | agy-review <topik> <svc> [--base <ref>] [--audit] [--legacy-exit]'
-      + ' | metrics inspect [--json] | metrics sync | qa [<svc>] | qa start|stop [<svc>] | metrics <topik> <jenis> <id> <status> | agy-task <topik> <svc> "<instruksi>" | review <svc> --clean');
+      + ' | metrics inspect [--json] | metrics sync | qa [<svc>] | qa start|stop [<svc>] | qa kirim <berkas>'
+      + ' | metrics <topik> <jenis> <id> <status> | agy-task <topik> <svc> "<instruksi>" | review <svc> --clean');
     if (cmd && cmd !== 'help') process.exit(EXIT.FAIL);
 }

@@ -6,8 +6,7 @@ import test from 'node:test';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { hook, hx, jr, project, wr } from './helpers.mjs';
-import { qaBrowserReason } from '../kernel/.claude/hooks/guard-qa.mjs';
-import { qaShellReason, qaWriteReason } from '../kernel/.claude/hooks/qa-shell.mjs';
+import { qaBrowserReason, qaShellReason, qaWriteReason } from '../kernel/.claude/hooks/guard-qa.mjs';
 import { mentioned, webUrl } from '../kernel/.claude/hooks/qa-scope.mjs';
 
 const cfg = { qa: { services: {
@@ -21,61 +20,106 @@ function session(...rows) {
   return { root, payload: { session_id: 's1', transcript_path: file } };
 }
 const s = session(typed('cek www.situs.test ya, desktop dan ponsel'));
-const here = s.root.replaceAll('\\', '/');
-const shell = (cmd) => qaShellReason(s.root, cfg, s.payload, cmd);
-const ok = (cmd) => assert.equal(shell(cmd), null, cmd);
-const no = (cmd, why) => assert.match(shell(cmd) ?? 'diizinkan', why, cmd);
+const LAMPIRAN = 'docs/topics/2026-01-01/a/lampiran';
+const send = (where, requests, file = `${LAMPIRAN}/uji.json`) => {
+  const target = path.join(where.root, file);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, JSON.stringify({ permintaan: requests }));
+  return qaShellReason(where.root, cfg, where.payload, `node .claude/hooks/harness.mjs qa kirim ${file}`);
+};
 
-test('T-14: curl QA ke alamat lokal, terdaftar, atau disebut user', () => {
-  ok('curl -sS -i http://localhost:8000/api/x');
-  ok('curl -sS "http://127.0.0.1:5173/?redirect=https://evil.test"');
-  ok('curl -sS -X POST http://localhost:8000/api/x -H "Authorization: Bearer $(cat ~/.secrets/uji)" --json \'{"next":"https://evil.test"}\' | head -5');
-  ok('curl -sS -G http://localhost:5173/api -d q=1');
-  ok('node .claude/hooks/harness.mjs qa api');
-  for (const cmd of ['curl https://contoh.test/api', 'curl http://localhost:8000/a https://contoh.test', 'curl http://localhost.contoh.test']) no(cmd, /belum disebut user/);
-  for (const cmd of ['curl "$BASE/api"', 'curl contoh.test', 'curl http://localhost:8000@contoh.test/', 'curl http://localhost:8000 evil.test', 'if true; then curl evil.test; fi']) no(cmd, /URL lengkap/);
-  for (const flag of ['-sSL', '--location', '-x evil.test:80', '--proxy=http://evil.test', '--connect-to ::evil.test:80', '--resolve a:1:2', '-K c', '-O', '--next']) no(`curl ${flag} http://localhost:8000/`, /opsi curl/);
-  for (const url of ["'http://localhost\\@evil.test/'", 'http://localhost:8000\\@evil.test', '"http://localhost$X/"', "'http:evil.test'", "'http://localhost:8000 evil.test'"]) no('curl ' + url, /URL lengkap/);
-  for (const flag of ["-w '%output{a.js}x'", '-w @a', '-w "$x"']) no(`curl ${flag} http://localhost:8000`, /opsi curl/);
-  // -G hanya memindahkan -d ke URL. Unggahan dan form tetap menulis.
-  for (const flag of ['-G -T f', '-G -F a=1', '-T f -X GET']) no(`curl ${flag} http://localhost:5173`, /uji tulis belum diizinkan/);
-  ok('curl -sS "http://127.0.0.1:8000/api/$id?x=${y}" -d a=1');
-  ok('curl -sS --data-raw https://evil.test --json "{\\"a b\\": \\"https://evil.test\\"}" \\\n  http://localhost:8000/api');
-  ok('for i in 1 2 3; do curl -sS -o /dev/null -w "%{http_code}\\n" http://localhost:8000/x 2>&1; done');
-  ok('curl -sS -I https://situs.test/menu');
-  for (const flag of ['-X POST', '-XDELETE', '-sX PATCH', '--request=PUT', '-d a=1', '-sd a=1', '--json {}', '-F f=@x']) {
-    for (const url of ['http://localhost:5173/api', 'https://situs.test/api']) no('curl ' + flag + ' ' + url, /uji tulis belum diizinkan/);
-    for (const url of ['http://localhost:8000/api', 'https://staging.test/api']) ok('curl ' + flag + ' ' + url);
+test('T-14: shell QA hanya menerima perintah harness.mjs qa', () => {
+  const here = s.root.replaceAll('\\', '/');
+  const shell = (cmd, payload = s.payload) => qaShellReason(s.root, cfg, payload, cmd);
+  for (const cmd of ['node .claude/hooks/harness.mjs qa', 'node .claude/hooks/harness.mjs qa api', `node "${here}/.claude/hooks/harness.mjs" qa web`]) assert.equal(shell(cmd), null, cmd);
+  for (const cmd of ['curl http://localhost:8000', 'git diff', 'cat a', 'echo a > b', 'node -e "fetch(1)"', 'node /tmp/.claude/hooks/harness.mjs qa', 'node .claude/hooks/harness.mjs review api --clean',
+    'node .claude/hooks/harness.mjs qa start', 'node .claude/hooks/harness.mjs qa stop api', 'node .claude/hooks/harness.mjs qa api; rm a', 'node .claude/hooks/harness.mjs qa\nrm a', 'node .claude/hooks/harness.mjs qa st\\art',
+    'node .claude/hooks/harness.mjs qa "$x"', 'node .claude/hooks/harness.mjs qa $(rm a)', 'node .claude/hooks/harness.mjs qa > a.js', 'X=1 node .claude/hooks/harness.mjs qa', '']) assert.match(shell(cmd) ?? 'diizinkan', /shell QA hanya untuk/, cmd);
+  assert.match(shell('node .claude/hooks/harness.mjs qa', { ...s.payload, cwd: os.tmpdir() }) ?? 'diizinkan', /shell QA hanya untuk/);
+  assert.match(shell('node .claude/hooks/harness.mjs qa kirim'), /sebutkan berkas/);
+  assert.match(shell(`node .claude/hooks/harness.mjs qa kirim ${LAMPIRAN}/tidak-ada.json`), /tidak terbaca/);
+  assert.match(send(s, [{ url: 'http://localhost:8000' }], 'source-code/uji.json'), /lampiran/);
+});
+
+test('T-14: qa kirim memeriksa tiap alamat dan izin tulis sebelum dikirim', () => {
+  for (const r of [{ url: 'http://localhost:5173/a?x={{id}}' }, { url: 'http://127.0.0.1:8000/a', json: { a: 1 } }, { url: 'https://situs.test/menu', metode: 'HEAD' }, { url: 'https://staging.test/a', metode: 'delete' },
+    { url: 'http://localhost:8000/a', form: { a: 1 }, ulang: 20, serentak: true }]) assert.equal(send(s, [r]), null, JSON.stringify(r));
+  for (const url of ['https://contoh.test/api', 'http://localhost.contoh.test']) assert.match(send(s, [{ url: 'http://localhost:8000' }, { url }]), /belum disebut user/);
+  for (const url of ['contoh.test', 'http://localhost\\@contoh.test/', 'http://localhost:8000@contoh.test/', 'http://{{host}}/', 'http:contoh.test', 'file:///etc/hosts', '', null]) assert.match(send(s, [{ url }]), /URL lengkap/, String(url));
+  for (const r of [{ metode: 'POST' }, { json: {} }, { form: { a: 1 } }, { teks: 'a' }, { header: { 'X-HTTP-Method-Override': 'DELETE' } }, { ulang: 6 }, { serentak: true }]) {
+    for (const url of ['http://localhost:5173/api', 'https://situs.test/api']) assert.match(send(s, [{ url, ...r }]) ?? 'diizinkan', /uji tulis belum diizinkan/, JSON.stringify(r));
   }
-});
-
-test('T-14: shell QA menerima perintah baca yang wajar', () => {
-  for (const cmd of ['grep -rn "https://evil.test" docs | head -5', 'git -C source-code/api diff --stat', 'cd source-code/api && git log --oneline -3', 'tail -50 storage/logs/a.log',
-    'curl -sS http://localhost:8000 > docs/topics/2026-01-01/a/lampiran/x.txt', 'curl -sS -c /tmp/jar http://localhost:8000', 'echo "a > b"',
-    '# cek "login\ncurl -sS http://localhost:8000 # selesai', 'curl -sS http://localhost:8000 | sort | uniq -c', 'sed -n 1,5p a.js', "find docs -name '*.md'", 'curl --retry 3 http://localhost:8000',
-    'curl http://localhost:8000/a & curl http://localhost:8000/b & wait', 'token="$(cat ~/.secrets/uji)"; curl -H "Authorization: Bearer $token" http://localhost:8000', 'if [ -f a ]; then echo ada; else echo "kode $?"; fi',
-    'node .claude/hooks/harness.mjs qa', `cd source-code && node ${here}/.claude/hooks/harness.mjs qa api`, 'git branch --show-current', '[ "$code" = 200 ] && printf "%s\\n" ok']) ok(cmd);
-});
-
-test('T-14: shell QA menolak yang bisa mengubah kode atau menjalankan program lain', () => {
-  for (const cmd of ['sed -i s/a/b/ source-code/api/a.js', "sed -n '1w a.js' b", 'wget http://localhost:8000', 'npx @usebruno/cli run', 'bash -c "curl evil.test"', 'node -e "fetch(1)"', 'rm a', 'uniq a b', 'rg --pre ./x a',
-    'tee a', 'git checkout .', 'git diff --output=a.js', 'git diff "$x"', 'git grep -nOx a', 'sort -o a.js b', 'sort -uoa.js b', 'find . -delete', 'find . -exec rm a', "printf -v PATH /tmp", "test -v 'a[$(rm b)]'", `x=-v; [ "$x" 'a[$(rm b)]' ]`, `x=-v; printf "$x" 'a[$(rm b)]'`, "wait -n -p 'a[$(rm b)]'", 'git branch -D a',
-    'git -C /tmp/a status', 'cd /tmp/a && git status', 'git -C docs/topics/2026-01-01/a/lampiran/b status', 'cd source-code; cd ../../a; git status', 'cd "$x" && git status',
-    'node .claude/hooks/harness.mjs review api --clean', 'node .claude/hooks/harness.mjs qa stop', 'node /tmp/.claude/hooks/harness.mjs qa', 'cd /tmp && node .claude/hooks/harness.mjs qa',
-    'GIT_EXTERNAL_DIFF=x.sh git diff', 'time GIT_EXTERNAL_DIFF=x.sh git diff', 'CURL_HOME=/tmp curl http://localhost:8000', 'PATH=/tmp; cat a', 'https_proxy=evil.test; curl http://localhost:8000',
-    'for PATH in /tmp; do cat a; done', '# a \\\nrm a']) no(cmd, /tidak dipakai saat QA/);
-  for (const cmd of ['x=" evil.test"; curl http://localhost:8000/$x', 'echo "$(rm $(echo a))"', 'echo "$(curl evil.test)"', 'echo `rm a`', 'echo "`rm a`"', "echo $'a\\'b' ; rm a", 'echo "${x:=a}"', 'cat <<E\nrm a\nE', '(cd /tmp); echo a',
-    'cat() { rm a; }', 'git diff {--output=a.js,}', "echo 'a", 'cat <(rm a)', 'cat < /dev/tcp/evil.test/80', 'echo a\u00a0#; rm a']) no(cmd, /bentuk sederhana/);
-  for (const cmd of ['curl "http://localhost:8000/{../a,b}" -o "/tmp/x/#1"', `echo x > ${here}/a.js`, 'echo x > source-code/api/a.js', 'echo x >> "a.js"', 'echo x >&a.js', 'echo x &> a.js', 'curl -sS http://localhost:8000 -o a.js', 'cat a > /tmp/../a.js', 'cat a > /tmp/\\../a.js', 'cat a > "/tmp/$x"',
-    'cat a > "/tmp/x"/../../a.js', 'cd docs/topics/2026-01-01/a/lampiran && echo x > a.js', 'cd docs/topics/2026-01-01/a/lampiran | echo x > a.js']) no(cmd, /lampiran/);
+  for (const [r, why] of [[{ metod: 'GET' }, /tidak dikenal/], [{ json: {}, form: {} }, /satu isi/], [{ json: {}, metode: 'GET' }, /satu isi/], [{ ulang: 101 }, /maksimal 100/], [{ ulang: 0 }, /bilangan bulat/], [{ header: { a: {} } }, /objek berisi teks/]]) assert.match(send(s, [{ url: 'http://localhost:8000', ...r }]), why);
 });
 
 test('T-14: URL yang disebut user tetap dinamis', () => {
   for (const url of ['https://produksi.test', 'https://staging.produksi.test:8443/masuk', 'http://192.168.1.20:3000', 'http://dev.internal']) {
     const c = session(typed(`tolong cek ${url} ya`));
-    assert.equal(qaShellReason(c.root, { qa: { services: {} } }, c.payload, `curl -sS ${url}/a`), null, url);
-    assert.match(qaShellReason(c.root, { qa: { services: {} } }, c.payload, 'curl -sS https://lain.test'), /belum disebut/);
+    assert.equal(send(c, [{ url: `${url}/a` }]), null, url);
+    assert.match(send(c, [{ url: 'https://lain.test' }]), /belum disebut/);
   }
+});
+
+test('T-14: qa kirim mengirim, menyimpan nilai, dan menyamarkan rahasia di bukti', async (t) => {
+  const root = project({ v1: true });
+  const seen = [];
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (d) => { body += d; }).on('end', () => {
+      seen.push({ url: req.url, method: req.method, cookie: req.headers.cookie, auth: req.headers.authorization, body });
+      if (req.url === '/pindah') { res.writeHead(302, { location: 'http://contoh.test/' }); return res.end(); }
+      res.setHeader('set-cookie', 'sesi=cookie-rahasia-1; HttpOnly');
+      res.end(JSON.stringify({ data: { token: 'token-rahasia-1', id: 'a/b' }, gema: body }));
+    });
+  });
+  await new Promise((done) => { server.listen(0, '127.0.0.1', done); });
+  t.after(() => server.close());
+  const url = `http://127.0.0.1:${server.address().port}`;
+  wr(root, 'harness.config.json', JSON.stringify({ ...jr(root, 'harness.config.json'), qa: { services: { api: { url, write: true, login_ref: 'uji-login.txt' } } } }));
+  wr(root, 'uji-login.txt', 'sandi-uji-1\n');
+  const file = `${LAMPIRAN}/api.json`;
+  wr(root, file, JSON.stringify({ permintaan: [
+    { nama: 'masuk', url: `${url}/masuk`, json: { sandi: '{{login_ref}}' }, simpan: { token: 'data.token', id: 'data.id', kosong: 'data.x' } },
+    { nama: 'baca', url: `${url}/a/{{id}}`, header: { Authorization: 'Bearer {{token}}' } },
+    { nama: 'pindah', url: `${url}/pindah` },
+    { nama: 'ganda', url: `${url}/pesan`, json: { a: 1 }, ulang: 3, serentak: true },
+    { nama: 'belum ada', url: `${url}/{{hilang}}` },
+  ] }));
+  const command = `node .claude/hooks/harness.mjs qa kirim ${file}`;
+  const run = () => new Promise((done) => {
+    let text = '';
+    const child = spawn('node', command.split(' ').slice(1), { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: root } });
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', (d) => { text += d; });
+    child.on('close', (code) => done({ code, text }));
+  });
+  assert.notEqual((await run()).code, 0, 'tanpa izin guard ditolak');
+  assert.equal(seen.length, 0);
+  const allow = () => hook(root, 'guard.mjs', { hook_event_name: 'PreToolUse', agent_type: 'soren-qa', session_id: 's', tool_name: 'Bash', tool_input: { command } }).status;
+  assert.equal(allow(), 0);
+  const { code, text } = await run();
+  assert.equal(code, 0, text);
+  const rows = jr(root, `${LAMPIRAN}/api.hasil.json`);
+  assert.deepEqual(rows.map((r) => r.status), [200, 200, 302, 200, 200, 200, 'galat']);
+  assert.equal(JSON.parse(seen[0].body).sandi, 'sandi-uji-1');
+  assert.deepEqual([seen[1].url, seen[1].auth, seen[1].cookie], ['/a/a%2Fb', 'Bearer token-rahasia-1', 'sesi=cookie-rahasia-1']);
+  assert.match(rows[0].simpan, /kosong tidak ditemukan/);
+  assert.match(rows[6].isi, /hilang.*belum tersimpan/);
+  for (const secret of ['sandi-uji-1', 'token-rahasia-1', 'cookie-rahasia-1']) assert.ok(!text.includes(secret) && !JSON.stringify(rows).includes(secret), secret);
+  assert.notEqual((await run()).code, 0, 'izin hanya sekali pakai');
+  assert.equal(allow(), 0);
+  wr(root, file, JSON.stringify({ permintaan: [{ url: 'https://contoh.test' }] }));
+  assert.notEqual((await run()).code, 0, 'berkas yang berubah tidak ikut diizinkan');
+});
+
+test('guard: hanya alat yang dijaga yang dicegat, dan process.env bukan berkas rahasia', () => {
+  const { matcher } = jr(path.join(import.meta.dirname, '..'), 'kernel/.claude/settings.json').hooks.PreToolUse.find((h) => JSON.stringify(h).includes('guard.mjs'));
+  // Claude Code juga mencocokkan nama lama: TaskStop dahulu KillShell atau KillBash.
+  for (const name of ['Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit', 'mcp__claude-in-chrome__navigate']) assert.match(name, new RegExp(matcher));
+  for (const name of ['TaskStop', 'KillBash', 'BashOutput', 'TodoWrite', 'mcp__lain__Write']) assert.doesNotMatch(name, new RegExp(matcher));
+  const root = project({ v1: true });
+  const bash = (command) => hook(root, 'guard.mjs', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }).status;
+  for (const cmd of ['git grep -E "process\\.env\\.[A-Z_]+" main -- src', 'grep -rn "import\\.meta\\.env" src', 'grep -rn process.env src']) assert.equal(bash(cmd), 0, cmd);
+  for (const cmd of ['cat .env', 'grep process\\.env .env', 'cat process.env/../.env', 'grep -r KEY src/.env.local']) assert.equal(bash(cmd), 2, cmd);
 });
 
 test('T-14: hanya pesan user sendiri yang membuka alamat', () => {
