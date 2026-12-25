@@ -11,13 +11,12 @@
 //   memori --pecah [--apply] | --bangun | --pakai <simpul> | --arsip <simpul> | --hapus <simpul>   memori berjaringan (B-08)
 //   memori --audit                 laporan kesehatan memori (hanya baca)
 //   ingat <kata>                   panggil simpul memori yang cocok + tetangganya
+//   qa pakai|lepas chrome|<svc>    tandai sedang dipakai sesi ini, supaya sesi lain menunggu (T-15)
 //   review <svc|path repo> --clean  catat VERDICT: clean lucia-rv untuk HEAD repo (syarat push, T-07)
 //   agy-review <topik> <svc> [--base <ref>] [--audit]   opini kedua dari Antigravity CLI di salinan sementara (T-11)
 import { recordClean, recordOpinion, recordDraft } from './metrics-review.mjs';
 import { metricsCli } from './metrics-cli.mjs';
-import { qaStatus, qaRows } from './qa.mjs';
-import { permitFile, readPlan, sendPlan } from './qa-kirim.mjs';
-import { startServer, stopServer } from './qa-server.mjs';
+import { qaCli } from './qa-cli.mjs';
 import { interactive } from './terminal.mjs';
 import { knowledgeView } from './dashboard-health.mjs';
 import { doctor } from './doctor.mjs';
@@ -187,36 +186,9 @@ switch (cmd) {
     console.log(`review clean dicatat: ${r.repo} ${r.branch}@${r.sha.slice(0, 8)} · push branch ini diizinkan sampai ada commit baru`);
     break;
   }
-  case 'qa': {
-    const known = [...new Set([...(cfg.services.length ? cfg.services : ['root']), ...Object.keys(cfg.qa.services)])];
-    if (['start', 'stop'].includes(args[0])) {
-      const names = args.length > 1 ? args.slice(1) : Object.keys(cfg.qa.services).filter((s) => cfg.qa.services[s].start);
-      if (!names.length || names.some((s) => !known.includes(s))) die('pakai: harness.mjs qa start|stop [<service> ...] (perintahnya di qa.services.<svc>.start)');
-      const run = (s) => args[0] === 'start' ? startServer(root, s, cfg.qa.services[s], 100000) : stopServer(root, s, cfg.qa.services[s]);
-      const results = await Promise.all(names.map(async (s) => [s, await run(s)]));
-      for (const [s, r] of results) console.log(`${s}: ${r.text}`);
-      if (results.some(([, r]) => !r.ok)) process.exitCode = 1;
-      break;
-    }
-    if (args[0] === 'kirim') {
-      const file = path.resolve(args[1] ?? '');
-      let plan; try { plan = readPlan(file); } catch (e) { die(e.message); }
-      try { fs.unlinkSync(permitFile(root, plan.hash)); } catch { die('qa kirim dijalankan oleh soren-qa setelah alamatnya diperiksa guard. Agent lain memakai curl.'); }
-      const rows = await sendPlan(root, cfg, plan);
-      const proof = file.replace(/(?:\.json)?$/, '.hasil.json');
-      fs.writeFileSync(proof, JSON.stringify(rows, null, 1));
-      const brief = (v) => (typeof v === 'string' ? v : JSON.stringify(v)).replace(/[\s|]+/g, ' ').slice(0, 160);
-      console.log(table(['nama', 'permintaan', 'ke', 'status', 'ms', 'isi'], rows.map((r) => [r.nama, r.permintaan, r.ke, r.status, r.ms, brief(r.simpan ?? r.isi)])));
-      console.log(`\nBukti lengkap: ${proof}`);
-      break;
-    }
-    const svc = args[0];
-    if (args.length > 1 || (svc && !known.includes(svc))) die('pakai: harness.mjs qa [<service terdaftar>] | qa start|stop [<service> ...]');
-    const rows = await qaStatus(root, cfg, svc ? [svc] : known);
-    console.log(table(['service', 'alamat', 'server', 'uji tulis', 'nyala', 'akun uji', 'permintaan di koleksi'], qaRows(rows)));
-    if (rows.some((r) => !r.url)) console.log('\nAtur alamat: qa.services.<svc> di harness.config.json. "write": true hanya bila databasenya lokal.');
+  case 'qa':
+    await qaCli(root, cfg, args, die);
     break;
-  }
   case 'agy-review': {
     if (!cfg.second_opinion.agy) die('agy belum diaktifkan di root ini. Kode yang dinilai dikirim ke Google; aktifkan hanya bila boleh:'
       + ' "second_opinion": {"agy": true} di harness.config.json, dan matikan pemakaian data di Settings Antigravity.', EXIT.CONFIG);
@@ -279,7 +251,7 @@ switch (cmd) {
     console.log('harness.mjs doctor | update [--all|--rollback] | topic new|list|find|use|close|active|dates'
       + ' | remap [--apply] | git-auth [--apply] | git-auth which|repo <svc> | knowledge [svc] | growth [--arsip <skill>] | memori [--rapikan|--pecah [--apply]]'
       + ' | memori --bangun|--audit|--pakai|--arsip|--hapus <simpul> | ingat <kata> | agy-review <topik> <svc> [--base <ref>] [--audit] [--legacy-exit]'
-      + ' | metrics inspect [--json] | metrics sync | qa [<svc>] | qa start|stop [<svc>] | qa kirim <berkas>'
+      + ' | metrics inspect [--json] | metrics sync | qa [<svc>] | qa start|stop [<svc>] | qa kirim <berkas> | qa pakai|lepas chrome|<svc>'
       + ' | metrics <topik> <jenis> <id> <status> | agy-task <topik> <svc> "<instruksi>" | review <svc> --clean');
     if (cmd && cmd !== 'help') process.exit(EXIT.FAIL);
 }

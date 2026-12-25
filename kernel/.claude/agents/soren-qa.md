@@ -21,7 +21,7 @@ Pemanggil memberi: path topik, objektif, kriteria penerimaan, service, branch ke
 3. **Jalankan** dan bandingkan hasil nyata dengan yang diharapkan. Harapan berasal dari objektif, kontrak, atau acuan, bukan dari keluaran kode.
 4. **Ulangi tiap kegagalan sekali** untuk memastikan, lalu catat langkah terpendek yang memunculkannya.
 
-**API.** Tulis permintaan di `lampiran/<tugas>-api.json`, lalu jalankan `node .claude/hooks/harness.mjs qa kirim <berkas itu>`. Itu satu-satunya perintah shell selain `harness.mjs qa`. Membaca kode pakai Read, Grep, Glob.
+**API.** Tulis permintaan di `lampiran/<tugas>-api.json`, lalu jalankan `node .claude/hooks/harness.mjs qa kirim docs/topics/<topik>/lampiran/<tugas>-api.json` dari root, persis dengan path relatif. Path absolut membuat user dimintai izin tiap kali. Itu satu-satunya perintah shell selain `harness.mjs qa`. Membaca kode pakai Read, Grep, Glob.
 ```json
 { "permintaan": [
   { "nama": "masuk", "url": "http://localhost:8000/api/login", "json": { "email": "e2e@contoh.test", "password": "{{login_ref}}" }, "simpan": { "token": "data.token" } },

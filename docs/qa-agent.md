@@ -73,6 +73,8 @@ node .claude/hooks/harness.mjs qa start
 node .claude/hooks/harness.mjs qa stop
 ```
 
+Bila dua sesi bekerja di root yang sama, server yang dinyalakan satu sesi tidak bisa dimatikan sesi lain. Untuk Chrome, sesi menandainya dengan `qa pakai chrome "<keperluan>"` dan melepasnya dengan `qa lepas chrome`. Tanda Chrome habis setelah dua jam, tanda server berlaku selama servernya hidup. Bila sesi pemiliknya sudah kamu tutup, minta agent menjalankan `qa lepas <nama> --paksa`. Tanda ini hanya berlaku antar sesi Claude: terminalmu tidak dihalangi, dan server yang kamu nyalakan dari terminal lewat `qa start` tidak ditandai.
+
 `qa stop` hanya mematikan server yang dinyalakan `qa start`. Server yang kamu nyalakan sendiri dibiarkan. Log ada di `.claude/state/qa-<svc>.log`.
 
 Untuk UI, pasang ekstensi [Claude in Chrome](https://code.claude.com/docs/en/chrome) dan buka sesi dengan `claude --chrome`. Tanpa akun uji, login ke aplikasi lokal sekali di browser itu. Simpan gambar atau mockup yang disepakati di `docs/topics/<topik>/acuan-ui/`.

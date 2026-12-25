@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.15.0
+- Kerja sama antar sesi Claude diatur (T-15). Satu sesi utama melapor ke kamu. Permintaan ke sesi lain ditulis sebagai tiket di `lampiran/`, jadi penerimanya tidak perlu membaca chat.
+- Sesi hanya saling membalas saat status berubah, dan berhenti setelah dua putaran perbaikan. Kamu dipanggil untuk izin, keputusan, dan hasil akhir.
+- `harness.mjs qa pakai` dan `qa lepas` menandai Chrome atau server yang sedang dipakai satu sesi. Selama Chrome ditandai, `soren-qa` di sesi lain ditolak memakainya. `qa start` menandai server, `qa stop` melepasnya. Tanda Chrome habis setelah dua jam, tanda server berlaku selama servernya hidup.
+- `soren-qa` yang kehabisan langkah dilanjutkan tanpa bertanya. Uji ulang perbaikan kecil memakai agent yang sama.
+- `plan.md` topik baru punya bagian `Sekarang`, terpisah dari riwayat. PR yang membawa migrasi menyebut urutan rilisnya.
+- [Panduan uji](docs/qa-2.15.0.md).
+
 ## 2.14.1
 - `TaskStop` tidak lagi diblokir. Sejak 2.13.0 pola hook ikut mencegat alat lain, sehingga agent tidak bisa mematikan server yang ia nyalakan.
 - Menutup celah `soren-qa`: agent bisa menjangkau alamat yang tidak kamu sebut, menjalankan program lain, dan mengubah kode lewat shell. Shell bebasnya diganti `harness.mjs qa kirim <berkas>`. Tiap alamat dan izin tulis diperiksa sebelum dikirim, dan rahasia disamarkan di bukti.
