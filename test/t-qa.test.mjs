@@ -5,6 +5,8 @@ import os from 'node:os';
 import test from 'node:test';
 import { spawn, spawnSync } from 'node:child_process';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { startServer } from '../kernel/.claude/hooks/qa-server.mjs';
 import { hook, hx, jr, project, wr } from './helpers.mjs';
 import { qaBrowserReason, qaShellReason, qaWriteReason } from '../kernel/.claude/hooks/guard-qa.mjs';
 import { EXAMPLE } from '../kernel/.claude/hooks/qa-script.mjs';
@@ -325,9 +327,28 @@ test('T-15: satu sesi memakai Chrome atau server pada satu waktu', async (t) => 
   // Sesi yang mati tanpa melepas tidak mengunci selamanya.
   wr(root, '.claude/state/pakai-chrome.json', JSON.stringify({ session: 'sesi-a', purpose: 'lama', until: Date.now() - 1 }));
   assert.match(as('sesi-b', 'pakai', 'chrome', 'uji'), /ditandai/);
+  // Dua sesi yang berebut tanda kedaluwarsa: tepat satu yang menang.
+  const pakai = path.join(root, '.claude/hooks/qa-pakai.mjs');
+  const race = `import { take } from ${JSON.stringify(pathToFileURL(pakai).href)}; const [root, id, at] = process.argv.slice(1); while (Date.now() < at); console.log(take(root, 'chrome', id, 'uji') ? 'kalah' : 'menang');`;
+  for (let i = 0; i < 5; i++) {
+    wr(root, '.claude/state/pakai-chrome.json', JSON.stringify({ session: 'lama', purpose: 'lama', until: 1 }));
+    const at = String(Date.now() + 400);
+    const results = await Promise.all(['r1', 'r2'].map((id) => new Promise((done) => {
+      const p = spawn('node', ['--input-type=module', '-e', race, root, id, at]); let out = ''; p.stdout.on('data', (d) => { out += d; }); p.on('close', () => done(out.trim()));
+    })));
+    assert.deepEqual(results.sort(), ['kalah', 'menang']);
+  }
+  assert.match(as('', 'pakai', 'chrome', 'uji'), /hanya bisa dibuat dari sesi Claude/);
+  // start yang gagal tidak menghapus tanda yang sudah ada.
+  wr(root, 'harness.config.json', JSON.stringify({ ...jr(root, 'harness.config.json'), services: ['api', 'tanpa'] }));
+  as('sesi-a', 'pakai', 'tanpa', 'uji manual');
+  assert.match(as('sesi-a', 'start', 'tanpa'), /belum didaftarkan/);
+  assert.match(as('', 'tanpa'), /uji manual/);
   assert.match(as('sesi-a', 'start', 'api'), /api: hidup/);
   assert.match(as('sesi-b', 'start', 'api'), /sedang dipakai/);
   assert.match(as('sesi-b', 'stop', 'api'), /sedang dipakai/);
   assert.match(as('sesi-a', 'stop', 'api'), /dimatikan/);
   assert.match(as('sesi-b', 'stop', 'api'), /tidak dinyalakan/);
+  const slow = await startServer(root, 'api', { url: `http://127.0.0.1:${port}`, start: 'node -e "setTimeout(() => {}, 20000)"' }, 1500);
+  assert.equal(slow.starting, true);
 });

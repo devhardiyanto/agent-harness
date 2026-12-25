@@ -22,23 +22,32 @@ export function heldByOther(root, name, session) {
     ? `${describe(name, mark)}. Tunggu, atau minta sesi itu menjalankan harness.mjs qa lepas ${name} (T-15).` : null;
 }
 
+// Jalankan change selagi tidak ada proses lain yang mengubah tanda name. Kunci yang ditinggal proses mati dibuang.
+function locked(root, name, change) {
+  const lock = `${file(root, name)}.lock`;
+  fs.mkdirSync(path.dirname(lock), { recursive: true });
+  try { if (Date.now() - fs.statSync(lock).mtimeMs > 10000) fs.rmdirSync(lock); } catch { /* tidak terkunci */ }
+  try { fs.mkdirSync(lock); } catch { return `${name} sedang ditandai sesi lain. Ulangi sebentar lagi (T-15).`; }
+  try { return change(); } finally { fs.rmdirSync(lock); }
+}
+
 // Tandai name dipakai sesi ini, atau perpanjang tandanya. Mengembalikan alasan bila dipegang sesi lain.
 export function take(root, name, session, purpose) {
   if (!session) return null;
-  const mark = JSON.stringify({ session, purpose, until: Date.now() + HOURS * 3600000 });
-  fs.mkdirSync(path.dirname(file(root, name)), { recursive: true });
-  // wx memastikan hanya satu yang menang saat dua sesi menandai bersamaan.
-  try { fs.writeFileSync(file(root, name), mark, { flag: 'wx' }); return null; } catch (e) { if (e.code !== 'EEXIST') throw e; }
-  const reason = heldByOther(root, name, session);
-  if (!reason) writeAtomic(file(root, name), mark);
-  return reason;
+  return locked(root, name, () => {
+    const reason = heldByOther(root, name, session);
+    if (!reason) writeAtomic(file(root, name), JSON.stringify({ session, purpose, until: Date.now() + HOURS * 3600000 }));
+    return reason;
+  });
 }
 
 // Hapus tanda name. Tanda milik sesi lain hanya dihapus dengan force.
 export function release(root, name, session, force = false) {
-  const reason = force ? null : heldByOther(root, name, session);
-  if (!reason) fs.rmSync(file(root, name), { force: true });
-  return reason;
+  return locked(root, name, () => {
+    const reason = force ? null : heldByOther(root, name, session);
+    if (!reason) fs.rmSync(file(root, name), { force: true });
+    return reason;
+  });
 }
 
 // Kalimat untuk tiap nama yang sedang dipakai.

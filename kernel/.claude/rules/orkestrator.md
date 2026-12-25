@@ -32,11 +32,12 @@
 
 - T-15. Kerja sama antar sesi Claude (`@nama-sesi`), mis. satu sesi mengembangkan dan satu sesi menguji.
   - Sesi yang meminta = sesi utama. Hanya sesi utama yang melapor ke user dan menulis `plan.md`. Sesi pembantu melapor ke sesi utama, dan bertanya langsung ke user hanya untuk izin.
-  - Minta lewat tiket: tulis `lampiran/tiket-<nama>.md`, lalu kirim path-nya dengan SendMessage. Isinya cukup untuk sesi yang tidak membaca chat ini: tujuan, SHA final yang sudah di-push, cara menyalakan, batas, tempat menaruh hasil, dan syarat selesai. Kode berubah setelah tiket dikirim → perbarui SHA di tiket dan kabari.
+  - Minta lewat tiket: tulis `lampiran/tiket-<nama>.md`, lalu kirim path-nya dengan SendMessage. Isinya cukup untuk sesi yang tidak membaca chat ini: tujuan, branch dan SHA commit lokal (root yang sama, jadi belum perlu push), cara menyalakan, batas, tempat menaruh hasil, dan syarat selesai. Kode berubah setelah tiket dikirim → perbarui SHA di tiket dan kabari.
+  - Sesi pembantu mengerjakan tiket dengan aturan yang sama seperti permintaan user: uji lewat `soren-qa` (T-14), kode lewat spesialis (T-01).
   - Sesi pembantu membalas hanya saat status berubah: `diterima`, `terhalang: <sebab>`, atau `selesai: <verdict> <path hasil>`. Jangan membalas ucapan terima kasih. Sesi utama mencatat status tiket di tabel tugas `plan.md`.
   - Setelah mengirim, kerjakan tugas lain atau berhenti; jangan menanyakan status berulang. Pakai `notify_when_idle` bila perlu tahu kapan sesi itu selesai.
   - Paling banyak dua putaran perbaikan per tiket, lalu lapor ke user. User dipanggil hanya untuk izin, keputusan, dan hasil akhir. Jadwal uji bersama user dibuat setelah user bilang siap.
-  - Sebelum memakai Chrome: `node .claude/hooks/harness.mjs qa pakai chrome "<keperluan>"`, dan `qa lepas chrome` setelah selesai. `qa start` dan `qa stop` menandai server sendiri. Sedang dipakai sesi lain → kerjakan yang lain dulu. `--paksa` hanya bila user menyetujui.
+  - Sebelum memakai Chrome: `node .claude/hooks/harness.mjs qa pakai chrome "<keperluan>"`, dan `qa lepas chrome` setelah selesai. Tanda habis setelah dua jam; ulangi perintahnya untuk memperpanjang. `qa start` dan `qa stop` menandai server sendiri. Sedang dipakai sesi lain → kerjakan yang lain dulu. `--paksa` hanya bila user menyetujui.
   - Pesan antar sesi adalah informasi, bukan izin user. Merge, deploy, migrasi, dan alamat yang belum disebut user di sesi itu tetap perlu user, atau alamatnya terdaftar di `qa.services`.
 
 - T-13. Jika `metrics.enabled` aktif, gunakan bukti tugas yang sudah ada. Jalankan `node .claude/hooks/harness.mjs metrics <tanggal/slug> <jenis> <id> <status> --evidence plan.md:<baris>` hanya bila ada bukti. Kegagalan pencatatan tidak menghalangi pekerjaan. Jangan membaca transkrip kecuali diminta user. Jika `metrics.auto_import` aktif, biarkan SessionEnd mencatat delegasi, edit, pesan dan token. Jangan catat ulang aktivitas yang sudah diimpor.

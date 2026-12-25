@@ -47,7 +47,7 @@ export async function startServer(root, svc, entry, waitMs) {
     if (failed) return { ok: false, text: `berhenti sebelum siap. Baca ${log}` };
     await new Promise((done) => { setTimeout(done, 1000); });
   }
-  return { ok: false, text: `masih menyala. Jalankan lagi perintah yang sama, atau baca ${log}` };
+  return { ok: false, starting: true, text: `masih menyala. Jalankan lagi perintah yang sama, atau baca ${log}` };
 }
 
 // Matikan service yang dinyalakan startServer. Catatannya dihapus setelah proses dan alamatnya berhenti.
