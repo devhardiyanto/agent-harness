@@ -167,6 +167,8 @@ test('T-14: cookie dipisah per alamat dan per user, dan permintaan tanpa sesi ti
   assert.deepEqual((await kirim([{ url: `${a}/masuk` }, { url: `${b}/x` }, { url: `${a}/y` }])).cookies, ['-', '-', 'sesi=a-1']);
   // Cookie kosong yang ditulis sendiri: tanpa sesi, dan jawabannya tidak mengganti sesi yang ada.
   assert.deepEqual((await kirim([{ url: `${a}/masuk` }, { url: a, header: { Cookie: '' } }, { url: a }])).cookies, ['-', '', 'sesi=a-1']);
+  const ulang = await kirim([{ url: a, header: { Cookie: '' }, ulang: 2 }, { url: a, header: { cookie: 'x={{rahasia:satu}}' }, ulang: 2 }]);
+  assert.deepEqual(ulang.cookies, ['', '', 'x=nilai-satu-panjang', 'x=nilai-satu-panjang']);
   // Token di URL menentukan user, sama seperti di header.
   const lewatUrl = await kirim([{ url: `${a}/?t={{rahasia:satu}}` }, { url: `${a}/?t={{rahasia:dua}}` }, { url: a }, { url: a, header: { Authorization: 'Bearer {{rahasia:satu}}' } }]);
   assert.deepEqual(lewatUrl.cookies, ['-', '-', '-', 'sesi=a-1']);

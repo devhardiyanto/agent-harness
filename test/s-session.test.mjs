@@ -235,6 +235,13 @@ test('S: transkrip anak yang menyusul diproses ulang walau induk tidak berubah',
   assert.match(sync(), /Diperiksa 1 sesi/);
   assert.equal(growth().current.delegation.output_tokens.total, 40);
   assert.match(sync(), /Semua sesi/);
+  // Anak yang lebih baru tidak memperpanjang toleransi untuk induk.
+  old(child, 3400000);
+  sync();
+  fs.appendFileSync(file, line({ type: 'assistant', message: { id: 'akhir', content: [], usage: { output_tokens: 2 } } }));
+  old(file, 3370000);
+  assert.match(sync(), /Diperiksa 1 sesi/);
+  assert.equal(growth().current.delegation.output_tokens.total, 42);
 });
 
 test('S: mengubah retensi menghitung ulang, dan status sync membedakan sebagian dari gagal', (t) => {

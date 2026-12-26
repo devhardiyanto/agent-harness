@@ -147,7 +147,7 @@ export async function sendPlan(root, cfg, plan) {
         if (url.origin !== r.target.origin) throw new Error('alamat berubah setelah variabel diisi');
         const headers = new Headers(fill(r.header ?? {}));
         const cookies = Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ');
-        if (cookies) headers.set('cookie', cookies);
+        if (cookies && !own) headers.set('cookie', cookies);
         if (r.json !== undefined && !headers.has('content-type')) headers.set('content-type', 'application/json');
         const body = r.json !== undefined ? JSON.stringify(fill(r.json)) : r.form ? new URLSearchParams(fill(r.form)) : r.teks === undefined ? undefined : fill(String(r.teks));
         const response = await fetch(url, { method: r.method, headers, body, redirect: 'manual', signal: AbortSignal.timeout(30000) });

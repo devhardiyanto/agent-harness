@@ -21,8 +21,8 @@ function childPath(parent, id) {
 
 // Waktu perubahan terakhir transkrip anak, atau 0. Hanya metadata, isinya tidak dibaca.
 export function childrenModified(parent) {
-  const dir = path.join(parent.slice(0, -6), 'subagents');
   try {
+    const dir = path.join(parent.slice(0, -6), 'subagents');
     const files = fs.readdirSync(dir).filter((name) => /^agent-[\w-]+\.jsonl$/.test(name)).map((name) => fs.lstatSync(path.join(dir, name)));
     return Math.floor(Math.max(0, ...files.map((stat) => stat.mtimeMs)));
   } catch { return 0; }

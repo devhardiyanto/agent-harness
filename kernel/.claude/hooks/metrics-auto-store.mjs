@@ -1,4 +1,4 @@
-// Satu snapshot atomik per sesi. `at` adalah waktu perubahan transkrip saat diperiksa. Bila sesi dilanjutkan ke topik lain,
+// Satu snapshot atomik per sesi. `at` dan `children` adalah waktu perubahan transkrip induk dan anak saat diperiksa. Bila sesi dilanjutkan ke topik lain,
 // seluruh atribusi otomatis lama dapat ditarik tanpa mengubah impor eksplisit.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,14 +22,14 @@ export function autoCoverage(cfg, days, sessions = []) {
 
 function parse(text, session, valid) {
   const [head, ...lines] = text.trimEnd().split('\n');
-  const { at, status, copied = false, basis } = JSON.parse(head);
+  const { at, status, copied = false, children, basis } = JSON.parse(head);
   if (!states.includes(status) || typeof at !== 'string' || new Date(at).toISOString() !== at) throw new Error();
   const events = lines.map((line) => JSON.parse(line));
   if ((status === 'recorded' && !events.length) || (status === 'failed' && events.length)) throw new Error();
   for (const row of events) {
     if (!valid(row, true) || row.source !== 'transcript' || row.session !== session || row.topic !== events[0].topic) throw new Error();
   }
-  return { at, status, copied, basis, events };
+  return { at, status, copied, children, basis, events };
 }
 
 export function mergeSnapshots(dir, period, result, valid, enrich) {
@@ -65,10 +65,10 @@ export function mergeSnapshots(dir, period, result, valid, enrich) {
   for (const e of imported) if (!origins.has(e.origin)) origins.set(e.origin, e.session);
   result.events = result.events.filter((e) => !shared(e) || origins.get(e.origin) === e.session);
   const index = new Map(result.events.map((e, i) => [e.id, i]));
-  for (const { session, at, status, basis, events } of snapshots) {
+  for (const { session, at, status, children, basis, events } of snapshots) {
     const topics = manual.get(session);
     const conflict = topics && (topics.size !== 1 || !topics.has(events[0]?.topic));
-    (result.autoSessions ??= []).push({ session, at, status: conflict ? 'manual' : status, basis });
+    (result.autoSessions ??= []).push({ session, at, status: conflict ? 'manual' : status, children, basis });
     if (conflict) continue;
     for (const row of events) {
       if (Date.parse(row.at) < period.start || Date.parse(row.at) > period.now) continue;

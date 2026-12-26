@@ -216,11 +216,11 @@ export function snapshotBasis(cfg) {
   return metricHash(JSON.stringify([2, cfg.layout, cfg.services_dir, cfg.services, services, paths, days])).slice(0, 16);
 }
 
-export function recordSession(root, cfg, session, { status, events, copied = false }, at) {
+export function recordSession(root, cfg, session, { status, events, copied = false, children }, at) {
   const now = Date.now();
   if (cfg.configError || !cfg.metrics.enabled || !cfg.metrics.auto_import) return false;
   const dir = directory(root, true);
   const version = isVersion(cfg.harness_version) ? cfg.harness_version : DEFAULT_CONFIG.harness_version;
   const rows = events.map((e) => encode(e, version, now));
-  return locked(dir, () => saveSnapshot(dir, settings(cfg, now), metricHash(session), { at: new Date(at).toISOString(), status, copied, basis: snapshotBasis(cfg) }, rows, replace, valid));
+  return locked(dir, () => saveSnapshot(dir, settings(cfg, now), metricHash(session), { at: new Date(at).toISOString(), status, copied, children, basis: snapshotBasis(cfg) }, rows, replace, valid));
 }

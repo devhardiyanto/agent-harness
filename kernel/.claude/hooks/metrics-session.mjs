@@ -27,15 +27,16 @@ export async function importSession(root, cfg, session, file) {
   if (!validSession(session)) return;
   let result;
   let at = Date.now();
+  const children = childrenModified(file);
   try {
     const before = inspect(root, session, file);
-    at = Math.min(at, Math.max(before.mtimeMs, childrenModified(file)));
+    at = Math.min(at, before.mtimeMs);
     result = await collectTranscript(root, cfg, undefined, file, { withSubagents: true, proof: newTopicProof(root, session) });
     // Penambahan di ekor aman karena sesi akan diperiksa ulang. Penggantian atau pemotongan berkas tidak.
     const after = inspect(root, session, file);
     if (after.ino !== before.ino || after.size < before.size) throw new Error();
   } catch { result = { status: 'failed', events: [] }; }
-  return recordSession(root, cfg, session, result, at) ? result.status : undefined;
+  return recordSession(root, cfg, session, { ...result, children }, at) ? result.status : undefined;
 }
 
 // Sesi tanpa snapshot, yang berubah setelah snapshot terakhir, atau yang dihitung dengan format dan pemetaan lama. Hanya metadata berkas yang dibaca.
@@ -50,7 +51,7 @@ export function pendingSessions(root, cfg, seen = [], { retry = false } = {}) {
       const row = validSession(session) && known.get(metricHash(session));
       return !row || row.basis !== basis || Date.parse(parent) - Date.parse(row.at) > TRAILING_MS
         // Toleransi hanya untuk metadata di ekor induk. Anak yang bertambah selalu diperiksa ulang.
-        || children > Date.parse(row.at) || (retry && row.status === 'failed');
+        || children > (row.children ?? 0) || (retry && row.status === 'failed');
     });
 }
 
