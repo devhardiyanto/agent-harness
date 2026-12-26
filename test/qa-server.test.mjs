@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import test from 'node:test';
@@ -30,7 +31,7 @@ test('T-14: qa start menunggu siap, qa stop hanya mematikan yang dinyalakan harn
   // Nomor proses yang sudah dipakai program lain tidak boleh dimatikan.
   const other = spawn('node', ['-e', 'setTimeout(() => {}, 60000)'], { detached: true, stdio: 'ignore' });
   t.after(() => other.kill());
-  wr(root, '.claude/state/qa-servers.json', JSON.stringify({ api: { pid: other.pid, started: 'lain' } }));
+  wr(root, '.claude/state/qa-server-api.json', JSON.stringify({ pid: other.pid, started: 'lain' }));
   assert.match(hx(root, 'qa', 'stop', 'api').stdout, /sudah selesai/);
   assert.equal(other.exitCode, null);
   process.kill(other.pid, 0);
@@ -40,7 +41,7 @@ test('T-14: qa start menunggu siap, qa stop hanya mematikan yang dinyalakan harn
     for (const start of ['exec node bandel.mjs', 'cd . && node bandel.mjs; true']) {
       save({ url, start });
       assert.match(hx(root, 'qa', 'start').stdout, /api: hidup/);
-      const { pid } = jr(root, '.claude/state/qa-servers.json').api;
+      const { pid } = jr(root, '.claude/state/qa-server-api.json');
       assert.match(hx(root, 'qa', 'stop').stdout, /masih hidup/);
       process.kill(-pid, 'SIGKILL');
       for (let i = 0; i < 30 && await alive(); i++) await new Promise((done) => { setTimeout(done, 100); });
@@ -108,7 +109,7 @@ test('T-15: satu sesi memakai Chrome atau server pada satu waktu', async (t) => 
   for (const verb of ['stop', 'lepas']) assert.match(as('sesi-b', verb, 'api'), /selama servernya hidup/);
   assert.match(as('sesi-b', 'api'), /selama servernya hidup/);
   // Server mati: masa bersiap masih melindungi tanda, sesudahnya sesi lain boleh mulai.
-  const { pid } = jr(root, '.claude/state/qa-servers.json').api;
+  const { pid } = jr(root, '.claude/state/qa-server-api.json');
   if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F']); else process.kill(-pid);
   for (let i = 0; i < 40 && await fetch(`http://127.0.0.1:${port}`).then(() => true, () => false); i++) await new Promise((done) => { setTimeout(done, 100); });
   wr(root, '.claude/state/pakai-api.json', JSON.stringify({ session: 'sesi-a', purpose: 'server lokal', until: Date.now() + 60000 }));
@@ -123,4 +124,35 @@ test('T-15: satu sesi memakai Chrome atau server pada satu waktu', async (t) => 
   as('sesi-a', 'lepas', 'api');
   const slow = await startServer(root, 'api', { url: `http://127.0.0.1:${port}`, start: 'node -e "setTimeout(() => {}, 20000)"' }, 1500);
   assert.equal(slow.starting, true);
+});
+
+test('T-15: dua sesi menyalakan service bersamaan tanpa kehilangan catatan server', async (t) => {
+  const root = project({ v1: true });
+  const free = () => new Promise((done) => { const p = http.createServer().listen(0, '127.0.0.1', () => { const { port } = p.address(); p.close(() => done(port)); }); });
+  const ports = [await free(), await free()];
+  wr(root, 'layanan.mjs', "import http from 'node:http'; http.createServer((_, r) => r.end()).listen(+process.argv[2], '127.0.0.1');");
+  const entry = (port) => ({ url: `http://127.0.0.1:${port}`, start: `node layanan.mjs ${port}` });
+  wr(root, 'harness.config.json', JSON.stringify({ ...jr(root, 'harness.config.json'), qa: { services: { api: entry(ports[0]), web: entry(ports[1]) } } }));
+  const run = (session, ...args) => new Promise((done) => {
+    let text = '';
+    const child = spawn('node', [path.join(root, '.claude/hooks/harness.mjs'), 'qa', ...args], { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: root, CLAUDE_CODE_SESSION_ID: session } });
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', (d) => { text += d; });
+    child.on('close', () => done(text));
+  });
+  t.after(() => run('', 'stop', 'api', 'web'));
+  for (let i = 0; i < 4; i++) {
+    for (const text of await Promise.all([run('a', 'start', 'api'), run('b', 'start', 'web')])) assert.match(text, /: hidup/);
+    for (const text of await Promise.all([run('a', 'stop', 'api'), run('b', 'stop', 'web')])) assert.match(text, /: dimatikan/);
+  }
+  // Service yang sama dari dua proses hanya menyalakan satu server.
+  const twice = await Promise.all([run('a', 'start', 'api'), run('a', 'start', 'api')]);
+  for (const text of twice) assert.match(text, /hidup/);
+  assert.match(await run('a', 'stop', 'api'), /dimatikan/);
+  // Server yang dinyalakan 2.16.0 tetap dikenali setelah update.
+  await run('a', 'start', 'api');
+  const own = '.claude/state/qa-server-api.json';
+  wr(root, '.claude/state/qa-servers.json', JSON.stringify({ api: jr(root, own) }));
+  fs.unlinkSync(path.join(root, own));
+  assert.match(await run('a', 'stop', 'api'), /dimatikan/);
+  assert.match(await run('a', 'stop', 'api'), /tidak dinyalakan oleh harness/);
 });

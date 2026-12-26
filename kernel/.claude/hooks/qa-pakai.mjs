@@ -23,7 +23,7 @@ export function heldByOther(root, name, session, up = false) {
 }
 
 // Jalankan change selagi tidak ada proses lain yang mengubah tanda name. Kunci yang ditinggal proses mati dibuang.
-function locked(root, name, change) {
+export function locked(root, name, change) {
   const lock = `${file(root, name)}.lock`;
   fs.mkdirSync(path.dirname(lock), { recursive: true });
   try { if (Date.now() - fs.statSync(lock).mtimeMs > 10000) fs.rmdirSync(lock); } catch { /* tidak terkunci */ }
