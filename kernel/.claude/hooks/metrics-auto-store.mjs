@@ -33,6 +33,9 @@ function parse(text, session, valid) {
   return { at, status, copied, children, basis, events };
 }
 
+// Aktivitas yang dikerjakan agent atau sesi utama, bukan status panggilannya.
+const agentWork = (row) => ['usage', 'activity', 'edit'].includes(row.type);
+
 export function mergeSnapshots(dir, period, result, valid, enrich) {
   const manual = new Map();
   result.events.forEach((e) => {
@@ -75,8 +78,10 @@ export function mergeSnapshots(dir, period, result, valid, enrich) {
     const conflict = topics && (topics.size !== 1 || !topics.has(events[0]?.topic));
     (result.autoSessions ??= []).push({ session, at, status: conflict ? 'manual' : status, children, basis });
     // Sesi gagal tidak menyumbang angka. Barisnya hanya disimpan sampai sesi itu pulih.
-    if (conflict || status === 'failed') continue;
-    for (const row of events) {
+    if (status === 'failed') continue;
+    // Impor manual ke topik lain menggantikan snapshot, kecuali riwayat agent yang mungkin tidak bisa dibaca impor itu.
+    const rows = !conflict ? events : topics.size === 1 ? events.filter((row) => row.task && agentWork(row)).map((row) => ({ ...row, topic: [...topics][0] })) : [];
+    for (const row of rows) {
       if (Date.parse(row.at) < period.start || Date.parse(row.at) > period.now) continue;
       const owner = row.origin && origins.get(row.origin);
       if (owner && owner !== session) continue;
@@ -97,7 +102,7 @@ function keepLost(previous, events, { topic, lost }, start) {
   const before = new Map(previous.events.filter((row) => row.origin).map((row) => [row.origin, row]));
   const now = events.map((row) => (row.type === 'link' && row.status === 'missing' && before.get(row.origin)?.status === 'matched' ? { ...row, status: 'matched' } : row));
   const seen = new Set(events.map((row) => row.origin));
-  const kept = [...before.values()].filter((row) => ['usage', 'activity', 'edit'].includes(row.type) && gone(row)
+  const kept = [...before.values()].filter((row) => agentWork(row) && gone(row)
     && !seen.has(row.origin) && Date.parse(row.at) >= start);
   return [...now, ...kept.map((row) => ({ ...row, topic }))];
 }
@@ -121,7 +126,8 @@ export function saveSnapshot(dir, period, session, head, rows, context, replace,
     if (stat.isFile() && stat.nlink === 1 && stat.mtimeMs < period.start) fs.unlinkSync(file);
   }
   if (text === lines.join('\n') + '\n') return status;
-  if (previous && previous.status !== 'failed' && previous.at > head.at) return false;
+  // Hanya hasil yang lebih lama dengan dasar sama yang ditolak.
+  if (previous && previous.status !== 'failed' && previous.basis === head.basis && previous.at > head.at) return false;
   replace(target, lines);
   return status;
 }

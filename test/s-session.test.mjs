@@ -420,6 +420,30 @@ test('S: riwayat agent yang hilang tetap dihitung walau induknya sudah lewat ret
   assert.equal(step(1), null);
 });
 
+test('S: riwayat agent bertahan setelah impor manual ke topik lain, dan waktu induk yang mundur tidak menahan hitung ulang', (t) => {
+  const { root, dir, file, growth, write } = setup(t);
+  const sync = () => hx(root, 'metrics', 'sync');
+  const hasil = () => { const { delegation: d } = growth().current; return [d.output_tokens.total, d.tasks.completed, d.links.samples]; };
+  const child = path.join(dir, sessionId, 'subagents/agent-a123.jsonl');
+  write(launch + notice + line({ type: 'assistant', message: { id: 'm1', content: [], usage: { output_tokens: 2 } } }));
+  wr(path.dirname(child), path.basename(child), line({ type: 'assistant', agentId: 'a123', message: { id: 'j', content: [], usage: { output_tokens: 32 } } }));
+  sync();
+  assert.equal(growth().auto_coverage.unlinked, 1);
+  assert.deepEqual(hasil(), [34, 1, 1]);
+  fs.rmSync(child);
+  assert.equal(hx(root, 'metrics', topic, '--transcript', file, '--with-subagents').status, 0);
+  assert.deepEqual(hasil(), [34, 1, 1]);
+  sync();
+  assert.deepEqual(hasil(), [34, 1, 1]);
+  // Induk dipulihkan dari cadangan yang lebih lama, lalu retensi berubah.
+  old(file, 3600000);
+  const cfg = jr(root, 'harness.config.json');
+  wr(root, 'harness.config.json', JSON.stringify({ ...cfg, metrics: { ...cfg.metrics, retention_days: 60 } }));
+  assert.match(sync().stdout, /Status: lengkap/);
+  assert.match(sync().stdout, /Semua sesi/);
+  assert.deepEqual(hasil(), [34, 1, 1]);
+});
+
 test('S: riwayat agent bertahan melewati gagal baca, dan dicocokkan per panggilan', (t) => {
   const { root, dir, file, growth, write } = setup(t);
   const sync = () => hx(root, 'metrics', 'sync');
