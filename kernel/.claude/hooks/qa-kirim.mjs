@@ -9,6 +9,8 @@ import { servicesFor, webUrl } from './qa-scope.mjs';
 const FIELDS = new Set(['nama', 'metode', 'url', 'header', 'json', 'form', 'teks', 'simpan', 'ulang', 'serentak']);
 const MAX = 100;
 const textMap = (v) => record(v) && Object.values(v).every((x) => ['string', 'number'].includes(typeof x));
+// Baris header utuh, mis. "Authorization:Bearer x". Token yang memuat titik dua, mis. "123:abc", tidak ikut.
+const HEADER_LINE = /^(?:(?:authorization|cookie|set-cookie|x-[\w-]+|[\w-]*(?:token|key|auth))\s*:|[a-z][\w-]*\s*:\s)/i;
 const VARIABLE = /\{\{\s*([^{}]+?)\s*\}\}/g;
 
 // Daftar permintaan yang sah beserta sidik isinya. Melempar kalimat yang menyebut perbaikannya.
@@ -62,10 +64,10 @@ function credentials(services) {
   return { login_ref: services.find((s) => s.login_ref)?.login_ref, tokens: lists.length ? Object.fromEntries(all) : undefined, clashes };
 }
 
-// Bagian rahasia dari isi berkas: utuh, tanpa "Bearer ", dan tiap nilai cookie dengan atau tanpa kutip.
+// Bagian rahasia dari isi berkas: utuh, tanpa skema di depannya seperti "Bearer ", dan tiap nilai cookie dengan atau tanpa kutip.
 function secretParts(v) {
   const cookies = [...v.matchAll(/=("?)([^;]*?)\1\s*(?:;|$)/g)].map((m) => m[2]).filter((part) => part.length > 3);
-  return [v, v.replace(/^\w+\s+/, ''), ...cookies].flatMap((part) => [part, decode(part)]);
+  return [v, v.replace(/^[\w-]+\s+/, ''), ...cookies].flatMap((part) => [part, decode(part)]);
 }
 
 // Nilai {{...}}: hasil "simpan", {{rahasia:nama}} dari ~/.secrets, atau {{login_ref}}. Hanya untuk service terdaftar.
@@ -78,7 +80,7 @@ function valueOf(name, saved, service, root) {
   if (!secret && !service.login_ref) throw new Error('login_ref belum diatur di qa.services');
   const value = (secret ? secretOf(secret, service.tokens) : fs.readFileSync(path.resolve(root, service.login_ref), 'utf8')).trim();
   if (!value || value.includes('\n')) throw new Error(`{{${name}}} harus berisi tepat satu baris`);
-  if (secret && /^[\w-]+:\s/.test(value)) throw new Error(`berkas untuk {{${name}}} berisi baris header utuh. Minta user menyisakan nilainya saja, tanpa nama header`);
+  if (secret && HEADER_LINE.test(value)) throw new Error(`berkas untuk {{${name}}} berisi baris header utuh. Minta user menyisakan nilainya saja, tanpa nama header`);
   return value;
 }
 // Isi jawaban sebagai JSON bila bisa, atau teks apa adanya.
@@ -120,9 +122,12 @@ export async function sendPlan(root, cfg, plan) {
   const saved = {}; const jars = {}; const hidden = new Set(); const results = [];
   for (const r of plan.requests) {
     const service = credentials(servicesFor(cfg, r.target));
-    // Cookie dipisah per user, supaya sesi satu user tidak terbawa ke user lain atau ke kasus tanpa login.
-    const users = [...JSON.stringify(r.header ?? {}).matchAll(VARIABLE)].map((m) => m[1]).filter((name) => name.startsWith('rahasia:'));
-    const jar = jars[[r.target.hostname, ...users].join(' ')] ??= {};
+    // Cookie dipisah per alamat dan user, supaya sesi satu user tidak terbawa ke service lain, user lain, atau kasus tanpa login.
+    const names = [...JSON.stringify([r.url, r.header]).matchAll(VARIABLE)].map((m) => m[1]);
+    const users = [...new Set(names.filter((name) => name.startsWith('rahasia:')))].sort();
+    // Header Cookie yang ditulis sendiri, termasuk yang kosong, tidak memakai dan tidak mengganti sesi tersimpan.
+    const own = Object.keys(r.header ?? {}).some((k) => /^cookie$/i.test(k));
+    const jar = own ? {} : jars[[r.target.origin, ...users].join(' ')] ??= {};
     const fill = (value, encode = (v) => v) => {
       if (Array.isArray(value)) return value.map((v) => fill(v));
       if (record(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v)]));
@@ -142,7 +147,7 @@ export async function sendPlan(root, cfg, plan) {
         if (url.origin !== r.target.origin) throw new Error('alamat berubah setelah variabel diisi');
         const headers = new Headers(fill(r.header ?? {}));
         const cookies = Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ');
-        if (cookies && !headers.has('cookie')) headers.set('cookie', cookies);
+        if (cookies) headers.set('cookie', cookies);
         if (r.json !== undefined && !headers.has('content-type')) headers.set('content-type', 'application/json');
         const body = r.json !== undefined ? JSON.stringify(fill(r.json)) : r.form ? new URLSearchParams(fill(r.form)) : r.teks === undefined ? undefined : fill(String(r.teks));
         const response = await fetch(url, { method: r.method, headers, body, redirect: 'manual', signal: AbortSignal.timeout(30000) });

@@ -58,6 +58,7 @@ Minta soren-qa menguji <endpoint> di api sebagai user-a dan user-b, dan tanpa lo
 - Isi berkas: token saja, `Bearer <token>`, atau `nama=nilai` untuk cookie sesi. Baris header utuh (`Authorization: ...`) ditolak.
 - Hanya token di daftar ini yang dikirim ke service itu. Service tanpa `tokens` masih menerima `{{rahasia:<nama berkas>}}` apa pun, jadi isi daftarnya supaya token tidak salah alamat.
 - `harness.mjs qa` menampilkan nama user dan berkasnya, dan memberi tahu bila berkasnya belum ada. Isinya tidak pernah ditampilkan.
+- Cookie sesi dipisah per alamat (termasuk port) dan per user. Sesi yang dipakai bersama dua service harus dikirim lewat header `Cookie`. Permintaan dengan header `Cookie` sendiri, termasuk yang kosong, tidak mengubah sesi tersimpan.
 - Token hanya untuk uji API. Untuk UI, login sendiri di browser, lalu agent memakai sesi itu.
 
 ## Persiapan service lokal

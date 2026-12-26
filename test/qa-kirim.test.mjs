@@ -3,6 +3,7 @@ import http from 'node:http';
 import path from 'node:path';
 import test from 'node:test';
 import { spawn } from 'node:child_process';
+import { readPlan, sendPlan } from '../kernel/.claude/hooks/qa-kirim.mjs';
 import { hook, jr, project, wr } from './helpers.mjs';
 
 const LAMPIRAN = 'docs/topics/2026-01-01/a/lampiran';
@@ -136,4 +137,49 @@ test('T-14: token user uji hanya dari daftar service, dan tidak bocor ke bukti',
     save(tokens);
     assert.match(await run(), /qa\.services/, JSON.stringify(tokens));
   }
+});
+
+test('T-14: cookie dipisah per alamat dan per user, dan permintaan tanpa sesi tidak menyentuhnya', async (t) => {
+  const root = project({ v1: true });
+  const home = path.join(root, 'rumah');
+  const seen = [];
+  const listen = (name) => new Promise((done) => {
+    const server = http.createServer((req, res) => {
+      seen.push([name, req.url, req.headers.cookie ?? '-']);
+      res.setHeader('set-cookie', `sesi=${name}-${seen.length}`);
+      res.end(JSON.stringify({ gema: req.url }));
+    }).listen(0, '127.0.0.1', () => done(`http://127.0.0.1:${server.address().port}`));
+    t.after(() => server.close());
+  });
+  const [a, b] = await Promise.all([listen('a'), listen('b')]);
+  wr(home, '.secrets/satu', 'nilai-satu-panjang\n');
+  wr(home, '.secrets/dua', 'nilai-dua-panjang\n');
+  const old = [process.env.HOME, process.env.USERPROFILE];
+  Object.assign(process.env, { HOME: home, USERPROFILE: home });
+  t.after(() => { ['HOME', 'USERPROFILE'].forEach((k, i) => { if (old[i] === undefined) delete process.env[k]; else process.env[k] = old[i]; }); });
+  const cfg = { qa: { services: { a: { url: a, tokens: { satu: 'satu', dua: 'dua' } }, b: { url: b } } } };
+  const kirim = async (permintaan) => {
+    seen.length = 0;
+    wr(root, 'kirim.json', JSON.stringify({ permintaan }));
+    const rows = await sendPlan(root, cfg, readPlan(path.join(root, 'kirim.json')));
+    return { rows, cookies: seen.map(([, , cookie]) => cookie) };
+  };
+  assert.deepEqual((await kirim([{ url: `${a}/masuk` }, { url: `${b}/x` }, { url: `${a}/y` }])).cookies, ['-', '-', 'sesi=a-1']);
+  // Cookie kosong yang ditulis sendiri: tanpa sesi, dan jawabannya tidak mengganti sesi yang ada.
+  assert.deepEqual((await kirim([{ url: `${a}/masuk` }, { url: a, header: { Cookie: '' } }, { url: a }])).cookies, ['-', '', 'sesi=a-1']);
+  // Token di URL menentukan user, sama seperti di header.
+  const lewatUrl = await kirim([{ url: `${a}/?t={{rahasia:satu}}` }, { url: `${a}/?t={{rahasia:dua}}` }, { url: a }, { url: a, header: { Authorization: 'Bearer {{rahasia:satu}}' } }]);
+  assert.deepEqual(lewatUrl.cookies, ['-', '-', '-', 'sesi=a-1']);
+  assert.doesNotMatch(JSON.stringify(lewatUrl.rows), /nilai-/);
+  for (const isi of ['Authorization:Bearer nilai-satu', 'Authorization : nilai-satu', 'X-Api-Key:nilai-satu', 'cookie: sesi=nilai-satu', 'Foo: nilai-satu']) {
+    wr(home, '.secrets/satu', isi);
+    const { rows: [row] } = await kirim([{ url: a, header: { Authorization: '{{rahasia:satu}}' } }]);
+    assert.match(String(row.isi), /baris header utuh/, isi);
+    assert.doesNotMatch(row.isi, /nilai-satu/);
+  }
+  for (const isi of ['nilai-satu', 'Bearer nilai-satu', 'sesi=nilai-satu; b=c:d', '123:nilai-satu', 'Api-Key nilai-satu']) {
+    wr(home, '.secrets/satu', isi);
+    assert.equal((await kirim([{ url: a, header: { 'X-A': '{{rahasia:satu}}' } }])).rows[0].status, 200, isi);
+  }
+  assert.doesNotMatch(JSON.stringify((await kirim([{ url: `${a}/nilai-satu`, header: { 'X-A': '{{rahasia:satu}}' } }])).rows[0].isi), /nilai-satu/);
 });
