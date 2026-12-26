@@ -192,6 +192,84 @@ test('S: percakapan yang disalin ke sesi cabang dihitung sekali dan sesi asal ya
   assert.equal(growth().auto_coverage.observed, 2);
 });
 
+test('S: impor manual sesi asal dan cabang dihitung sekali, apa pun urutannya', (t) => {
+  for (const auto of [true, false]) for (const reverse of [false, true]) {
+    const { root, dir, file, growth, write } = setup(t);
+    const fork = '02345678-0000-0000-0000-000000000003';
+    if (!auto) { const cfg = jr(root, 'harness.config.json'); wr(root, 'harness.config.json', JSON.stringify({ ...cfg, metrics: { ...cfg.metrics, auto_import: false } })); }
+    const usage = (id, n) => line({ type: 'assistant', message: { id, content: [], usage: { output_tokens: n } } });
+    write(proof + launch + notice + usage('m1', 10));
+    const copied = (proof + launch + notice + usage('m1', 10)).trimEnd().split('\n').map((row) => JSON.stringify({ ...JSON.parse(row), sessionId: fork, forkedFrom: { sessionId, messageUuid: 'x' } }) + '\n').join('');
+    wr(dir, fork + '.jsonl', copied + usage('m2', 5).replaceAll(sessionId, fork));
+    if (auto) hx(root, 'metrics', 'sync');
+    const files = [file, path.join(dir, fork + '.jsonl')];
+    if (reverse) files.reverse();
+    for (const source of [...files, files[0]]) assert.equal(hx(root, 'metrics', topic, '--transcript', source, '--with-subagents').status, 0);
+    const { delegation: d } = growth().current;
+    assert.deepEqual([d.tasks.completed, d.links.samples, d.output_tokens.total], [1, 1, 15], `auto ${auto} terbalik ${reverse}`);
+    const store = path.join(root, '.claude/state/metrics');
+    const manual = fs.readdirSync(store).filter((f) => /^\d{4}-/.test(f)).map((f) => fs.readFileSync(path.join(store, f), 'utf8')).join('');
+    assert.equal(manual.match(/"type":"task"/g).length, 2, 'bukti manual tidak dihapus');
+  }
+});
+
+test('S: transkrip anak yang menyusul diproses ulang walau induk tidak berubah', (t) => {
+  const { root, dir, file, growth, write } = setup(t);
+  const sync = () => hx(root, 'metrics', 'sync').stdout;
+  const child = path.join(dir, sessionId, 'subagents/agent-a123.jsonl');
+  const reply = (id, n) => line({ type: 'assistant', agentId: 'a123', message: { id, content: [], usage: { output_tokens: n } } });
+  write(proof + launch + notice);
+  old(file, 3600000);
+  sync();
+  assert.equal(growth().current.delegation.links.missing, 1);
+  wr(path.dirname(child), path.basename(child), reply('j1', 32));
+  old(child, 3590000);
+  assert.equal(growth().auto_coverage.unprocessed, 1);
+  assert.match(sync(), /Diperiksa 1 sesi/);
+  assert.deepEqual([growth().current.delegation.links.matched, growth().current.delegation.output_tokens.total], [1, 32]);
+  assert.match(sync(), /Semua sesi/);
+  // Bertambah beberapa detik kemudian, dan induk ikut berubah di dalam toleransi.
+  fs.appendFileSync(child, reply('j2', 8));
+  old(child, 3585000);
+  old(file, 3585000);
+  assert.match(sync(), /Diperiksa 1 sesi/);
+  assert.equal(growth().current.delegation.output_tokens.total, 40);
+  assert.match(sync(), /Semua sesi/);
+});
+
+test('S: mengubah retensi menghitung ulang, dan status sync membedakan sebagian dari gagal', (t) => {
+  const { root, dir, file, write } = setup(t);
+  const cfg = jr(root, 'harness.config.json');
+  const keep = (days) => wr(root, 'harness.config.json', JSON.stringify({ ...cfg, metrics: { ...cfg.metrics, retention_days: days } }));
+  const sync = () => hx(root, 'metrics', 'sync');
+  const tokens = (days) => JSON.parse(hx(root, 'growth', '--days', String(days), '--json').stdout).current.delegation.output_tokens.total;
+  const usage = (id, n, ago) => JSON.stringify({ timestamp: new Date(Date.now() - ago * 86400000 - 10000).toISOString(), sessionId, type: 'assistant', message: { id, content: [], usage: { output_tokens: n } } }) + '\n';
+  keep(7);
+  write(usage('lama', 50, 10) + proof + usage('baru', 3, 0));
+  old(file, 300000);
+  sync();
+  assert.equal(tokens(7), 3);
+  keep(90);
+  assert.match(sync().stdout, /Diperiksa 1 sesi.*lengkap/s);
+  assert.equal(tokens(30), 53);
+  assert.match(sync().stdout, /Semua sesi/);
+  keep(7);
+  assert.equal(tokens(7), 3);
+  sync();
+  assert.equal(tokens(7), 3);
+  // Berkas bertaut keras tidak dibaca, jadi sesi itu gagal.
+  const rusak = '0badc0de-0000-0000-0000-000000000009';
+  wr(dir, rusak + '.jsonl', proof);
+  fs.linkSync(path.join(dir, rusak + '.jsonl'), path.join(root, 'tautan'));
+  const failed = sync();
+  assert.equal(failed.status, 1);
+  assert.match(failed.stdout, /Status: gagal.*0badc0de/s);
+  fs.appendFileSync(file, usage('tambah', 1, 0));
+  const partial = sync();
+  assert.equal(partial.status, 0);
+  assert.match(partial.stdout, /Status: sebagian.*0badc0de/s);
+});
+
 test('S: edit service oleh sesi utama terlihat, dan pemetaan baru menghitung ulang lewat sync', (t) => {
   const { root, file, growth, write } = setup(t);
   write(proof + use('e', 'Edit', { file_path: 'source-code/api/a.js' }) + result('e') + use('d', 'Write', { file_path: 'docs/x.md' }) + result('d'));

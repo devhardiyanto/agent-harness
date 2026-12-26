@@ -1,4 +1,4 @@
-# Growth 2.12.1
+# Growth
 
 Jalankan dari root project yang sudah dipasangi harness. `growth` tanpa opsi mempertahankan ringkasan lama, lalu menampilkan metrik periode kini. Ringkasan lama tetap memperbarui cache knowledge. Perintah laporan dengan filter atau JSON tidak menulis cache.
 
@@ -24,9 +24,10 @@ Mulai 2.12.0, `SessionEnd` aktif secara bawaan pada instalasi baru dan update. B
 - **Tanpa topik pasti.** Aktivitas sesi ambigu dan sesi tanpa topik masuk total project, tetapi tidak ke angka per topik. Baris transkrip yang tak terbaca juga membuat topik tidak pasti.
 - **Penyimpanan.** Setiap sesi yang diamati memiliki satu berkas `auto-<hash>.jsonl` di direktori metrik lokal. Baris pertama memuat waktu perubahan terakhir transkrip saat diperiksa dan status. Baris berikutnya hanya berisi metrik tersaring dengan ID yang di-hash. Tidak ada prompt, keluaran alat, nama topik atau jalur kode. Berkas kedaluwarsa dibersihkan saat hook berikutnya berhasil menulis. Retensi juga berlaku saat membaca.
 - **Sesi lanjutan.** Sesi yang berakhir diproses beserta anak langsungnya. Setelah itu hook menyusulkan maksimal lima sesi dari tujuh hari terakhir yang belum diperiksa dan tidak berubah selama sepuluh menit. Susulan berikutnya tidak dimulai setelah 1,5 detik. Seluruh bukti sesi itu diperiksa ulang agar konflik dan hasil yang terlambat terdeteksi. Hanya snapshot sesi yang berubah yang diganti secara atomik. Jika sesi menjadi ambigu, atribusi ke topik sebelumnya ditarik. Impor eksplisit untuk topik yang berbeda diprioritaskan. Satu sesi hanya dapat diimpor manual ke satu topik. Untuk topik sama, ID identik digabung saat pelaporan.
-- **Sesi cabang.** Percakapan yang disalin ke sesi baru membawa ID pesan dan alat yang sama. Aktivitas itu dihitung sekali, dari sesi asal. Hanya aktivitas baru di sesi cabang yang ditambahkan.
-- **Hitung ulang.** Snapshot menyimpan penanda format dan pemetaan. Setelah `services`, `service_agents` atau `path_agents` berubah, sesi yang transkripnya masih ada berstatus belum diperiksa sampai `metrics sync` atau susulan hook berjalan.
+- **Sesi cabang.** Percakapan yang disalin ke sesi baru membawa ID pesan dan alat yang sama. Aktivitas itu dihitung sekali, dari sesi asal. Hanya aktivitas baru di sesi cabang yang ditambahkan. Ini juga berlaku bila keduanya diimpor manual, dengan urutan apa pun.
+- **Hitung ulang.** Snapshot menyimpan penanda format dan pemetaan. Setelah `services`, `service_agents`, `path_agents` atau `retention_days` berubah, atau transkrip agent menyusul, sesi yang transkripnya masih ada berstatus belum diperiksa sampai `metrics sync` atau susulan hook berjalan.
 - **Cakupan.** `auto_coverage` di laporan global menghitung sesi unik yang sudah diperiksa menurut waktu perubahan terakhirnya pada periode kini. Waktu setiap event menentukan periode pekerjaan. `unprocessed` menghitung berkas induk lokal yang dimodifikasi dalam periode ini tanpa pemeriksaan terbaru, termasuk sesi aktif, sesi sebelum update atau sesi yang berakhir paksa. Nilai ini terpisah dari penyebut. Inventaris hanya membaca metadata. Sesi yang tidak tersedia di mesin ini tidak bisa dihitung.
+- **Status sync.** `lengkap` dan `sebagian` memakai exit 0. `gagal` memakai exit 1: semua sesi yang diperiksa gagal, atau ada yang tidak tersimpan. Sesi ambigu dan tanpa topik bukan kegagalan. Awal ID sesi yang gagal ditampilkan untuk `metrics inspect --session`.
 - **Batas.** Jika hook terhenti, penyimpanan terkunci atau batas waktu klien terlewati, laporan bisa tetap memakai snapshot terakhir. Jalankan `metrics sync` untuk memeriksa ulang. Panggilan reviewer tidak membuktikan verdict. Pesan pengguna tidak membuktikan intervensi. Tanggal tutup dan fakta memori tidak diubah.
 - **Topik tanpa tanggal tutup.** `topic dates` menampilkan usulan beserta buktinya. Commit yang menambah empat rangkuman atau lebih dianggap migrasi dan tidak dipakai. Tinjau usulan, lalu jalankan `topic dates --apply`. Tanggal dari git menunjukkan kapan `summary.md` dibuat, jadi cek bila topik ditutup jauh setelahnya.
 
@@ -191,6 +192,7 @@ node .claude/hooks/harness.mjs metrics contoh task cek-1 completed --agent scout
 node .claude/hooks/harness.mjs metrics contoh edit api-1 matched --agent nikola-be --evidence plan.md:11
 node .claude/hooks/harness.mjs metrics contoh finding ID-1 rejected --source agy --evidence plan.md:12
 node .claude/hooks/harness.mjs metrics contoh escape SHA-1 confirmed --source lucia --evidence plan.md:13
+node .claude/hooks/harness.mjs metrics contoh review uji-1 blockers --source soren --evidence plan.md:14
 node .claude/hooks/harness.mjs metrics contoh patch agy-task-api-1 modified --evidence plan.md:14
 node .claude/hooks/harness.mjs metrics contoh test agy-task-api-1 passed --evidence plan.md:15
 node .claude/hooks/harness.mjs metrics contoh fact kasus-1 correct --evidence plan.md:16

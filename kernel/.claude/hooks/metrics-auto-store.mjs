@@ -34,13 +34,11 @@ function parse(text, session, valid) {
 
 export function mergeSnapshots(dir, period, result, valid, enrich) {
   const manual = new Map();
-  const index = new Map();
-  result.events.forEach((e, i) => {
+  result.events.forEach((e) => {
     if (e.source !== 'transcript') return;
     const topics = manual.get(e.session) ?? new Set();
     topics.add(e.topic);
     manual.set(e.session, topics);
-    index.set(e.id, i);
   });
   result.manualTopics = manual;
   const snapshots = [];
@@ -58,7 +56,15 @@ export function mergeSnapshots(dir, period, result, valid, enrich) {
   }
   // Sesi cabang membawa salinan percakapan asal. Sesi asal diproses dulu agar salinannya yang dilewati.
   snapshots.sort((a, b) => a.copied - b.copied || a.at.localeCompare(b.at));
-  const origins = new Map(result.events.filter((e) => e.origin).map((e) => [e.origin, e.session]));
+  // Impor manual kedua sesi juga membawa salinan. Sesi cabang mengalah, dan urutan impor tidak berpengaruh.
+  const copies = new Set(snapshots.filter((s) => s.copied).map((s) => s.session));
+  const shared = (e) => e.source === 'transcript' && e.origin && e.session;
+  const imported = result.events.filter(shared);
+  imported.sort((a, b) => copies.has(a.session) - copies.has(b.session) || a.session.localeCompare(b.session));
+  const origins = new Map();
+  for (const e of imported) if (!origins.has(e.origin)) origins.set(e.origin, e.session);
+  result.events = result.events.filter((e) => !shared(e) || origins.get(e.origin) === e.session);
+  const index = new Map(result.events.map((e, i) => [e.id, i]));
   for (const { session, at, status, basis, events } of snapshots) {
     const topics = manual.get(session);
     const conflict = topics && (topics.size !== 1 || !topics.has(events[0]?.topic));

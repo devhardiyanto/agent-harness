@@ -210,10 +210,10 @@ export function readMetrics(root, cfg, clock = Date.now) {
   } catch { return { ...empty(), invalid: 1 }; }
 }
 
-// Snapshot dengan dasar berbeda perlu dihitung ulang: format berubah atau pemetaan service berubah.
+// Snapshot dengan dasar berbeda perlu dihitung ulang: format, pemetaan service, atau retensi berubah.
 export function snapshotBasis(cfg) {
-  const { service_agents: services = {}, path_agents: paths = {} } = cfg.metrics ?? {};
-  return metricHash(JSON.stringify([2, cfg.layout, cfg.services_dir, cfg.services, services, paths])).slice(0, 16);
+  const { service_agents: services = {}, path_agents: paths = {}, retention_days: days } = cfg.metrics ?? {};
+  return metricHash(JSON.stringify([2, cfg.layout, cfg.services_dir, cfg.services, services, paths, days])).slice(0, 16);
 }
 
 export function recordSession(root, cfg, session, { status, events, copied = false }, at) {
