@@ -50,7 +50,7 @@ export function mergeSnapshots(dir, period, result, valid, enrich) {
       const stat = fs.lstatSync(file);
       if (!stat.isFile() || stat.nlink !== 1) throw new Error();
       const snapshot = parse(fs.readFileSync(file, 'utf8'), session, valid);
-      const at = Math.max(Date.parse(snapshot.at), snapshot.children?.[0] ?? 0);
+      const at = Math.max(Date.parse(snapshot.at), Math.min(snapshot.children?.[0] ?? 0, period.now));
       if (at >= period.start && at <= period.now) snapshots.push({ session, ...snapshot });
     } catch { result.invalid++; }
   }

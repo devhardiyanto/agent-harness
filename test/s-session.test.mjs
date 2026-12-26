@@ -325,6 +325,22 @@ test('S: sesi yang sempat gagal dibaca pulih walau waktu berkasnya lama', (t) =>
   assert.match(hx(root, 'metrics', 'sync').stdout, /Semua sesi/);
 });
 
+test('S: isi di luar retensi bukan kegagalan, dan jam anak yang maju tidak menghilangkan sesi', (t) => {
+  const { root, dir, write, growth } = setup(t);
+  const sync = () => hx(root, 'metrics', 'sync').stdout;
+  const usage = line({ type: 'assistant', message: { id: 'm1', content: [], usage: { output_tokens: 10 } } });
+  write((proof + usage).replaceAll(timestamp, new Date(Date.now() - 200 * 86400000).toISOString()));
+  assert.match(sync(), /tanpa topik 1 · gagal 0\nStatus: lengkap/);
+  assert.match(sync(), /Semua sesi/);
+  fs.rmSync(path.join(root, '.claude/state/metrics'), { recursive: true });
+  write(proof + launch + notice + usage);
+  const child = path.join(dir, sessionId, 'subagents/agent-a123.jsonl');
+  wr(path.dirname(child), path.basename(child), line({ type: 'assistant', agentId: 'a123', message: { id: 'j', content: [], usage: { output_tokens: 32 } } }));
+  old(child, -3600000);
+  assert.match(sync(), /Status: lengkap/);
+  assert.equal(growth().current.delegation.output_tokens.total, 42);
+});
+
 test('S: edit service oleh sesi utama terlihat, dan pemetaan baru menghitung ulang lewat sync', (t) => {
   const { root, file, growth, write } = setup(t);
   write(proof + use('e', 'Edit', { file_path: 'source-code/api/a.js' }) + result('e') + use('d', 'Write', { file_path: 'docs/x.md' }) + result('d'));

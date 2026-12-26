@@ -227,7 +227,8 @@ export async function collectTranscript(root, cfg, topic, file, { withSubagents 
       if (extended) addCounts(report, event);
       if (!inspect) batch.push({ ...event, topic });
     }
-    if (proof) return { status: batch.length || outcome !== 'recorded' ? outcome : 'failed', events: batch, copied: !!parent.copied };
+    // Terbaca, tetapi seluruh isinya di luar retensi.
+    if (proof) return { status: batch.length || outcome !== 'recorded' ? outcome : 'unlinked', events: batch, copied: !!parent.copied };
     if (batch.length && !inspect) {
       const { manualTopics } = readMetrics(root, cfg, now);
       const elsewhere = ({ session }) => [...manualTopics?.get(metricHash(String(session))) ?? []].some((t) => t !== metricHash(topic));

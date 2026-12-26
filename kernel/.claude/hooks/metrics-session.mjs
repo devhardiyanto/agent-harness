@@ -61,7 +61,8 @@ export async function catchUp(root, cfg, { days, idleMs = 0, limit = Infinity, b
   const counts = { recorded: 0, ambiguous: 0, unlinked: 0, failed: 0, unsaved: 0 };
   const failed = [];
   const files = pendingSessions(root, cfg, readMetrics(root, cfg).autoSessions, { retry }).filter(({ session, modified }) => {
-    const age = started - Date.parse(modified);
+    // Waktu berkas bisa sedikit di depan bila jam bergeser.
+    const age = Math.max(0, started - Date.parse(modified));
     return validSession(session) && session !== skip && age >= idleMs && age <= days * 86400000;
   });
   for (const { session, file } of files.slice(0, limit)) {
