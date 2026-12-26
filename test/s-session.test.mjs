@@ -394,6 +394,32 @@ test('S: aktivitas agent tetap tercatat setelah transkripnya dihapus, mengikuti 
   assert.equal(growth().current.delegation.output_tokens.total, 2);
 });
 
+test('S: riwayat agent yang hilang tetap dihitung walau induknya sudah lewat retensi', (t) => {
+  const { root, dir, store, file, write } = setup(t);
+  const cfg = jr(root, 'harness.config.json');
+  const lalu = new Date(Date.now() - 2 * 86400000).toISOString();
+  const usage = line({ type: 'assistant', message: { id: 'm-lama', content: [], usage: { output_tokens: 500 } } });
+  write((proof + launch + notice + usage).replaceAll(timestamp, lalu));
+  old(file, 2 * 86400000);
+  const child = path.join(dir, sessionId, 'subagents/agent-a123.jsonl');
+  wr(path.dirname(child), path.basename(child), line({ type: 'assistant', agentId: 'a123', message: { id: 'j', content: [], usage: { output_tokens: 32 } } }));
+  const step = (days, period = 1) => {
+    wr(root, 'harness.config.json', JSON.stringify({ ...cfg, metrics: { ...cfg.metrics, retention_days: days } }));
+    hx(root, 'metrics', 'sync');
+    return JSON.parse(hx(root, 'growth', '--days', String(period), '--json').stdout).current.delegation.output_tokens.total;
+  };
+  const totals = [step(7)];
+  fs.rmSync(child);
+  assert.deepEqual([...totals, step(3), step(1), step(3)], [32, 32, 32, 32]);
+  assert.equal(step(3, 3), 532);
+  // Snapshot gagal tetap tidak menyumbang, walau memuat aktivitas dalam retensi.
+  const snapshot = path.join(store, fs.readdirSync(store)[0]);
+  const [head, ...rows] = fs.readFileSync(snapshot, 'utf8').split('\n');
+  fs.linkSync(file, path.join(root, 'tautan'));
+  fs.writeFileSync(snapshot, [JSON.stringify({ ...JSON.parse(head), status: 'failed' }), ...rows].join('\n'));
+  assert.equal(step(1), null);
+});
+
 test('S: riwayat agent bertahan melewati gagal baca, dan dicocokkan per panggilan', (t) => {
   const { root, dir, file, growth, write } = setup(t);
   const sync = () => hx(root, 'metrics', 'sync');

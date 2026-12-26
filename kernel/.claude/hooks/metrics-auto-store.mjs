@@ -52,7 +52,9 @@ export function mergeSnapshots(dir, period, result, valid, enrich) {
       if (!stat.isFile() || stat.nlink !== 1) throw new Error();
       const snapshot = parse(fs.readFileSync(file, 'utf8'), session, valid);
       const at = Math.max(Date.parse(snapshot.at), Math.min(snapshot.children?.[0] ?? 0, period.now));
-      if (at >= period.start && at <= period.now) snapshots.push({ session, ...snapshot });
+      // Riwayat agent yang transkripnya hilang bisa lebih baru daripada waktu berkas mana pun.
+      const recent = at >= period.start || snapshot.events.some((row) => Date.parse(row.at) >= period.start);
+      if (recent && at <= period.now) snapshots.push({ session, ...snapshot });
     } catch { result.invalid++; }
   }
   // Sesi cabang membawa salinan percakapan asal. Sesi asal diproses dulu agar salinannya yang dilewati.
@@ -102,27 +104,24 @@ function keepLost(previous, events, { topic, lost }, start) {
 
 export function saveSnapshot(dir, period, session, head, rows, context, replace, valid) {
   const target = path.join(dir, 'auto-' + session + '.jsonl');
+  const existing = fs.lstatSync(target, { throwIfNoEntry: false });
+  if (existing && !(existing.isFile() && existing.nlink === 1)) throw new Error();
+  const text = existing ? fs.readFileSync(target, 'utf8') : '';
   let previous;
-  try { previous = parse(fs.readFileSync(target, 'utf8'), session, valid); } catch { /* belum ada, atau rusak dan diganti */ }
+  try { previous = parse(text, session, valid); } catch { /* belum ada, atau rusak dan diganti */ }
   const events = head.status === 'failed' ? (previous?.events ?? []).filter((row) => Date.parse(row.at) >= period.start)
     : keepLost(previous, rows, context, period.start);
   // Terbaca, tetapi seluruh isinya di luar retensi.
   const status = head.status === 'recorded' && !events.length ? 'unlinked' : head.status;
   const lines = [{ ...head, status }, ...events].map((row) => JSON.stringify(row));
   for (const name of fs.readdirSync(dir)) {
-    if (!filename.test(name)) continue;
     const file = path.join(dir, name);
+    if (!filename.test(name) || file === target) continue;
     const stat = fs.lstatSync(file);
-    if (!stat.isFile() || stat.nlink !== 1) {
-      if (file === target) throw new Error();
-      continue;
-    }
-    if (stat.mtimeMs < period.start && file !== target) fs.unlinkSync(file);
-    if (file !== target) continue;
-    const text = fs.readFileSync(file, 'utf8');
-    if (text === lines.join('\n') + '\n') return status;
-    if (previous && previous.status !== 'failed' && previous.at > head.at) return false;
+    if (stat.isFile() && stat.nlink === 1 && stat.mtimeMs < period.start) fs.unlinkSync(file);
   }
+  if (text === lines.join('\n') + '\n') return status;
+  if (previous && previous.status !== 'failed' && previous.at > head.at) return false;
   replace(target, lines);
   return status;
 }
