@@ -173,15 +173,17 @@ test('T-14: cookie dipisah per alamat dan per user, dan permintaan tanpa sesi ti
   const lewatUrl = await kirim([{ url: `${a}/?t={{rahasia:satu}}` }, { url: `${a}/?t={{rahasia:dua}}` }, { url: a }, { url: a, header: { Authorization: 'Bearer {{rahasia:satu}}' } }]);
   assert.deepEqual(lewatUrl.cookies, ['-', '-', '-', 'sesi=a-1']);
   assert.doesNotMatch(JSON.stringify(lewatUrl.rows), /nilai-/);
-  for (const isi of ['Authorization:Bearer nilai-satu', 'Authorization : nilai-satu', 'X-Api-Key:nilai-satu', 'cookie: sesi=nilai-satu', 'Foo: nilai-satu']) {
+  for (const isi of ['Authorization:Bearer nilai-satu', 'Proxy-Authorization:Basic nilai-satu', 'Session-Id:nilai-satu', 'Authorization : nilai-satu', 'X-Api-Key:nilai-satu', 'cookie: sesi=nilai-satu', 'Foo: nilai-satu']) {
     wr(home, '.secrets/satu', isi);
     const { rows: [row] } = await kirim([{ url: a, header: { Authorization: '{{rahasia:satu}}' } }]);
     assert.match(String(row.isi), /baris header utuh/, isi);
     assert.doesNotMatch(row.isi, /nilai-satu/);
   }
-  for (const isi of ['nilai-satu', 'Bearer nilai-satu', 'sesi=nilai-satu; b=c:d', '123:nilai-satu', 'Api-Key nilai-satu']) {
+  for (const isi of ['nilai-satu', 'Bearer nilai-satu', 'sesi=nilai-satu; b=c:d', '123:nilai-satu', 'Api-Key nilai-satu', 'Lain:nilai-satu']) {
     wr(home, '.secrets/satu', isi);
-    assert.equal((await kirim([{ url: a, header: { 'X-A': '{{rahasia:satu}}' } }])).rows[0].status, 200, isi);
+    const { rows: [row] } = await kirim([{ url: `${a}/nilai-satu`, header: { 'X-A': '{{rahasia:satu}}' } }]);
+    assert.equal(row.status, 200, isi);
+    assert.doesNotMatch(JSON.stringify(row.isi), /nilai-satu/, isi);
   }
   assert.doesNotMatch(JSON.stringify((await kirim([{ url: `${a}/nilai-satu`, header: { 'X-A': '{{rahasia:satu}}' } }])).rows[0].isi), /nilai-satu/);
 });

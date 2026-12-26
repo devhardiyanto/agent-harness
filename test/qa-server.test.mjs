@@ -144,6 +144,11 @@ test('T-15: dua sesi menyalakan service bersamaan tanpa kehilangan catatan serve
     for (const text of await Promise.all([run('a', 'start', 'api'), run('b', 'start', 'web')])) assert.match(text, /: hidup/);
     for (const text of await Promise.all([run('a', 'stop', 'api'), run('b', 'stop', 'web')])) assert.match(text, /: dimatikan/);
   }
+  // Kunci yang dilepas sebentar kemudian ditunggu, bukan langsung ditolak.
+  const lock = path.join(root, '.claude/state/pakai-api.json.lock');
+  fs.mkdirSync(lock);
+  setTimeout(() => fs.rmdirSync(lock), 600);
+  assert.match(await run('a', 'pakai', 'api', 'uji'), /ditandai/);
   // Service yang sama dari dua proses hanya menyalakan satu server.
   const twice = await Promise.all([run('a', 'start', 'api'), run('a', 'start', 'api')]);
   for (const text of twice) assert.match(text, /hidup/);
