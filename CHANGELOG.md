@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.16.1
+- Dua sesi yang menyalakan server bersamaan tidak lagi saling menimpa catatan, sehingga `qa stop` tetap bisa mematikan keduanya. Server yang dinyalakan 2.16.0 tetap dikenali.
+- Cookie di `qa kirim` dipisah per alamat termasuk port, dan token di URL ikut menentukan user. `"Cookie": ""` mengirim permintaan tanpa sesi.
+- Berkas token berisi baris header utuh ditolak walau tanpa spasi. Pesannya tidak menampilkan isi berkas.
+- Token yang ditolak dibedakan dari hak akses: 403 hanya dianggap token kedaluwarsa bila jawabannya menyebut begitu.
+- Growth menghitung sekali aktivitas sesi asal dan cabang yang diimpor manual. Catatan lama tidak dihapus.
+- `metrics sync` memeriksa ulang sesi yang transkrip agent-nya menyusul, dan sesi lama setelah `retention_days` berubah.
+- `metrics sync` menampilkan status lengkap, sebagian, atau gagal beserta awal ID sesi yang gagal. Perhatikan: exit 1 kini juga berlaku bila semua sesi yang diperiksa gagal.
+- Sync pertama setelah update menghitung ulang semua sesi dalam retensi.
+
 ## 2.16.0
 - `soren-qa` menguji API sebagai beberapa user lewat token di `~/.secrets`. Daftarkan nama berkasnya di `qa.services.<svc>.tokens`, lalu cukup sebut `user-a` di prompt. Cara login service itu tidak berpengaruh.
 - Service yang punya `tokens` hanya menerima token di daftarnya, jadi token production tidak bisa terkirim ke staging. Service tanpa `tokens` tetap menerima `{{rahasia:<nama berkas>}}` seperti sebelumnya.

@@ -23,9 +23,22 @@ Sisa pekerjaan harness 2.x. Yang sudah rilis tercatat di `CHANGELOG.md`; rencana
 | T | 2.13.0 · minor | Agent QA `soren-qa`, serah terima koleksi API dan acuan UI. [Panduan dan uji lapangan](docs/qa-agent.md). |
 | V | 2.14.0 · minor | QA di URL yang disebut user, alur uji dan perbaikan otomatis, server lokal dan akun uji. |
 | W | 2.14.1 · patch | `TaskStop` tidak lagi terblokir, shell QA diganti `qa kirim`, dan aturan minimalis berlaku di repo ini lewat `CLAUDE.md`. [Panduan uji](docs/qa-2.14.1.md). |
-| N | Evaluasi setelah uji lapangan paket T | Jalankan benchmark setelah mengecek cakupan data. |
+| X | 2.15.0 · minor | Tiket antar sesi, satu sesi utama yang melapor, dan tanda pemakaian Chrome dan server. [Panduan uji](docs/qa-2.15.0.md). |
+| Y | 2.16.0 · minor | Token user uji per service. [Panduan uji](docs/qa-2.16.0.md). |
+| Z | 2.16.1 · patch | Perbaiki integritas pengukuran dan isolasi QA sebelum benchmark. |
+| N | Evaluasi setelah uji lapangan paket T sampai Z | Jalankan benchmark setelah mengecek cakupan data. |
 
 Patch memperbaiki perilaku yang dijanjikan. Minor menambah kemampuan yang kompatibel. Perubahan kontrak publik yang memutus kompatibilitas perlu migrasi atau rilis mayor. Perubahan roadmap dan hasil eksperimen saja tidak menaikkan versi.
+
+Status paket QA. Uji otomatis berjalan di CI Ubuntu dan Windows. Uji lapangan dijalankan user di project nyata.
+
+| Rilis | Uji otomatis | Uji lapangan |
+|---|---|---|
+| 2.14.1 | lulus | `TaskStop`, `qa kirim`, URL luar, dan browser desktop lulus. Ukuran ponsel dan kasus berlogin belum |
+| 2.15.0 | lulus | Tiket antar sesi lulus dengan dua sesi asli di API contoh. Tanda Chrome belum |
+| 2.16.0 | lulus | Belum |
+
+Ditunda: impor melingkar `lib.mjs` dan `config-check.mjs`. Tidak menimbulkan galat, jadi diperbaiki saat salah satunya berubah.
 
 **Kapan sebuah temuan hijau?** Tautkan PR, commit, tes regresi dan hasil CI di baris temuan saat menutupnya. Untuk bug, tunjukkan tes gagal pada versi terdampak lalu lulus setelah perbaikan. Jalankan `npm test` dan `node scripts/check-repo.mjs` pada Ubuntu dan Windows dengan Node 22 dan 24. Untuk perilaku agent, sertakan bukti hasil tugas dan pemeriksaan diff. Catat uji lapangan yang belum dilakukan terpisah. CI hijau saja belum membuktikan efektivitas agent.
 
