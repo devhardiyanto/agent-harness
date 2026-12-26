@@ -55,7 +55,7 @@ Simpan token tiap user uji di `~/.secrets/`, satu berkas satu baris, lalu daftar
 Minta soren-qa menguji <endpoint> di api sebagai user-a dan user-b, dan tanpa login.
 ```
 
-- Isi berkas: token saja, `Bearer <token>`, atau `nama=nilai` untuk cookie sesi. Baris header utuh (`Authorization: ...`) ditolak.
+- Isi berkas: token saja, `Bearer <token>`, atau `nama=nilai` untuk cookie sesi. Baris header utuh (`Authorization: ...`) ditolak. Tanpa spasi, yang dikenali hanya nama yang lazim untuk credential, jadi token berawalan `key:` atau `session:` ikut ditolak.
 - Hanya token di daftar ini yang dikirim ke service itu. Service tanpa `tokens` masih menerima `{{rahasia:<nama berkas>}}` apa pun, jadi isi daftarnya supaya token tidak salah alamat.
 - `harness.mjs qa` menampilkan nama user dan berkasnya, dan memberi tahu bila berkasnya belum ada. Isinya tidak pernah ditampilkan.
 - Cookie sesi dipisah per alamat (termasuk port) dan per user. Sesi yang dipakai bersama dua service harus dikirim lewat header `Cookie`. Permintaan dengan header `Cookie` sendiri, termasuk yang kosong, tidak mengubah sesi tersimpan.

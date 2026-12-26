@@ -10,7 +10,7 @@ const FIELDS = new Set(['nama', 'metode', 'url', 'header', 'json', 'form', 'teks
 const MAX = 100;
 const textMap = (v) => record(v) && Object.values(v).every((x) => ['string', 'number'].includes(typeof x));
 // Baris header utuh, mis. "Authorization:Bearer x". Token yang memuat titik dua, mis. "123:abc", tidak ikut.
-const HEADER_LINE = /^(?:(?:cookie|set-cookie|x-[\w-]+|[\w-]*(?:token|key|auth|authorization|session|session-id))\s*:|[a-z][\w-]*\s*:\s)/i;
+const HEADER_LINE = /^(?:(?:cookie|set-cookie|x-[\w-]+|[\w-]*(?:token|key|secret|auth|authorization|session|session-id))\s*:|[a-z][\w-]*\s*:\s)/i;
 const VARIABLE = /\{\{\s*([^{}]+?)\s*\}\}/g;
 
 // Daftar permintaan yang sah beserta sidik isinya. Melempar kalimat yang menyebut perbaikannya.
@@ -66,8 +66,10 @@ function credentials(services) {
 
 // Bagian rahasia dari isi berkas: utuh, tanpa skema atau nama di depannya seperti "Bearer " dan "nama:", dan tiap nilai cookie dengan atau tanpa kutip.
 function secretParts(v) {
-  const cookies = [...v.matchAll(/=("?)([^;]*?)\1\s*(?:;|$)/g)].map((m) => m[2]).filter((part) => part.length > 3);
-  return [v, v.replace(/^[\w-]+\s+/, ''), v.replace(/^[\w-]+\s*:\s*/, ''), ...cookies].flatMap((part) => [part, decode(part)]);
+  const cookies = [...v.matchAll(/=("?)([^;]*?)\1\s*(?:;|$)/g)].map((m) => m[2]);
+  // Potongan yang sangat pendek akan menyamarkan huruf biasa di bukti.
+  const parts = [v.replace(/^[\w-]+\s+/, ''), v.replace(/^[\w-]+\s*:\s*/, ''), ...cookies].filter((part) => part.length > 3);
+  return [v, ...parts].flatMap((part) => [part, decode(part)]);
 }
 
 // Nilai {{...}}: hasil "simpan", {{rahasia:nama}} dari ~/.secrets, atau {{login_ref}}. Hanya untuk service terdaftar.
