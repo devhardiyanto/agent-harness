@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'node:fs';
-import { metricHash } from '../kernel/.claude/hooks/metrics-store.mjs';
+import { loadConfig } from '../kernel/.claude/hooks/lib.mjs';
+import { metricHash, readMetrics, recordSession } from '../kernel/.claude/hooks/metrics-store.mjs';
 import { hook, hx, project, wr, jr } from './helpers.mjs';
 
 const sessionId = '12345678-0000-0000-0000-000000000001';
@@ -442,6 +443,38 @@ test('S: riwayat agent bertahan setelah impor manual ke topik lain, dan waktu in
   assert.match(sync().stdout, /Status: lengkap/);
   assert.match(sync().stdout, /Semua sesi/);
   assert.deepEqual(hasil(), [34, 1, 1]);
+  // Agent baru sesudah impor manual bukan bagian dari impor itu, jadi tidak ikut diberi topiknya.
+  fs.appendFileSync(file, (launch + notice).replaceAll('a123', 'b456').replaceAll('"t"', '"t2"').replaceAll('<tool-use-id>t<', '<tool-use-id>t2<'));
+  wr(path.dirname(child), 'agent-b456.jsonl', line({ type: 'assistant', agentId: 'b456', message: { id: 'j2', content: [], usage: { output_tokens: 8 } } }));
+  sync();
+  assert.deepEqual(hasil(), [34, 1, 1]);
+});
+
+test('S: induk dan agent yang dipulihkan dari cadangan lama tetap diproses', (t) => {
+  const { root, dir, file, growth, write } = setup(t);
+  const sync = () => hx(root, 'metrics', 'sync');
+  const child = path.join(dir, sessionId, 'subagents/agent-a123.jsonl');
+  write(proof + launch + notice);
+  sync();
+  assert.equal(growth().current.delegation.links.missing, 1);
+  wr(path.dirname(child), path.basename(child), line({ type: 'assistant', agentId: 'a123', message: { id: 'j', content: [], usage: { output_tokens: 32 } } }));
+  old(file, 7200000);
+  old(child, 7200000);
+  const r = sync();
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /Status: lengkap/);
+  assert.equal(growth().current.delegation.output_tokens.total, 32);
+  assert.match(sync().stdout, /Semua sesi/);
+});
+
+test('S: hasil baca yang sudah usang tidak menimpa snapshot yang lebih baru', (t) => {
+  const { root } = setup(t);
+  const cfg = loadConfig(root);
+  const save = (n, at, current) => recordSession(root, cfg, 'usang', { status: 'recorded', topic, events: [{ type: 'usage', agent: 'main', source: 'transcript', session: 'usang', topic, id: 'm', at: timestamp, output_tokens: n }] }, at, current);
+  const now = Date.now();
+  assert.equal(save(9, now - 1000, () => true), 'recorded');
+  assert.equal(save(1, now - 5000, () => false), false);
+  assert.equal(readMetrics(root, cfg).events[0].output_tokens, 9);
 });
 
 test('S: riwayat agent bertahan melewati gagal baca, dan dicocokkan per panggilan', (t) => {

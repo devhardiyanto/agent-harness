@@ -216,14 +216,14 @@ export function snapshotBasis(cfg) {
   return metricHash(JSON.stringify([2, cfg.layout, cfg.services_dir, cfg.services, services, paths, days])).slice(0, 16);
 }
 
-// Mengembalikan status snapshot yang tersimpan, atau false.
-export function recordSession(root, cfg, session, { status, topic = UNASSIGNED, events, copied = false, children, lost = [] }, at) {
+// Mengembalikan status snapshot yang tersimpan, atau false. `current` memberi tahu apakah transkrip belum berubah sejak dibaca.
+export function recordSession(root, cfg, session, { status, topic = UNASSIGNED, events, copied = false, children, lost = [] }, at, current = () => false) {
   const now = Date.now();
   if (cfg.configError || !cfg.metrics.enabled || !cfg.metrics.auto_import) return false;
   const dir = directory(root, true);
   const version = isVersion(cfg.harness_version) ? cfg.harness_version : DEFAULT_CONFIG.harness_version;
   const rows = events.map((e) => encode(e, version, now));
   const head = { at: new Date(at).toISOString(), status, copied, children, basis: snapshotBasis(cfg) };
-  const context = { topic: metricHash(topic), lost: lost.map(({ task, agent }) => ({ task: metricHash(task), agent })) };
+  const context = { topic: metricHash(topic), lost: lost.map(({ task, agent }) => ({ task: metricHash(task), agent })), current };
   return locked(dir, () => saveSnapshot(dir, settings(cfg, now), metricHash(session), head, rows, context, replace, valid));
 }

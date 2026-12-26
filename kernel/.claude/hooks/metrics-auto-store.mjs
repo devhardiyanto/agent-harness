@@ -38,11 +38,13 @@ const agentWork = (row) => ['usage', 'activity', 'edit'].includes(row.type);
 
 export function mergeSnapshots(dir, period, result, valid, enrich) {
   const manual = new Map();
+  const tasks = new Set();
   result.events.forEach((e) => {
     if (e.source !== 'transcript') return;
     const topics = manual.get(e.session) ?? new Set();
     topics.add(e.topic);
     manual.set(e.session, topics);
+    if (e.task) tasks.add(e.task);
   });
   result.manualTopics = manual;
   const snapshots = [];
@@ -79,8 +81,9 @@ export function mergeSnapshots(dir, period, result, valid, enrich) {
     (result.autoSessions ??= []).push({ session, at, status: conflict ? 'manual' : status, children, basis });
     // Sesi gagal tidak menyumbang angka. Barisnya hanya disimpan sampai sesi itu pulih.
     if (status === 'failed') continue;
-    // Impor manual ke topik lain menggantikan snapshot, kecuali riwayat agent yang mungkin tidak bisa dibaca impor itu.
-    const rows = !conflict ? events : topics.size === 1 ? events.filter((row) => row.task && agentWork(row)).map((row) => ({ ...row, topic: [...topics][0] })) : [];
+    // Impor manual ke topik lain menggantikan snapshot. Riwayat agent yang diimpor tetap dilengkapi, karena transkripnya bisa sudah tidak ada.
+    const known = (row) => row.task && agentWork(row) && tasks.has(row.task);
+    const rows = !conflict ? events : topics.size === 1 ? events.filter(known).map((row) => ({ ...row, topic: [...topics][0] })) : [];
     for (const row of rows) {
       if (Date.parse(row.at) < period.start || Date.parse(row.at) > period.now) continue;
       const owner = row.origin && origins.get(row.origin);
@@ -126,8 +129,8 @@ export function saveSnapshot(dir, period, session, head, rows, context, replace,
     if (stat.isFile() && stat.nlink === 1 && stat.mtimeMs < period.start) fs.unlinkSync(file);
   }
   if (text === lines.join('\n') + '\n') return status;
-  // Hanya hasil yang lebih lama dengan dasar sama yang ditolak.
-  if (previous && previous.status !== 'failed' && previous.basis === head.basis && previous.at > head.at) return false;
+  // Proses lain sudah menyimpan hasil lebih baru, dan transkripnya berubah lagi sejak dibaca di sini.
+  if (previous && previous.status !== 'failed' && previous.at > head.at && !context.current()) return false;
   replace(target, lines);
   return status;
 }

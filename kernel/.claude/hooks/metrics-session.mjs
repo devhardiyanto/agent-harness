@@ -27,16 +27,19 @@ export async function importSession(root, cfg, session, file) {
   if (!validSession(session)) return;
   let result;
   let at = Date.now();
+  let read;
   const children = childrenState(file);
   try {
     const before = inspect(root, session, file);
     at = Math.min(at, before.mtimeMs);
+    read = before;
     result = await collectTranscript(root, cfg, undefined, file, { withSubagents: true, proof: newTopicProof(root, session) });
     // Penambahan di ekor aman karena sesi akan diperiksa ulang. Penggantian atau pemotongan berkas tidak.
     const after = inspect(root, session, file);
     if (after.ino !== before.ino || after.size < before.size) throw new Error();
   } catch { result = { status: 'failed', events: [] }; }
-  return recordSession(root, cfg, session, { ...result, children }, at) || undefined;
+  const current = () => { const now = read && fs.lstatSync(file, { throwIfNoEntry: false }); return !!now && now.mtimeMs === read.mtimeMs && now.size === read.size; };
+  return recordSession(root, cfg, session, { ...result, children }, at, current) || undefined;
 }
 
 // Sesi tanpa snapshot, yang berubah setelah snapshot terakhir, atau yang dihitung dengan format dan pemetaan lama. Hanya metadata berkas yang dibaca.
