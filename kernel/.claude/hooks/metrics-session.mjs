@@ -36,7 +36,7 @@ export async function importSession(root, cfg, session, file) {
     const after = inspect(root, session, file);
     if (after.ino !== before.ino || after.size < before.size) throw new Error();
   } catch { result = { status: 'failed', events: [] }; }
-  return recordSession(root, cfg, session, { ...result, children }, at) ? result.status : undefined;
+  return recordSession(root, cfg, session, { ...result, children }, at) || undefined;
 }
 
 // Sesi tanpa snapshot, yang berubah setelah snapshot terakhir, atau yang dihitung dengan format dan pemetaan lama. Hanya metadata berkas yang dibaca.

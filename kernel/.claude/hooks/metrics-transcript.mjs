@@ -51,6 +51,40 @@ function classifyEdit(root, cfg, row, file) {
   return { type: 'edit', agent, status };
 }
 
+// Catat panggilan agent, dan tandai yang perannya bertentangan.
+function openCall(ctx, key, part, session, at, expired) {
+  const { agent, kind } = classifyRole(part.input?.subagent_type);
+  const previous = ctx.calls.get(key);
+  if (!previous) ctx.calls.set(key, { key, session, at, agent, kind, expired, background: part.input?.run_in_background === true });
+  else if (previous.agent !== agent) {
+    ctx.dedup.conflict++;
+    previous.kind = 'unrecognized';
+    previous.conflict = true;
+    previous.agent = 'unknown';
+  } else ctx.dedup.tool++;
+}
+
+// Pasangkan hasil alat dengan panggilan agent-nya. Hasil ganda tidak memiliki metadata status per panggilan,
+// jadi jangan simpulkan sukses dari teks peluncuran.
+function closeCall(ctx, key, row, part, single, at) {
+  const call = ctx.calls.get(key);
+  if (call && (single || part.is_error)) finish(call, single ? row.toolUseResult : undefined, part, at);
+}
+
+// Baris induk di luar retensi hanya dipakai mengenali agent yang mungkin masih aktif dalam retensi. Tidak ada aktivitasnya yang dihitung.
+function correlateExpired(ctx, row, time, session) {
+  const parts = Array.isArray(row.message?.content) ? row.message.content : [];
+  const at = new Date(time).toISOString();
+  const single = parts.filter((c) => c?.type === 'tool_result').length === 1;
+  for (const part of parts) {
+    if (row.type === 'assistant' && part?.type === 'tool_use' && isText(part.id) && ['Agent', 'Task'].includes(part.name)) {
+      openCall(ctx, JSON.stringify([session, part.id]), part, session, at, true);
+    } else if (row.type === 'user' && part?.type === 'tool_result' && isText(part.tool_use_id)) {
+      closeCall(ctx, JSON.stringify([session, part.tool_use_id]), row, part, single, at);
+    }
+  }
+}
+
 const actions = new Map([['Read', 'read'], ['Bash', 'bash'], ...['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].map((name) => [name, 'write'])]);
 
 function parseRow(ctx, row, at, session, child) {
@@ -73,15 +107,7 @@ function parseRow(ctx, row, at, session, child) {
     if (row.type === 'assistant' && part?.type === 'tool_use' && isText(part.id)) {
       const key = JSON.stringify([session, part.id]);
       if (['Agent', 'Task'].includes(part.name)) {
-        const { agent, kind } = classifyRole(part.input?.subagent_type);
-        const previous = ctx.calls.get(key);
-        if (!previous) ctx.calls.set(key, { key, session, at, agent, kind, background: part.input?.run_in_background === true });
-        else if (previous.agent !== agent) {
-          ctx.dedup.conflict++;
-          previous.kind = 'unrecognized';
-          previous.conflict = true;
-          previous.agent = 'unknown';
-        } else ctx.dedup.tool++;
+        openCall(ctx, key, part, session, at, false);
         continue;
       }
       const status = actions.get(part.name);
@@ -98,9 +124,7 @@ function parseRow(ctx, row, at, session, child) {
     if (row.type !== 'user' || part?.type !== 'tool_result' || !isText(part.tool_use_id)) continue;
     const key = JSON.stringify([session, part.tool_use_id]);
     const result = single ? row.toolUseResult : undefined;
-    const call = ctx.calls.get(key);
-    // Hasil ganda tidak memiliki metadata status per panggilan. Jangan simpulkan sukses dari teks peluncuran.
-    if (call && (single || part.is_error)) finish(call, result, part, at);
+    closeCall(ctx, key, row, part, single, at);
     const edit = ctx.edits.get(key);
     const status = edit && taskStatus(result, part);
     if (status) {
@@ -137,6 +161,7 @@ async function scanFile(ctx, file, start, now, child, queueXml, proof) {
     if (row.forkedFrom) ctx.copied = true;
     const session = isText(row.sessionId) ? row.sessionId : child?.session;
     const time = isText(row.timestamp) ? Date.parse(row.timestamp) : NaN;
+    if (time < start && !child && ctx.extended) correlateExpired(ctx, row, time, session);
     if (time < start || time > now) { ctx.skipped++; continue; }
     const notice = parseNotice(row, session, time, queueXml);
     if (notice) {
@@ -159,11 +184,16 @@ async function scanFile(ctx, file, start, now, child, queueXml, proof) {
   return ctx;
 }
 
-function outcomes(ctx, report, parent) {
+function outcomes(ctx, report, parent, start) {
   report.pending += ctx.edits.size;
   if (ctx.extended) report.pendingEdits += ctx.edits.size;
   for (const call of ctx.calls.values()) {
     const { key, agent, session, at, launched, ended, duration_ms, status } = call;
+    // Panggilan di luar retensi tidak dihitung, kecuali hasilnya yang selesai dalam retensi.
+    if (call.expired) {
+      if (Date.parse(ended) >= start) ctx.add(key, { type: 'task', agent, task: key, status, duration_ms }, session, ended);
+      continue;
+    }
     const add = (type, state, time, extra) => ctx.add(key, { type, agent, task: key, status: state, ...extra }, session, time);
     if (ctx.extended) {
       if (parent) {
@@ -201,7 +231,7 @@ export async function collectTranscript(root, cfg, topic, file, { withSubagents 
     const scan = (source, child) => scanFile(newContext(root, cfg, extended), source, start, now, child, child ? undefined : report.queueXml, child ? undefined : proof);
     const parent = await scan(file);
     const merge = (ctx) => {
-      outcomes(ctx, report, ctx === parent);
+      outcomes(ctx, report, ctx === parent, start);
       for (const k of ['lines', 'invalid', 'skipped']) report[k] += ctx[k];
       if (extended) for (const key of Object.keys(ctx.dedup)) report.dedup[key] += ctx.dedup[key];
       if (ctx === parent) return;
@@ -218,7 +248,7 @@ export async function collectTranscript(root, cfg, topic, file, { withSubagents 
       // Baris yang tak terbaca bisa memuat bukti topik lain. Baris tanpa ID pesan tidak.
       if (parent.broken && outcome === 'recorded') { outcome = 'unlinked'; topic = UNASSIGNED; }
     }
-    if (extended) await followChildren(file, parent.calls, scan, merge);
+    if (extended) await followChildren(file, parent.calls, scan, merge, start);
     merge(parent);
     if (extended) report.duplicates = Object.values(report.dedup).reduce((sum, n) => sum + n, 0);
     const batch = [];
@@ -227,8 +257,10 @@ export async function collectTranscript(root, cfg, topic, file, { withSubagents 
       if (extended) addCounts(report, event);
       if (!inspect) batch.push({ ...event, topic });
     }
-    // Terbaca, tetapi seluruh isinya di luar retensi.
-    if (proof) return { status: batch.length || outcome !== 'recorded' ? outcome : 'unlinked', events: batch, copied: !!parent.copied };
+    if (proof) {
+      const lost = [...parent.calls.values()].filter((call) => call.link === 'missing').map((call) => call.agent);
+      return { status: outcome, topic, events: batch, copied: !!parent.copied, lost };
+    }
     if (batch.length && !inspect) {
       const { manualTopics } = readMetrics(root, cfg, now);
       const elsewhere = ({ session }) => [...manualTopics?.get(metricHash(String(session))) ?? []].some((t) => t !== metricHash(topic));

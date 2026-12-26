@@ -28,7 +28,7 @@ export function childrenState(parent) {
   } catch { return [0, 0]; }
 }
 
-export async function followChildren(parent, calls, scan, accept) {
+export async function followChildren(parent, calls, scan, accept, start) {
   const owners = new Map();
   for (const call of calls.values()) {
     if (call.id) owners.set(call.id, owners.has(call.id) ? null : call);
@@ -38,7 +38,8 @@ export async function followChildren(parent, calls, scan, accept) {
     if (call.session && owners.get(call.id) === call && !call.conflict) {
       try {
         const file = childPath(parent, call.id);
-        if (file) {
+        // Agent lama yang juga berhenti sebelum retensi tidak perlu dibaca.
+        if (file && !(call.expired && fs.lstatSync(file).mtimeMs < start)) {
           const child = await scan(file, call);
           if (child.confirmed && !child.conflict) {
             accept(child);

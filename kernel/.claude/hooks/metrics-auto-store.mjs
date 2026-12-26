@@ -64,7 +64,9 @@ export function mergeSnapshots(dir, period, result, valid, enrich) {
   const origins = new Map();
   for (const e of imported) if (!origins.has(e.origin)) origins.set(e.origin, e.session);
   result.events = result.events.filter((e) => !shared(e) || origins.get(e.origin) === e.session);
-  const index = new Map(result.events.map((e, i) => [e.id, i]));
+  // Baris yang topiknya berganti memakai ID lama, jadi asal dalam sesi yang sama ikut dicocokkan.
+  const place = (e) => e.session + ':' + e.origin;
+  const index = new Map(result.events.flatMap((e, i) => (shared(e) ? [[e.id, i], [place(e), i]] : [[e.id, i]])));
   for (const { session, at, status, children, basis, events } of snapshots) {
     const topics = manual.get(session);
     const conflict = topics && (topics.size !== 1 || !topics.has(events[0]?.topic));
@@ -75,7 +77,7 @@ export function mergeSnapshots(dir, period, result, valid, enrich) {
       const owner = row.origin && origins.get(row.origin);
       if (owner && owner !== session) continue;
       if (row.origin) origins.set(row.origin, session);
-      const i = index.get(row.id);
+      const i = index.get(row.id) ?? index.get(place(row));
       if (i === undefined) index.set(row.id, result.events.push(row) - 1);
       else result.events[i] = enrich(result.events[i], row) ?? result.events[i];
     }
@@ -83,9 +85,25 @@ export function mergeSnapshots(dir, period, result, valid, enrich) {
   result.events.sort((a, b) => a.at.localeCompare(b.at));
 }
 
-export function saveSnapshot(dir, period, session, head, events, replace, valid) {
+// Tambahkan aktivitas agent yang transkripnya sudah tidak ada, dari snapshot sebelumnya. Topiknya mengikuti keputusan terbaru.
+function keepLost(previous, events, { topic, lost }, start) {
+  if (!previous || !lost.length) return events;
+  const before = new Map(previous.events.filter((row) => row.origin).map((row) => [row.origin, row]));
+  const now = events.map((row) => (row.type === 'link' && row.status === 'missing' && before.get(row.origin)?.status === 'matched' ? { ...row, status: 'matched' } : row));
+  const seen = new Set(events.map((row) => row.origin));
+  const kept = [...before.values()].filter((row) => ['usage', 'activity', 'edit'].includes(row.type) && lost.includes(row.agent)
+    && !seen.has(row.origin) && Date.parse(row.at) >= start);
+  return [...now, ...kept.map((row) => ({ ...row, topic }))];
+}
+
+export function saveSnapshot(dir, period, session, head, rows, context, replace, valid) {
   const target = path.join(dir, 'auto-' + session + '.jsonl');
-  const lines = [head, ...events].map((row) => JSON.stringify(row));
+  let previous;
+  try { previous = parse(fs.readFileSync(target, 'utf8'), session, valid); } catch { /* belum ada, atau rusak dan diganti */ }
+  const events = keepLost(previous, rows, context, period.start);
+  // Terbaca, tetapi seluruh isinya di luar retensi.
+  const status = head.status === 'recorded' && !events.length ? 'unlinked' : head.status;
+  const lines = [{ ...head, status }, ...events].map((row) => JSON.stringify(row));
   for (const name of fs.readdirSync(dir)) {
     if (!filename.test(name)) continue;
     const file = path.join(dir, name);
@@ -97,11 +115,9 @@ export function saveSnapshot(dir, period, session, head, events, replace, valid)
     if (stat.mtimeMs < period.start && file !== target) fs.unlinkSync(file);
     if (file !== target) continue;
     const text = fs.readFileSync(file, 'utf8');
-    if (text === lines.join('\n') + '\n') return true;
-    let previous;
-    try { previous = parse(text, session, valid); } catch { /* snapshot rusak diganti */ }
+    if (text === lines.join('\n') + '\n') return status;
     if (previous && previous.status !== 'failed' && previous.at > head.at) return false;
   }
   replace(target, lines);
-  return true;
+  return status;
 }

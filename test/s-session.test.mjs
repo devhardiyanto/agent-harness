@@ -341,6 +341,77 @@ test('S: isi di luar retensi bukan kegagalan, dan jam anak yang maju tidak mengh
   assert.equal(growth().current.delegation.output_tokens.total, 42);
 });
 
+test('S: aktivitas agent tetap tercatat setelah transkripnya dihapus, mengikuti topik dan retensi', (t) => {
+  const { root, dir, store, file, growth, write } = setup(t);
+  const sync = () => hx(root, 'metrics', 'sync').stdout;
+  const child = path.join(dir, sessionId, 'subagents/agent-a123.jsonl');
+  const reply = (id, n, at = timestamp) => line({ timestamp: at, type: 'assistant', agentId: 'a123', message: { id, content: [], usage: { output_tokens: n } } });
+  const said = (id, n) => line({ type: 'assistant', message: { id, content: [], usage: { output_tokens: n } } });
+  const hasil = () => { const d = growth().current.delegation; return [d.output_tokens.total, d.links.matched, d.links.samples, d.tasks.completed]; };
+  const isi = () => fs.readFileSync(path.join(store, fs.readdirSync(store).find((f) => f.startsWith('auto-'))), 'utf8');
+  const lama = new Date(Date.now() - 5 * 86400000).toISOString();
+  write(proof + launch + notice);
+  old(file, 900000);
+  wr(path.dirname(child), path.basename(child), reply('j0', 100, lama) + reply('j1', 32));
+  sync();
+  fs.appendFileSync(child, reply('j2', 8));
+  sync();
+  assert.deepEqual(hasil(), [140, 1, 1, 1]);
+  fs.rmSync(path.dirname(child), { recursive: true });
+  assert.match(sync(), /Semua sesi/);
+  fs.appendFileSync(file, said('m1', 2));
+  old(file, 700000);
+  assert.match(sync(), /Diperiksa 1 sesi/);
+  assert.deepEqual(hasil(), [142, 1, 1, 1]);
+  // Impor manual dan pengulangan tidak menggandakan.
+  hx(root, 'metrics', topic, '--transcript', file, '--with-subagents');
+  assert.deepEqual(hasil(), [142, 1, 1, 1]);
+  fs.rmSync(path.join(store, fs.readdirSync(store).find((f) => /^\d{4}-/.test(f))));
+  // Transkrip yang kembali tidak dihitung dua kali.
+  wr(path.dirname(child), path.basename(child), reply('j0', 100, lama) + reply('j1', 32) + reply('j2', 8));
+  sync();
+  assert.deepEqual(hasil(), [142, 1, 1, 1]);
+  fs.rmSync(child);
+  // Retensi lebih pendek membuang yang kedaluwarsa.
+  const cfg = jr(root, 'harness.config.json');
+  const keep = (days) => wr(root, 'harness.config.json', JSON.stringify({ ...cfg, metrics: { ...cfg.metrics, retention_days: days } }));
+  keep(3);
+  sync();
+  assert.equal(JSON.parse(hx(root, 'growth', '--days', '3', '--json').stdout).current.delegation.output_tokens.total, 42);
+  assert.ok(!isi().includes('"output_tokens":100'));
+  keep(cfg.metrics.retention_days);
+  // Sesi yang menjadi ambigu menarik seluruh atribusi topiknya, termasuk dari agent yang hilang.
+  fs.appendFileSync(file, use('other', 'Read', { file_path: 'docs/topics/2026-01-02/lain/plan.md' }));
+  old(file, 500000);
+  sync();
+  assert.equal(growth().auto_coverage.ambiguous, 1);
+  assert.equal(growth().current.delegation.output_tokens.total, 42);
+  assert.ok(!isi().includes(metricHash(topic)));
+  // Panggilannya hilang dari induk: aktivitasnya ikut ditarik.
+  write(proof + said('m1', 2));
+  old(file, 300000);
+  sync();
+  assert.equal(growth().current.delegation.output_tokens.total, 2);
+});
+
+test('S: aktivitas agent dalam retensi dihitung walau panggilannya sudah lewat retensi', (t) => {
+  const { root, dir, file, write } = setup(t);
+  const cfg = jr(root, 'harness.config.json');
+  const lalu = new Date(Date.now() - 2 * 86400000).toISOString();
+  const usage = line({ type: 'assistant', message: { id: 'm-lama', content: [], usage: { output_tokens: 500 } } });
+  write((proof + launch + notice + usage).replaceAll(timestamp, lalu));
+  old(file, 2 * 86400000);
+  const child = line({ type: 'assistant', agentId: 'a123', message: { id: 'j', content: [], usage: { output_tokens: 32 } } });
+  wr(dir, sessionId + '/subagents/agent-a123.jsonl', child.replaceAll(timestamp, lalu).replace('"j"', '"j-lama"').replace('32', '700') + child);
+  const totals = [1, 7, 1].map((days) => {
+    wr(root, 'harness.config.json', JSON.stringify({ ...cfg, metrics: { ...cfg.metrics, retention_days: days } }));
+    assert.match(hx(root, 'metrics', 'sync').stdout, /Status: lengkap/);
+    const { delegation: d } = JSON.parse(hx(root, 'growth', '--days', '1', '--json').stdout).current;
+    return [d.output_tokens.total, d.tasks.completed ?? 0, d.links.samples ?? 0];
+  });
+  assert.deepEqual(totals, [[32, 0, 0], [32, 0, 0], [32, 0, 0]]);
+});
+
 test('S: edit service oleh sesi utama terlihat, dan pemetaan baru menghitung ulang lewat sync', (t) => {
   const { root, file, growth, write } = setup(t);
   write(proof + use('e', 'Edit', { file_path: 'source-code/api/a.js' }) + result('e') + use('d', 'Write', { file_path: 'docs/x.md' }) + result('d'));
