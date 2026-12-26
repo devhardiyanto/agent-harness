@@ -33,8 +33,7 @@ export async function startServer(root, svc, entry, waitMs) {
   if (!entry?.start) return { ok: false, text: `perintah belum didaftarkan. Isi qa.services.${svc}.start` };
   if (await alive(entry.url)) return { ok: true, text: 'sudah hidup, tidak dinyalakan ulang' };
   let failed = false;
-  // Bila proses lain sedang menyalakannya, cukup tunggu alamatnya menjawab.
-  locked(root, `server-${svc}`, () => {
+  const start = () => locked(root, `server-${svc}`, () => {
     if (running(saved(root, svc))) return;
     fs.mkdirSync(dir(root), { recursive: true });
     const log = fs.openSync(path.join(dir(root), `qa-${svc}.log`), 'w');
@@ -45,6 +44,10 @@ export async function startServer(root, svc, entry, waitMs) {
     fs.closeSync(log);
     writeAtomic(file(root, svc), JSON.stringify({ pid: child.pid, started: startedAt(child.pid) }));
   });
+  // Kunci yang ditinggal proses mati baru bisa diambil setelah sepuluh detik. Tiap percobaan menunggu satu detik.
+  let busy = start();
+  for (let i = 0; busy && i < 12; i++) busy = start();
+  if (busy) return { ok: false, text: 'belum dinyalakan, proses lain masih memegang kuncinya. Jalankan lagi perintah yang sama' };
   const log = `.claude/state/qa-${svc}.log`;
   for (const until = Date.now() + waitMs; Date.now() < until;) {
     if (await alive(entry.url)) return { ok: true, text: 'hidup' };

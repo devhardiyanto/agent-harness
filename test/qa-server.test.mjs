@@ -149,6 +149,12 @@ test('T-15: dua sesi menyalakan service bersamaan tanpa kehilangan catatan serve
   fs.mkdirSync(lock);
   setTimeout(() => fs.rmdirSync(lock), 600);
   assert.match(await run('a', 'pakai', 'api', 'uji'), /ditandai/);
+  // Kunci server yang ditinggal proses mati diambil alih, lalu servernya benar-benar dinyalakan.
+  const abandoned = path.join(root, '.claude/state/pakai-server-api.json.lock');
+  fs.mkdirSync(abandoned);
+  fs.utimesSync(abandoned, new Date(), new Date(Date.now() - 8000));
+  assert.match(await run('a', 'start', 'api'), /api: hidup/);
+  assert.match(await run('a', 'stop', 'api'), /dimatikan/);
   // Service yang sama dari dua proses hanya menyalakan satu server.
   const twice = await Promise.all([run('a', 'start', 'api'), run('a', 'start', 'api')]);
   for (const text of twice) assert.match(text, /hidup/);
