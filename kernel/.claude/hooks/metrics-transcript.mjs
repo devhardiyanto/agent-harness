@@ -92,7 +92,8 @@ function parseRow(ctx, row, at, session, child) {
   const parts = Array.isArray(content) ? content : [{ type: 'text', text: content }];
   const explicit = row.agentType ?? row.subagent_type;
   const actor = child?.agent ?? role(explicit ?? (ctx.extended && !row.agentId && !row.isSidechain ? 'main' : 'unknown'));
-  const emit = (key, data, origin) => ctx.add(key, data, session, at, origin);
+  // Aktivitas agent membawa panggilannya, supaya riwayatnya bisa dikenali setelah transkripnya hilang.
+  const emit = (key, data, origin) => ctx.add(key, child ? { ...data, task: child.key } : data, session, at, origin);
   if (!child && row.type === 'user' && userMessage(row, parts)) {
     const key = row.uuid ?? id;
     if (!isText(key)) ctx.invalid++;
@@ -258,7 +259,7 @@ export async function collectTranscript(root, cfg, topic, file, { withSubagents 
       if (!inspect) batch.push({ ...event, topic });
     }
     if (proof) {
-      const lost = [...parent.calls.values()].filter((call) => call.link === 'missing').map((call) => call.agent);
+      const lost = [...parent.calls.values()].filter((call) => call.link === 'missing').map(({ key, agent }) => ({ task: key, agent }));
       return { status: outcome, topic, events: batch, copied: !!parent.copied, lost };
     }
     if (batch.length && !inspect) {

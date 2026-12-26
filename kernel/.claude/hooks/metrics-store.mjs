@@ -224,6 +224,6 @@ export function recordSession(root, cfg, session, { status, topic = UNASSIGNED, 
   const version = isVersion(cfg.harness_version) ? cfg.harness_version : DEFAULT_CONFIG.harness_version;
   const rows = events.map((e) => encode(e, version, now));
   const head = { at: new Date(at).toISOString(), status, copied, children, basis: snapshotBasis(cfg) };
-  const context = { topic: metricHash(topic), lost };
+  const context = { topic: metricHash(topic), lost: lost.map(({ task, agent }) => ({ task: metricHash(task), agent })) };
   return locked(dir, () => saveSnapshot(dir, settings(cfg, now), metricHash(session), head, rows, context, replace, valid));
 }

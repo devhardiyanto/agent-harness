@@ -394,6 +394,39 @@ test('S: aktivitas agent tetap tercatat setelah transkripnya dihapus, mengikuti 
   assert.equal(growth().current.delegation.output_tokens.total, 2);
 });
 
+test('S: riwayat agent bertahan melewati gagal baca, dan dicocokkan per panggilan', (t) => {
+  const { root, dir, file, growth, write } = setup(t);
+  const sync = () => hx(root, 'metrics', 'sync');
+  const total = () => growth().current.delegation.output_tokens.total;
+  const agent = (id, n) => line({ type: 'assistant', agentId: id, message: { id: 'j-' + id, content: [], usage: { output_tokens: n } } });
+  const kedua = (launch + notice).replaceAll('a123', 'b456').replaceAll('"t"', '"t2"').replaceAll('<tool-use-id>t<', '<tool-use-id>t2<');
+  const said = line({ type: 'assistant', message: { id: 'm1', content: [], usage: { output_tokens: 2 } } });
+  const children = path.join(dir, sessionId, 'subagents');
+  write(proof + launch + notice + kedua);
+  old(file, 900000);
+  wr(children, 'agent-a123.jsonl', agent('a123', 32));
+  wr(children, 'agent-b456.jsonl', agent('b456', 8));
+  sync();
+  assert.equal(total(), 40);
+  // Gagal dibaca, lalu transkrip anak pertama hilang sebelum sesi pulih.
+  const link = path.join(root, 'tautan');
+  fs.linkSync(file, link);
+  fs.appendFileSync(file, said);
+  old(file, 700000);
+  assert.match(sync().stdout, /Status: gagal/);
+  assert.equal(total(), null);
+  fs.rmSync(path.join(children, 'agent-a123.jsonl'));
+  fs.rmSync(link);
+  assert.match(sync().stdout, /Status: lengkap/);
+  assert.equal(total(), 42);
+  // Panggilan kedua hilang dari induk. Hanya riwayat agent pertama yang bertahan, walau perannya sama.
+  fs.rmSync(path.join(children, 'agent-b456.jsonl'));
+  write(proof + launch + notice + said);
+  old(file, 500000);
+  sync();
+  assert.equal(total(), 34);
+});
+
 test('S: aktivitas agent dalam retensi dihitung walau panggilannya sudah lewat retensi', (t) => {
   const { root, dir, file, write } = setup(t);
   const cfg = jr(root, 'harness.config.json');

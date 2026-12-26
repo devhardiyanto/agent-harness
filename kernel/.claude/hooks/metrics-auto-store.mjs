@@ -1,4 +1,4 @@
-// Satu snapshot atomik per sesi. `at` adalah waktu perubahan transkrip induk saat diperiksa, `children` waktu dan ukuran transkrip anak. Bila sesi dilanjutkan ke topik lain,
+// Satu snapshot atomik per sesi. Bila sesi dilanjutkan ke topik lain,
 // seluruh atribusi otomatis lama dapat ditarik tanpa mengubah impor eksplisit.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,12 +20,13 @@ export function autoCoverage(cfg, days, sessions = []) {
   return result;
 }
 
+// `at`: waktu perubahan transkrip induk saat diperiksa. `children`: waktu dan ukuran transkrip anak.
 function parse(text, session, valid) {
   const [head, ...lines] = text.trimEnd().split('\n');
   const { at, status, copied = false, children, basis } = JSON.parse(head);
   if (!states.includes(status) || typeof at !== 'string' || new Date(at).toISOString() !== at) throw new Error();
   const events = lines.map((line) => JSON.parse(line));
-  if ((status === 'recorded' && !events.length) || (status === 'failed' && events.length)) throw new Error();
+  if (status === 'recorded' && !events.length) throw new Error();
   for (const row of events) {
     if (!valid(row, true) || row.source !== 'transcript' || row.session !== session || row.topic !== events[0].topic) throw new Error();
   }
@@ -71,7 +72,8 @@ export function mergeSnapshots(dir, period, result, valid, enrich) {
     const topics = manual.get(session);
     const conflict = topics && (topics.size !== 1 || !topics.has(events[0]?.topic));
     (result.autoSessions ??= []).push({ session, at, status: conflict ? 'manual' : status, children, basis });
-    if (conflict) continue;
+    // Sesi gagal tidak menyumbang angka. Barisnya hanya disimpan sampai sesi itu pulih.
+    if (conflict || status === 'failed') continue;
     for (const row of events) {
       if (Date.parse(row.at) < period.start || Date.parse(row.at) > period.now) continue;
       const owner = row.origin && origins.get(row.origin);
@@ -87,11 +89,13 @@ export function mergeSnapshots(dir, period, result, valid, enrich) {
 
 // Tambahkan aktivitas agent yang transkripnya sudah tidak ada, dari snapshot sebelumnya. Topiknya mengikuti keputusan terbaru.
 function keepLost(previous, events, { topic, lost }, start) {
+  // Snapshot sebelum 2.16.1 belum mencatat panggilan, jadi dicocokkan lewat peran.
+  const gone = (row) => lost.some(({ task, agent }) => (row.task ? row.task === task : row.agent === agent));
   if (!previous || !lost.length) return events;
   const before = new Map(previous.events.filter((row) => row.origin).map((row) => [row.origin, row]));
   const now = events.map((row) => (row.type === 'link' && row.status === 'missing' && before.get(row.origin)?.status === 'matched' ? { ...row, status: 'matched' } : row));
   const seen = new Set(events.map((row) => row.origin));
-  const kept = [...before.values()].filter((row) => ['usage', 'activity', 'edit'].includes(row.type) && lost.includes(row.agent)
+  const kept = [...before.values()].filter((row) => ['usage', 'activity', 'edit'].includes(row.type) && gone(row)
     && !seen.has(row.origin) && Date.parse(row.at) >= start);
   return [...now, ...kept.map((row) => ({ ...row, topic }))];
 }
@@ -100,7 +104,8 @@ export function saveSnapshot(dir, period, session, head, rows, context, replace,
   const target = path.join(dir, 'auto-' + session + '.jsonl');
   let previous;
   try { previous = parse(fs.readFileSync(target, 'utf8'), session, valid); } catch { /* belum ada, atau rusak dan diganti */ }
-  const events = keepLost(previous, rows, context, period.start);
+  const events = head.status === 'failed' ? (previous?.events ?? []).filter((row) => Date.parse(row.at) >= period.start)
+    : keepLost(previous, rows, context, period.start);
   // Terbaca, tetapi seluruh isinya di luar retensi.
   const status = head.status === 'recorded' && !events.length ? 'unlinked' : head.status;
   const lines = [{ ...head, status }, ...events].map((row) => JSON.stringify(row));
