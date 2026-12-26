@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { childrenModified } from './metrics-children.mjs';
+import { childrenState } from './metrics-children.mjs';
 import { listSessions } from './metrics-discover.mjs';
 import { metricHash, readMetrics, recordSession, snapshotBasis } from './metrics-store.mjs';
 import { collectTranscript } from './metrics-transcript.mjs';
@@ -27,7 +27,7 @@ export async function importSession(root, cfg, session, file) {
   if (!validSession(session)) return;
   let result;
   let at = Date.now();
-  const children = childrenModified(file);
+  const children = childrenState(file);
   try {
     const before = inspect(root, session, file);
     at = Math.min(at, before.mtimeMs);
@@ -44,14 +44,14 @@ export function pendingSessions(root, cfg, seen = [], { retry = false } = {}) {
   const basis = snapshotBasis(cfg);
   const known = new Map(seen.map((row) => [row.session, row]));
   return listSessions(root).map(({ file, modified }) => {
-    const children = childrenModified(file);
-    return { file, children, modified: new Date(Math.max(Date.parse(modified), children)).toISOString(), parent: modified, session: path.basename(file, '.jsonl') };
+    const children = childrenState(file);
+    return { file, children, modified: new Date(Math.max(Date.parse(modified), children[0])).toISOString(), parent: modified, session: path.basename(file, '.jsonl') };
   })
     .filter(({ session, parent, children }) => {
       const row = validSession(session) && known.get(metricHash(session));
       return !row || row.basis !== basis || Date.parse(parent) - Date.parse(row.at) > TRAILING_MS
-        // Toleransi hanya untuk metadata di ekor induk. Anak yang bertambah selalu diperiksa ulang.
-        || children > (row.children ?? 0) || (retry && row.status === 'failed');
+        // Toleransi hanya untuk metadata di ekor induk. Anak yang bertambah selalu diperiksa ulang, yang dihapus tidak.
+        || children.some((value, i) => value > (row.children?.[i] ?? 0)) || (retry && row.status === 'failed');
     });
 }
 

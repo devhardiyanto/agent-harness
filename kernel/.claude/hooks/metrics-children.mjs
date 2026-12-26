@@ -19,13 +19,13 @@ function childPath(parent, id) {
   if (regular(child)) return child;
 }
 
-// Waktu perubahan terakhir transkrip anak, atau 0. Hanya metadata, isinya tidak dibaca.
-export function childrenModified(parent) {
+// Waktu perubahan terakhir dan jumlah byte semua transkrip anak. Hanya metadata, isinya tidak dibaca.
+export function childrenState(parent) {
   try {
     const dir = path.join(parent.slice(0, -6), 'subagents');
     const files = fs.readdirSync(dir).filter((name) => /^agent-[\w-]+\.jsonl$/.test(name)).map((name) => fs.lstatSync(path.join(dir, name)));
-    return Math.floor(Math.max(0, ...files.map((stat) => stat.mtimeMs)));
-  } catch { return 0; }
+    return [Math.floor(Math.max(0, ...files.map((stat) => stat.mtimeMs))), files.reduce((sum, stat) => sum + stat.size, 0)];
+  } catch { return [0, 0]; }
 }
 
 export async function followChildren(parent, calls, scan, accept) {

@@ -242,6 +242,22 @@ test('S: transkrip anak yang menyusul diproses ulang walau induk tidak berubah',
   old(file, 3370000);
   assert.match(sync(), /Diperiksa 1 sesi/);
   assert.equal(growth().current.delegation.output_tokens.total, 42);
+  // Bertambah tanpa mengubah waktu berkas. Anak yang dihapus tidak menarik angka yang sudah tercatat.
+  const { atime, mtime } = fs.statSync(child);
+  fs.appendFileSync(child, reply('j3', 8));
+  fs.utimesSync(child, atime, mtime);
+  assert.match(sync(), /Diperiksa 1 sesi/);
+  assert.equal(growth().current.delegation.output_tokens.total, 50);
+  fs.rmSync(child);
+  assert.match(sync(), /Semua sesi/);
+  // Induk sudah lewat retensi, anaknya belum.
+  const cfg = jr(root, 'harness.config.json');
+  wr(root, 'harness.config.json', JSON.stringify({ ...cfg, metrics: { ...cfg.metrics, retention_days: 1 } }));
+  wr(path.dirname(child), path.basename(child), reply('j4', 7));
+  old(file, 2 * 86400000);
+  fs.rmSync(path.join(root, '.claude/state/metrics'), { recursive: true });
+  assert.match(sync(), /Status: lengkap/);
+  assert.match(sync(), /Semua sesi/);
 });
 
 test('S: mengubah retensi menghitung ulang, dan status sync membedakan sebagian dari gagal', (t) => {
@@ -278,6 +294,35 @@ test('S: mengubah retensi menghitung ulang, dan status sync membedakan sebagian 
   const failed = sync();
   assert.equal(failed.status, 1);
   assert.match(failed.stdout, /Status: gagal.*0badc0de/s);
+});
+
+test('S: transkrip yang seluruhnya rusak gagal, yang rusak sebagian tetap menyumbang aktivitas', (t) => {
+  const { root, write, growth } = setup(t);
+  const sync = () => hx(root, 'metrics', 'sync');
+  const usage = line({ type: 'assistant', message: { id: 'm1', content: [], usage: { output_tokens: 10 } } });
+  const check = (text) => { fs.rmSync(path.join(root, '.claude/state/metrics'), { recursive: true, force: true }); write(text); return sync(); };
+  const broken = check('bukan json\n{"type":"user"\n');
+  assert.match(broken.stdout, /tanpa topik 0 · gagal 1\nStatus: gagal/);
+  assert.equal(broken.status, 1);
+  for (const text of ['', '\n', line({ type: 'system' }), usage]) {
+    const r = check(text);
+    assert.match(r.stdout, /tanpa topik 1 · gagal 0\nStatus: lengkap/, JSON.stringify(text));
+    assert.equal(r.status, 0);
+  }
+  assert.match(check('bukan json\n' + proof + usage).stdout, /gagal 0\nStatus: lengkap/);
+  assert.equal(growth().current.delegation.output_tokens.total, 10);
+});
+
+test('S: sesi yang sempat gagal dibaca pulih walau waktu berkasnya lama', (t) => {
+  const { root, file, write } = setup(t);
+  write(proof);
+  old(file, 3600000);
+  const link = path.join(root, 'tautan');
+  fs.linkSync(file, link);
+  assert.equal(hx(root, 'metrics', 'sync').status, 1);
+  fs.rmSync(link);
+  assert.match(hx(root, 'metrics', 'sync').stdout, /gagal 0\nStatus: lengkap/);
+  assert.match(hx(root, 'metrics', 'sync').stdout, /Semua sesi/);
 });
 
 test('S: edit service oleh sesi utama terlihat, dan pemetaan baru menghitung ulang lewat sync', (t) => {

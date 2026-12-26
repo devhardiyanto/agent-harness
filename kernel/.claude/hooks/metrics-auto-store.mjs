@@ -1,4 +1,4 @@
-// Satu snapshot atomik per sesi. `at` dan `children` adalah waktu perubahan transkrip induk dan anak saat diperiksa. Bila sesi dilanjutkan ke topik lain,
+// Satu snapshot atomik per sesi. `at` adalah waktu perubahan transkrip induk saat diperiksa, `children` waktu dan ukuran transkrip anak. Bila sesi dilanjutkan ke topik lain,
 // seluruh atribusi otomatis lama dapat ditarik tanpa mengubah impor eksplisit.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -50,7 +50,7 @@ export function mergeSnapshots(dir, period, result, valid, enrich) {
       const stat = fs.lstatSync(file);
       if (!stat.isFile() || stat.nlink !== 1) throw new Error();
       const snapshot = parse(fs.readFileSync(file, 'utf8'), session, valid);
-      const at = Date.parse(snapshot.at);
+      const at = Math.max(Date.parse(snapshot.at), snapshot.children?.[0] ?? 0);
       if (at >= period.start && at <= period.now) snapshots.push({ session, ...snapshot });
     } catch { result.invalid++; }
   }
@@ -100,7 +100,7 @@ export function saveSnapshot(dir, period, session, head, events, replace, valid)
     if (text === lines.join('\n') + '\n') return true;
     let previous;
     try { previous = parse(text, session, valid); } catch { /* snapshot rusak diganti */ }
-    if (previous && previous.at > head.at) return false;
+    if (previous && previous.status !== 'failed' && previous.at > head.at) return false;
   }
   replace(target, lines);
   return true;

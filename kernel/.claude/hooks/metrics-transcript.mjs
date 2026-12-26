@@ -130,8 +130,9 @@ async function scanFile(ctx, file, start, now, child, queueXml, proof) {
   for await (const line of lines) {
     ctx.lines++;
     let row;
-    try { row = JSON.parse(line); } catch { ctx.invalid++; ctx.broken = true; continue; }
+    try { row = JSON.parse(line); } catch { ctx.invalid++; ctx.broken ||= !!line.trim(); continue; }
     if (!isText(row?.type)) { ctx.invalid++; continue; }
+    ctx.readable = true;
     proof?.observe(row);
     if (row.forkedFrom) ctx.copied = true;
     const session = isText(row.sessionId) ? row.sessionId : child?.session;
@@ -208,6 +209,8 @@ export async function collectTranscript(root, cfg, topic, file, { withSubagents 
       for (const event of ctx.events.values()) insertEvent(parent, event, true);
     };
     if (proof) {
+      // Seluruh isinya rusak. Berkas kosong bukan kerusakan, dan yang rusak sebagian tetap dibaca.
+      if (parent.broken && !parent.readable) return { status: 'failed', events: [] };
       const decision = proof.result();
       if (decision.status === 'failed') return { status: 'failed', events: [] };
       // Tanpa satu topik yang pasti, aktivitas tetap masuk total project.
