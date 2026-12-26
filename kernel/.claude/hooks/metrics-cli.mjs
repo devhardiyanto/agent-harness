@@ -1,5 +1,5 @@
 import { findTopic } from './topics.mjs';
-import { AGENTS, recordMetric } from './metrics-store.mjs';
+import { AGENTS, readMetrics, recordMetric } from './metrics-store.mjs';
 import { inspectSessions, resolveSession } from './metrics-discover.mjs';
 import { catchUp } from './metrics-session.mjs';
 import { collectTranscript } from './metrics-transcript.mjs';
@@ -45,8 +45,9 @@ export async function metricsCli(root, cfg, args, die) {
     const total = Object.values(c).reduce((a, b) => a + b, 0);
     if (!total) return console.log('Semua sesi dalam retensi sudah diperiksa.');
     console.log(`Diperiksa ${total} sesi · satu topik ${c.recorded} · ambigu ${c.ambiguous} · tanpa topik ${c.unlinked} · gagal ${failed.length}`);
-    // Satu transkrip rusak tidak menggagalkan otomasi. Penyimpanan yang gagal selalu menggagalkan.
-    const broken = c.unsaved > 0 || failed.length === total;
+    // Satu transkrip yang rusak permanen tidak boleh menggagalkan setiap sync berikutnya, jadi snapshot yang sudah ada ikut dilihat.
+    const usable = () => readMetrics(root, cfg).autoSessions?.some(({ status: s }) => s !== 'failed');
+    const broken = c.unsaved > 0 || (failed.length === total && !usable());
     console.log(`Status: ${broken ? 'gagal' : failed.length ? 'sebagian' : 'lengkap'}${failed.length ? ` · sesi gagal: ${failed.join(', ')}` : ''}`);
     if (broken) process.exitCode = 1;
     return;

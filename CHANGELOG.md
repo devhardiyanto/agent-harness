@@ -7,7 +7,7 @@
 - Token yang ditolak dibedakan dari hak akses: 403 hanya dianggap token kedaluwarsa bila jawabannya menyebut begitu.
 - Growth menghitung sekali aktivitas sesi asal dan cabang yang diimpor manual. Catatan lama tidak dihapus.
 - `metrics sync` memeriksa ulang sesi yang transkrip agent-nya menyusul, dan sesi lama setelah `retention_days` berubah.
-- `metrics sync` menampilkan status lengkap, sebagian, atau gagal beserta awal ID sesi yang gagal. Perhatikan: exit 1 kini juga berlaku bila semua sesi yang diperiksa gagal.
+- `metrics sync` menampilkan status lengkap, sebagian, atau gagal beserta awal ID sesi yang gagal. Perhatikan: exit 1 kini juga berlaku bila tidak ada satu pun sesi yang terbaca.
 - Sync pertama setelah update menghitung ulang semua sesi dalam retensi.
 
 ## 2.16.0

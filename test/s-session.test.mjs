@@ -257,17 +257,20 @@ test('S: mengubah retensi menghitung ulang, dan status sync membedakan sebagian 
   assert.equal(tokens(7), 3);
   sync();
   assert.equal(tokens(7), 3);
-  // Berkas bertaut keras tidak dibaca, jadi sesi itu gagal.
+  // Berkas bertaut keras tidak dibaca, jadi sesi itu selalu gagal. Sesi lain yang terbaca membuatnya sebagian, juga di sync berikutnya.
   const rusak = '0badc0de-0000-0000-0000-000000000009';
   wr(dir, rusak + '.jsonl', proof);
   fs.linkSync(path.join(dir, rusak + '.jsonl'), path.join(root, 'tautan'));
+  for (let i = 0; i < 2; i++) {
+    const partial = sync();
+    assert.equal(partial.status, 0);
+    assert.match(partial.stdout, /Status: sebagian.*0badc0de/s);
+  }
+  fs.rmSync(path.join(root, '.claude/state/metrics'), { recursive: true });
+  fs.rmSync(file);
   const failed = sync();
   assert.equal(failed.status, 1);
   assert.match(failed.stdout, /Status: gagal.*0badc0de/s);
-  fs.appendFileSync(file, usage('tambah', 1, 0));
-  const partial = sync();
-  assert.equal(partial.status, 0);
-  assert.match(partial.stdout, /Status: sebagian.*0badc0de/s);
 });
 
 test('S: edit service oleh sesi utama terlihat, dan pemetaan baru menghitung ulang lewat sync', (t) => {
