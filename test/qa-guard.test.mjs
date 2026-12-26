@@ -1,0 +1,195 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { spawn } from 'node:child_process';
+import { hook, hx, jr, project, wr } from './helpers.mjs';
+import { qaBrowserReason, qaShellReason, qaWriteReason } from '../kernel/.claude/hooks/guard-qa.mjs';
+import { EXAMPLE } from '../kernel/.claude/hooks/qa-script.mjs';
+import { mentioned, webUrl } from '../kernel/.claude/hooks/qa-scope.mjs';
+
+const cfg = { qa: { services: {
+  api: { url: 'http://localhost:8000', write: true }, web: { url: 'http://localhost:5173' }, staging: { url: 'https://staging.test', write: true },
+} } };
+const typed = (content, extra = {}) => ({ type: 'user', promptSource: 'typed', message: { content }, ...extra });
+function session(...rows) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-scope-'));
+  const file = path.join(root, 'sesi.jsonl');
+  fs.writeFileSync(file, rows.map((r) => JSON.stringify(r)).join('\n'));
+  return { root, payload: { session_id: 's1', transcript_path: file } };
+}
+const s = session(typed('cek www.situs.test ya, desktop dan ponsel'));
+const LAMPIRAN = 'docs/topics/2026-01-01/a/lampiran';
+const send = (where, requests, file = `${LAMPIRAN}/uji.json`) => {
+  const target = path.join(where.root, file);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, JSON.stringify({ permintaan: requests }));
+  return qaShellReason(where.root, cfg, where.payload, `node .claude/hooks/harness.mjs qa kirim ${file}`);
+};
+
+test('T-14: shell QA hanya menerima perintah harness.mjs qa', () => {
+  const here = s.root.replaceAll('\\', '/');
+  const shell = (cmd, payload = s.payload) => qaShellReason(s.root, cfg, payload, cmd);
+  for (const cmd of ['node .claude/hooks/harness.mjs qa', 'node .claude/hooks/harness.mjs qa api', `node "${here}/.claude/hooks/harness.mjs" qa web`]) assert.equal(shell(cmd), null, cmd);
+  for (const cmd of ['curl http://localhost:8000', 'git diff', 'cat a', 'echo a > b', 'node -e "fetch(1)"', 'node /tmp/.claude/hooks/harness.mjs qa', 'node .claude/hooks/harness.mjs review api --clean',
+    'node .claude/hooks/harness.mjs qa start', 'node .claude/hooks/harness.mjs qa stop api', 'node .claude/hooks/harness.mjs qa api; rm a', 'node .claude/hooks/harness.mjs qa\nrm a', 'node .claude/hooks/harness.mjs qa st\\art',
+    'node .claude/hooks/harness.mjs qa "$x"', 'node .claude/hooks/harness.mjs qa $(rm a)', 'node .claude/hooks/harness.mjs qa > a.js', 'X=1 node .claude/hooks/harness.mjs qa', '']) assert.match(shell(cmd) ?? 'diizinkan', /shell QA hanya untuk/, cmd);
+  assert.match(shell('node .claude/hooks/harness.mjs qa', { ...s.payload, cwd: os.tmpdir() }) ?? 'diizinkan', /shell QA hanya untuk/);
+  assert.equal(qaShellReason('/data/A~1', cfg, { ...s.payload, cwd: '/data/A~1' }, 'node /data/A~1/.claude/hooks/harness.mjs qa'), null);
+  assert.match(shell('node ~/.claude/hooks/harness.mjs qa'), /shell QA hanya untuk/);
+  assert.match(shell('node .claude/hooks/harness.mjs qa kirim'), /sebutkan berkas/);
+  assert.match(shell(`node .claude/hooks/harness.mjs qa kirim ${LAMPIRAN}/tidak-ada.json`), /tidak terbaca/);
+  assert.match(send(s, [{ url: 'http://localhost:8000' }], 'source-code/uji.json'), /lampiran/);
+});
+
+test('T-14: qa kirim memeriksa tiap alamat dan izin tulis sebelum dikirim', () => {
+  for (const r of [{ url: 'http://localhost:5173/a?x={{id}}' }, { url: 'http://127.0.0.1:8000/a', json: { a: 1 } }, { url: 'https://situs.test/menu', metode: 'HEAD' }, { url: 'https://staging.test/a', metode: 'delete' },
+    { url: 'http://localhost:8000/a', form: { a: 1 }, ulang: 20, serentak: true }]) assert.equal(send(s, [r]), null, JSON.stringify(r));
+  for (const url of ['https://contoh.test/api', 'http://localhost.contoh.test']) assert.match(send(s, [{ url: 'http://localhost:8000' }, { url }]), /belum disebut user/);
+  assert.match(send(s, Array.from({ length: 6 }, () => ({ url: 'https://situs.test/a' }))), /uji tulis belum diizinkan/);
+  for (const url of ['contoh.test', 'http://localhost\\@contoh.test/', 'http://localhost:8000@contoh.test/', 'http://{{host}}/', 'http:contoh.test', 'file:///etc/hosts', '', null]) assert.match(send(s, [{ url }]), /URL lengkap/, String(url));
+  for (const r of [{ metode: 'POST' }, { json: {} }, { form: { a: 1 } }, { teks: 'a' }, { header: { 'X-HTTP-Method-Override': 'DELETE' } }, { ulang: 6 }, { serentak: true }]) {
+    for (const url of ['http://localhost:5173/api', 'https://situs.test/api']) assert.match(send(s, [{ url, ...r }]) ?? 'diizinkan', /uji tulis belum diizinkan/, JSON.stringify(r));
+  }
+  for (const [r, why] of [[{ metod: 'GET' }, /tidak dikenal/], [{ json: {}, form: {} }, /satu isi/], [{ json: {}, metode: 'GET' }, /satu isi/], [{ ulang: 101 }, /maksimal 100/], [{ ulang: 0 }, /bilangan bulat/], [{ header: { a: {} } }, /objek berisi teks/]]) assert.match(send(s, [{ url: 'http://localhost:8000', ...r }]), why);
+});
+
+test('T-14: URL yang disebut user tetap dinamis', () => {
+  for (const url of ['https://produksi.test', 'https://staging.produksi.test:8443/masuk', 'http://192.168.1.20:3000', 'http://dev.internal']) {
+    const c = session(typed(`tolong cek ${url} ya`));
+    assert.equal(send(c, [{ url: `${url}/a` }]), null, url);
+    assert.match(send(c, [{ url: 'https://lain.test' }]), /belum disebut/);
+  }
+});
+
+test('guard: hanya alat yang dijaga yang dicegat, dan process.env bukan berkas rahasia', () => {
+  const { matcher } = jr(path.join(import.meta.dirname, '..'), 'kernel/.claude/settings.json').hooks.PreToolUse.find((h) => JSON.stringify(h).includes('guard.mjs'));
+  // Claude Code juga mencocokkan nama lama: TaskStop dahulu KillShell atau KillBash.
+  for (const name of ['Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit', 'mcp__claude-in-chrome__navigate']) assert.match(name, new RegExp(matcher));
+  for (const name of ['TaskStop', 'KillBash', 'BashOutput', 'TodoWrite', 'mcp__lain__Write']) assert.doesNotMatch(name, new RegExp(matcher));
+  const root = project({ v1: true });
+  const bash = (command) => hook(root, 'guard.mjs', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }).status;
+  for (const cmd of ['git grep -E "process\\.env\\.[A-Z_]+" main -- src', 'grep -rn "import\\.meta\\.env" src', 'grep -rn process.env src', 'grep -rn "os\\.environ" src', 'grep -rn "Deno\\.env" src', 'grep -rnE "\\bprocess\\.env\\b" src']) assert.equal(bash(cmd), 0, cmd);
+  for (const cmd of ['cat .env', 'grep process\\.env .env', 'cat process.env/../.env', 'grep -r KEY src/.env.local', 'grep KEY "src\\.env"', 'cat .envrc', 'grep KEY "src\\os\\.env"']) assert.equal(bash(cmd), 2, cmd);
+});
+
+test('T-14: hanya pesan user sendiri yang membuka alamat', () => {
+  const long = '<pasted_content id="1">' + 'log '.repeat(100) + 'https://situs.test</pasted_content> tolong ringkas';
+  const cases = [
+    [typed('cek https://situs.test/menu.'), true],
+    [typed([{ type: 'text', text: 'ini SITUS.test' }]), true],
+    [typed('<pasted_content id="1">https://situs.test</pasted_content>'), true],
+    [typed('cek situs.test', { promptSource: 'sdk', origin: { kind: 'human' } }), true],
+    [typed('cek situs.test', { origin: { kind: 'peer' } }), false],
+    [typed('cek situs.test', { promptSource: undefined }), false],
+    [typed('cek situs.test', { isSidechain: true }), false],
+    [typed([{ type: 'tool_result', content: 'https://situs.test' }]), false],
+    [{ type: 'assistant', message: { content: [{ type: 'text', text: 'situs.test' }] } }, false],
+    [typed(long), false],
+    [typed('email a@situs.test'), false],
+    [typed('baca situs.test.md'), false],
+    ...['`https://situs.test`', '**https://situs.test**', '[https://situs.test]', 'https://b.test,https://situs.test', 'https://situs.test…', '[situs](https://situs.test)', 'URL=https://situs.test', 'staging/https://situs.test', '_https://situs.test._', '(http://www.situs.test:8080/a)'].map((text) => [typed(text), true]),
+    [typed('cek https://lain.test/?next=https://situs.test'), false],
+    [typed('cek https://situs.test@lain.test https://situs.test:80@lain.test https://situs.testé/ https://situs.test\\@lain.test'), false],
+    [typed('cek https://lain.test/?next=situs.test'), false],
+    [typed('cek https://lain.test/situs.test'), false],
+    [typed('cek https://lain.test/#situs.test,situs.test'), false],
+    [typed('cek situs.test.lain.test dan admin.situs.test dan situs.testing'), false],
+  ];
+  for (const [row, expected] of cases) {
+    const c = session(row);
+    assert.equal(mentioned(c.root, c.payload, webUrl('https://situs.test/x')), expected, JSON.stringify(row).slice(0, 160));
+  }
+  const files = session(typed('baca README.md di dev, lalu cek http://intranet dan https://catatan.md'));
+  for (const [url, expected] of [['http://readme.md', false], ['http://dev', false], ['http://intranet', true], ['https://catatan.md', true]]) assert.equal(mentioned(files.root, files.payload, webUrl(url)), expected, url);
+  assert.equal(mentioned(s.root, { session_id: 's2' }, webUrl('https://situs.test')), false);
+});
+
+test('T-14: browser QA hanya melihat di luar lokal, bukti hanya ke lampiran', () => {
+  const run = (tool, input) => qaBrowserReason(s.root, cfg, s.payload, 'mcp__claude-in-chrome__' + tool, input);
+  const fill = (tabId) => run('form_input', { tabId, ref: 'a', value: 'b' });
+  assert.equal(run('navigate', { tabId: 1, url: 'http://127.0.0.1:8000/masuk' }), null);
+  assert.equal(fill(1), null);
+  for (const [tabId, url] of [[4, 'http://localhost:5173'], [5, 'http://localhost:3000']]) {
+    assert.equal(run('navigate', { tabId, url }), null);
+    assert.match(fill(tabId), /hanya dilihat/);
+  }
+  assert.equal(run('navigate', { tabId: 2, url: 'https://situs.test' }), null);
+  assert.match(fill(2), /hanya dilihat/);
+  for (const input of [{ action: 'type', text: 'x' }, { action: 'key', text: 'Enter' }]) assert.match(run('computer', { tabId: 2, ...input }), /hanya dilihat/);
+  for (const input of [{ action: 'scroll' }, { action: 'screenshot' }, { action: 'key', text: 'Tab shift+Tab' }]) assert.equal(run('computer', { tabId: 2, ...input }), null);
+  // Kembali ke alamat berizin di tab yang sama tidak memulihkan izin: "back" dapat membawanya ke situs luar lagi.
+  assert.equal(run('navigate', { tabId: 2, url: 'http://localhost:8000' }), null);
+  assert.match(fill(2), /tab baru/);
+  assert.match(fill(99), /hanya dilihat/);
+  assert.equal(run('navigate', { tabId: 3, url: 'https://staging.test' }), null);
+  assert.equal(fill(3), null);
+  assert.equal(run('navigate', { tabId: 1, url: 'back' }), null);
+  for (const url of ['contoh.test', 'file:///etc/hosts', ['contoh.test']]) assert.match(run('navigate', { tabId: 1, url }), /URL lengkap/);
+  assert.match(run('navigate', { tabId: 1, url: 'https://contoh.test' }), /belum disebut/);
+  for (const text of ['fetch("/api")', 'location.href="https:"+"/"+"/contoh.test"', 'location.host = x', 'window.open("a")', 'new XMLHttpRequest()', 'import("a")', 'axios.post("https://contoh.test")', '$.post("a")',
+    'document.body.innerHTML = "<img src=https://contoh.test>"', 'el.setAttribute("src", "a")', 'window["fetch"]("a")', '(1 ? fetch : 0)("a")', 'const f = fetch; f("a")', 'document.forms[0].submit()', '`${fetch("a")}`', 'document.defaultView.eval("a")', 'document.cookie', 'Object.values(window)[0]("a")', '[window].map((w) => w)', 'const l = window.location; l', ''])
+    assert.match(run('javascript_tool', { tabId: 1, text }) ?? 'diizinkan', /qa kirim/, text);
+  for (const text of ['for (location.href of ["https://contoh.test"]);', '[1].map((fetch) => 1); fetch("a")', '/"/; fetch("a")', '// ukur\rfetch("a")', 'location.href++', '[innerWidth]; fetch("a")', '[...document.querySelectorAll("input")].map((e) => [e.value])', '[innerWidth]\nfetch("a")', '[...document.querySelectorAll("a")].map((e) => [e.click()])'])
+    assert.match(run('javascript_tool', { tabId: 1, text }) ?? 'diizinkan', /qa kirim/, text);
+  const measures = [EXAMPLE, `JSON.stringify(${EXAMPLE});`, '[window.innerWidth, location.href]', '[innerWidth, document.documentElement.scrollWidth]', '[...document.querySelectorAll("img[alt=\'\']")].slice(0, 20).map((e) => [e.src, e.complete, e.getAttribute("aria-label")])'];
+  for (const text of measures) for (const tabId of [1, 2]) assert.equal(run('javascript_tool', { tabId, text }), null, text);
+  // Field tambahan tidak boleh melewati pemeriksaan tool aslinya.
+  for (const extra of [{ url: 'https://situs.test' }, { actions: [] }]) {
+    assert.match(run('javascript_tool', { tabId: 2, text: 'fetch("/x")', ...extra }) ?? 'diizinkan', /qa kirim/);
+    assert.match(run('form_input', { tabId: 2, ref: 'a', value: 'b', ...extra }) ?? 'diizinkan', /hanya dilihat/);
+    assert.match(run('computer', { tabId: 2, action: 'type', text: 'b', ...extra }) ?? 'diizinkan', /hanya dilihat/);
+  }
+  assert.match(run('browser_batch', { actions: [{ name: 'navigate', input: { tabId: 1, url: 'https://contoh.test' } }] }), /belum disebut/);
+  assert.match(run('browser_batch', { actions: [{ name: 'form_input', input: { tabId: 2 } }] }), /hanya dilihat/);
+  assert.equal(qaWriteReason('/r', 'docs/topics/2026-01-01/a/lampiran/b-qa.md'), null);
+  assert.match(qaWriteReason('/tmp/r', '/tmp/r/source-code/a.js'), /lampiran/);
+  for (const f of ['source-code/api/a.js', 'docs/topics/2026-01-01/a/plan.md', 'docs/topics/2026-01-01/a/lampiran/../plan.md']) assert.match(qaWriteReason('/r', f), /lampiran/);
+});
+
+test('T-14: guard terpasang membatasi soren-qa saja, dan qa menampilkan kesiapan', async (t) => {
+  const root = project({ v1: true });
+  const call = (agent_type, tool_name, tool_input) => hook(root, 'guard.mjs', { hook_event_name: 'PreToolUse', agent_type, tool_name, tool_input }).status;
+  const nav = 'mcp__claude-in-chrome__navigate';
+  assert.equal(call('soren-qa', nav, { url: 'https://contoh.test' }), 2);
+  assert.equal(call('soren-qa', nav, { url: 'http://localhost:3000' }), 0);
+  assert.equal(call(undefined, nav, { url: 'https://contoh.test' }), 0);
+  assert.equal(call('soren-qa', 'Bash', { command: 'curl https://contoh.test' }), 2);
+  assert.equal(call('nikola-be', 'Bash', { command: 'curl https://contoh.test' }), 0);
+  assert.equal(call('soren-qa', 'Write', { file_path: 'source-code/api/a.js', content: '' }), 2);
+
+  const server = http.createServer((_, res) => { res.statusCode = 404; res.end(); });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => server.close());
+  const config = jr(root, 'harness.config.json');
+  const save = (services) => wr(root, 'harness.config.json', JSON.stringify({ ...config, qa: { services } }));
+  save({ api: { url: `http://127.0.0.1:${server.address().port}`, write: true } });
+  wr(root, 'docs/api/api/event/daftar.bru', 'x');
+  wr(root, 'docs/api/api/environments/lokal.bru', 'x');
+  // Proses terpisah tanpa memblokir server uji.
+  const out = await new Promise((done) => {
+    let text = '';
+    const child = spawn('node', [path.join(root, '.claude/hooks/harness.mjs'), 'qa'], { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: root } });
+    child.stdout.on('data', (d) => { text += d; });
+    child.on('close', () => done(text));
+  });
+  assert.match(out, /\| api \| http:\/\/127\.0\.0\.1:\d+ \| hidup \| boleh \| user \| — \| 1 \|/);
+  assert.match(out, /\| web \| belum diatur \| — \| baca saja \| user \| — \| belum ada \|/);
+  const lokal = 'http://localhost:1';
+  save({ staging: { url: 'http://127.0.0.1:9', write: true } });
+  assert.match(hx(root, 'qa', 'staging').stdout, /\| staging \| http:\/\/127\.0\.0\.1:9 \| mati \| boleh/);
+  for (const entry of [{ url: 'contoh.test' }, { url: 'https://contoh.test', start: 'x' }, { url: 'https://contoh.test', accounts: ['a'] }, { url: lokal, login_ref: 'api/.env' }, { url: lokal, login_ref: 'api/kunci.pem' }, { url: lokal, login_ref: '~/.secrets/uji' }, { url: lokal, accounts: 'a' }]) {
+    save({ api: entry });
+    const bad = hx(root, 'qa');
+    assert.notEqual(bad.status, 0);
+    assert.match(bad.stderr + bad.stdout, /qa\.services/);
+  }
+  wr(root, 'harness.config.json', JSON.stringify({ ...config, qa: {} }));
+  assert.equal(hx(root, 'qa').status, 0);
+  wr(root, 'harness.config.json', JSON.stringify(config));
+  wr(root, 'docs/topics/2026-01-01/a/topic.md', '# a');
+  assert.equal(hx(root, 'metrics', 'a', 'review', 'uji-1', 'blockers', '--source', 'soren', '--evidence', 'lampiran/x-qa.md').status, 0);
+  assert.equal(JSON.parse(hx(root, 'growth', '--json').stdout).current.review.soren.runs.blockers, 1);
+});
