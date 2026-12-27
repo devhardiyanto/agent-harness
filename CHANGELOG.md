@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.16.2
+- Growth membedakan sesi gagal yang transkripnya masih ada dari yang sudah tidak ada. Anjuran `metrics sync` hanya muncul bila transkripnya masih ada.
+- Bagian baru `Sumber delegasi` menunjukkan berapa panggilan yang masih bisa diperiksa ulang dan berapa yang tinggal riwayat. Total token, tugas dan delegasi tidak berubah.
+- Agent bawaan, plugin, dan panggilan tanpa identitas tampil dengan jenisnya, bukan `unknown`.
+- `metrics sync` memeriksa ulang transkrip induk yang dipulihkan dari cadangan lama. Sesi gagal yang pernah diimpor manual juga dicoba ulang.
+- `scripts/qa-growth.mjs` mencocokkan identitas tiap delegasi, bukan jumlahnya, dan membedakan PASS, PASS WITH WARNINGS dan FAIL. Tanpa `--keep`, snapshot awal dikembalikan seluruhnya.
+- JSON `growth` mendapat `failed_available`, `failed_missing`, `failed_unknown`, `historical` dan `delegation_sources`. Kolom lama tetap ada.
+
 ## 2.16.1
 - Dua sesi yang menyalakan server bersamaan tidak lagi saling menimpa catatan, sehingga `qa stop` tetap bisa mematikan keduanya. Server yang dinyalakan 2.16.0 tetap dikenali.
 - Cookie di `qa kirim` dipisah per alamat termasuk port, dan token di URL ikut menentukan user. `"Cookie": ""` mengirim permintaan tanpa sesi.
