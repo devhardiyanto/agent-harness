@@ -4,7 +4,9 @@ import path from 'node:path';
 import { readJson, today } from './lib.mjs';
 import { AGENTS, readMetrics } from './metrics-store.mjs';
 import { pendingSessions } from './metrics-session.mjs';
-import { autoCoverage } from './metrics-auto-store.mjs';
+import { sessionInventory } from './metrics-discover.mjs';
+import { callRoles } from './dashboard-metrics.mjs';
+import { autoCoverage, delegationSources } from './metrics-auto-store.mjs';
 import { summarize } from './metrics-report.mjs';
 import { patternCoverage } from './knowledge.mjs';
 import { listTopics } from './topics.mjs';
@@ -70,6 +72,7 @@ function period(r, prior = false) {
   if (r.delegation?.by_agent.length) {
     const { tasks: t, edits: e, duration_ms: d, input_tokens: input, output_tokens: output } = r.delegation;
     const { links, launches, activity } = r.delegation;
+    if (links.samples) rows.push(['panggilan per peran', callRoles(r.delegation.by_agent).map(([name, n]) => `${name} ${n}`).join(' · ')]);
     if (links.samples) rows.push(['transkrip terkait', `${pct(links.percent)} · ${ratio(links.matched, links.samples)} · hilang ${links.missing} · tidak diketahui ${links.unknown}`]);
     if (launches.samples) rows.push(['tugas asinkron', `${launches.samples} dimulai · ${launches.pending} tanpa hasil akhir dalam periode ini`]);
     if (launches.samples && launches.running !== undefined) rows.push(['status asinkron', `${launches.running} aktif · ${launches.unverified} belum terverifikasi`]);
@@ -117,7 +120,9 @@ export function growthReport(root, cfg, args, die, overview) {
     current: summarize(topics, events, { ...options, now }),
   };
   if (data.current.topics) {
-    const c = data.auto_coverage = autoCoverage(cfg, options.days, autoSessions);
+    const inventory = sessionInventory(root);
+    const c = data.auto_coverage = autoCoverage(cfg, options.days, autoSessions, inventory);
+    data.delegation_sources = delegationSources(events, data.current, inventory);
     if (c.enabled) {
       // Hanya metadata berkas. Sesi aktif dan sesi sebelum update juga bisa masuk hitungan.
       try {
@@ -142,6 +147,9 @@ export function growthReport(root, cfg, args, die, overview) {
     if (c.enabled && c.observed) console.log('Impor otomatis · sesi dengan satu topik ' + ratio(c.recorded, c.observed));
     console.log(coverageNotes(c).join(' '));
   }
+  const s = data.delegation_sources;
+  if (s?.samples) console.log(`Sumber delegasi · ${data.days} hari · transkrip tersedia ${s.available} · riwayat tersimpan ${s.historical}`
+    + (s.unknown ? ` · belum dapat dipastikan ${s.unknown}` : ''));
   period(data.current);
   if (data.previous) period(data.previous, true);
   console.log(`Retensi ${retention} hari · baris rusak ${invalid} · duplikat ${duplicates}`);

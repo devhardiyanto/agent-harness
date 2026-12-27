@@ -1,5 +1,5 @@
 import { dashboard } from './terminal.mjs';
-import { breakdown } from './dashboard-metrics.mjs';
+import { breakdown, callRoles } from './dashboard-metrics.mjs';
 
 const num = (n) => n == null ? '—' : n.toLocaleString('id-ID');
 const period = (r) => r.from + ' → ' + r.to;
@@ -35,7 +35,12 @@ export function coverageNotes(c) {
   const notes = ['Cakupan hanya menghitung sesi yang sudah diperiksa pada periode ini.'];
   notes.push('Ambigu ' + c.ambiguous + ' · tanpa topik ' + c.unlinked + ' · impor manual ' + c.manual + ' · gagal ' + c.failed);
   if (c.ambiguous || c.unlinked) notes.push('Sesi ambigu dan tanpa topik masuk total project, bukan angka per topik.');
-  if (c.failed) notes.push('Sesi gagal tidak menyumbang angka. Jalankan metrics sync untuk mencoba lagi.');
+  if (c.failed) {
+    const { failed_available: available = 0, failed_missing: missing = 0, failed_unknown: unknown = 0 } = c;
+    notes.push('Snapshot sesi gagal tidak menyumbang angka. Transkrip tersedia ' + available + ' · sudah tidak ada ' + missing + (unknown ? ' · belum dapat dipastikan ' + unknown : '') + '.');
+    if (available) notes.push('Jalankan metrics sync untuk mencoba lagi.');
+    if (missing) notes.push('Snapshot yang transkripnya sudah tidak ada tidak bisa dihitung ulang. Catatannya hilang setelah retensi.');
+  }
   return [...notes, ...extra];
 }
 
@@ -50,9 +55,7 @@ function delegation(ui, d, prior) {
   ui.section('Delegasi');
   if (links.samples) {
     ui.bar('Transkrip terkait', links.matched, links.samples);
-    for (const a of d.by_agent.toSorted((a, b) => b.links.samples - a.links.samples)) {
-      if (a.links.samples) ui.bar(a.agent + ' · panggilan', a.links.samples, links.samples);
-    }
+    for (const [name, count] of callRoles(d.by_agent)) ui.bar(name + ' · panggilan', count, links.samples);
   }
   if (activity.samples) ui.bar('Peran dikenali', activity.attributed, activity.samples);
   ui.bar('Edit terklasifikasi', edits.classified, edits.samples);
@@ -132,6 +135,13 @@ export function growthDashboard(data, summary, options) {
     ui.section('Cakupan impor otomatis');
     if (c.enabled && c.observed) ui.bar('Sesi dengan satu topik', c.recorded, c.observed);
     for (const note of coverageNotes(c)) ui.note(note);
+  }
+  const sources = data.delegation_sources;
+  if (sources?.samples) {
+    ui.section('Sumber delegasi · ' + data.days + ' hari');
+    ui.bar('Transkrip tersedia', sources.available, sources.samples);
+    if (sources.historical) ui.bar('Riwayat tersimpan', sources.historical, sources.samples);
+    if (sources.unknown) ui.bar('Belum dapat dipastikan', sources.unknown, sources.samples);
   }
   if (r.topics) {
     const { corrections, interventions } = r.topics;
