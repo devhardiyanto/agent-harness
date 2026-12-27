@@ -10,7 +10,7 @@ import { here, hx, jr, project, sh, wr } from './helpers.mjs';
 const script = path.join(here, '../scripts/qa-growth.mjs');
 const uuid = (n) => `${String(n).padStart(8, '0')}-0000-0000-0000-000000000000`;
 const timestamp = new Date(Date.now() - 1000).toISOString();
-const PRIVATE = /privat|rahasia-topik|0000-0000|call-/;
+const PRIVATE = /privat|rahasia-topik|0{5,}|call-/;
 
 function setup(t) {
   const root = project({ v1: true });
@@ -83,6 +83,15 @@ test('U kegagalan dengan sumber tetap FAIL, dan inventaris yang tidak terbaca bu
   const text = hx(root, 'growth').stdout;
   assert.match(text, /transkrip tersedia 1 · sudah tidak ada 0/i);
   assert.match(text, /Jalankan metrics sync untuk mencoba lagi/);
+  // Satu-satunya sesi yang tersedia gagal: QA tetap menjelaskan sebabnya sampai selesai.
+  fs.renameSync(path.join(dir, uuid(1) + '.jsonl'), path.join(root, 'simpan'));
+  const store = path.join(root, '.claude/state/metrics');
+  fs.renameSync(store, store + '-simpan');
+  const only = qa();
+  assert.equal(only.status, 1);
+  assert.match(only.stdout, /FAIL +metrics sync/);
+  assert.match(only.stdout, /FAIL +1 sesi gagal walau transkripnya tersedia/);
+  fs.renameSync(store + '-simpan', store);
   // Direktori yang tidak bisa dibaca atau hilang bersama induknya.
   fs.renameSync(dir, dir + '-lain');
   fs.writeFileSync(dir, '');
@@ -92,6 +101,10 @@ test('U kegagalan dengan sumber tetap FAIL, dan inventaris yang tidak terbaca bu
     assert.deepEqual([lost.auto_coverage.failed_available, lost.auto_coverage.failed_missing, lost.auto_coverage.failed_unknown], [0, 0, 1]);
     assert.deepEqual(lost.delegation_sources, { samples: 2, available: 0, historical: 0, unknown: 2 });
   }
+  // Folder bertaut bukan inventaris yang dapat dipastikan.
+  fs.mkdirSync(path.dirname(dir), { recursive: true });
+  fs.symlinkSync(root, dir, 'junction');
+  assert.equal(growth().auto_coverage.failed_unknown, 1);
   for (const metrics of [{ auto_import: false }, { enabled: false }]) {
     const cfg = jr(root, 'harness.config.json');
     wr(root, 'harness.config.json', JSON.stringify({ ...cfg, metrics: { ...cfg.metrics, ...metrics } }));
@@ -124,6 +137,35 @@ test('U rekonsiliasi mencocokkan identitas panggilan, bukan jumlahnya', (t) => {
   }
   fs.writeFileSync(snapshot(1), original);
   assert.equal(qa().status, 0);
+});
+
+test('U transkrip yang tidak dapat dibuka dihitung, dan sisanya tetap dicocokkan', async (t) => {
+  const { root, dir, talk, sync } = setup(t);
+  const file = talk(1, 2);
+  sync();
+  const { reconcile } = await import('../scripts/qa-reconcile.mjs');
+  const r = await reconcile(root, [{ file }, { file: path.join(dir, uuid(8) + '.jsonl') }], 90);
+  assert.deepEqual([r.unreadable, r.calls, r.verified, r.missing, r.extra], [1, 2, 2, 0, 0]);
+});
+
+test('U sesi yang gagal tetap terlihat dan dicoba ulang walau pernah diimpor manual', (t) => {
+  const { root, talk, sync, growth, qa } = setup(t);
+  const topic = '2026-01-01/rahasia-topik';
+  wr(root, `docs/topics/${topic}/topic.md`, '# privat');
+  talk(2, 1);
+  const file = talk(1, 2);
+  const text = fs.readFileSync(file, 'utf8');
+  assert.equal(hx(root, 'metrics', topic, '--transcript', file, '--with-subagents').status, 0);
+  fs.writeFileSync(file, 'bukan json\n');
+  sync();
+  assert.equal(growth().auto_coverage.failed_available, 1);
+  assert.match(qa().stdout, /FAIL +1 sesi gagal walau transkripnya tersedia/);
+  const { mtime } = fs.statSync(file);
+  fs.writeFileSync(file, text);
+  fs.utimesSync(file, mtime, mtime);
+  assert.match(sync().stdout, /Diperiksa 1 sesi.*gagal 0/);
+  assert.equal(growth().auto_coverage.manual, 1);
+  assert.equal(growth().current.delegation.links.samples, 3);
 });
 
 // T09
@@ -161,6 +203,9 @@ test('U panggilan memakai jenis identitas, bukan unknown', (t) => {
   assert.deepEqual(Object.fromEntries(bars), { 'nikola-be': 2, bawaan: 2, plugin: 1, 'tak dikenal': 1, 'tanpa identitas': 1 });
   assert.equal(bars.reduce((n, [, count]) => n + count, 0), 7);
   assert.match(hx(root, 'growth').stdout, /panggilan per peran.*bawaan 2/);
+  const narrow = growthDashboard(data, null, { width: 36, color: false });
+  assert.match(narrow, /SUMBER DELEGASI · 30 HARI/);
+  assert.ok(narrow.split('\n').every((row) => [...row].length <= 36));
   // Catatan lama tanpa jenis identitas tetap unknown.
   const old = structuredClone(data.current);
   for (const a of old.delegation.by_agent) a.identities = Object.fromEntries(Object.keys(a.identities).map((k) => [k, 0]));
@@ -182,8 +227,16 @@ test('U pemulihan induk saja dengan waktu mundur diproses oleh sync biasa', (t) 
   const [head, ...rows] = fs.readFileSync(snapshot(1), 'utf8').split('\n');
   const { parent, ...old } = JSON.parse(head);
   assert.ok(parent);
-  fs.writeFileSync(snapshot(1), [JSON.stringify(old), ...rows].join('\n'));
+  const legacy = [JSON.stringify(old), ...rows].join('\n');
+  fs.writeFileSync(snapshot(1), legacy);
   again();
+  // Pemulihan pertama setelah update dari 2.16.1 juga terdeteksi.
+  fs.appendFileSync(file, said('c', 4));
+  at(-3600000);
+  assert.match(sync().stdout, /Diperiksa 1 sesi/);
+  assert.equal(tokens(), 6);
+  again();
+  fs.writeFileSync(file, said('a', 2));
   at(-300000);
   sync();
   fs.appendFileSync(file, said('b', 8));
@@ -213,20 +266,31 @@ test('U QA tanpa --keep memulihkan snapshot awal, dan tidak menimpa perubahan pr
   const file = path.join(store, failed(9, new Date(Date.now() - 200 * 86400000).toISOString()));
   const old = new Date(Date.now() - 200 * 86400000);
   fs.utimesSync(file, old, old);
+  fs.chmodSync(file, 0o600);
   const content = fs.readFileSync(file, 'utf8');
   assert.equal(qa().status, 0);
   assert.equal(fs.readFileSync(file, 'utf8'), content);
   assert.equal(Math.round(fs.statSync(file).mtimeMs / 1000), Math.round(old / 1000));
+  if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600);
   assert.equal(fs.readdirSync(store).length, 1);
   const { watchStore } = await import('../scripts/qa-store.mjs');
+  // Izin awal ikut kembali walau berkasnya diganti sync.
+  const active = path.join(store, failed(300));
+  fs.chmodSync(active, 0o640);
   const [a, b, c] = [201, 202, 203].map((n) => path.join(store, failed(n)));
   const initial = fs.readFileSync(a, 'utf8');
   const watch = watchStore(store);
-  watch.step(() => { fs.writeFileSync(a, 'uji'); fs.rmSync(b); });
+  watch.step(() => { fs.writeFileSync(a, 'uji'); fs.rmSync(b); fs.rmSync(active); fs.writeFileSync(active, 'uji', { mode: 0o600 }); });
   fs.writeFileSync(c, 'proses lain');
   watch.step(() => {});
   fs.writeFileSync(a, 'proses lain');
-  assert.equal(watch.restore(), 2);
+  // Satu berkas yang tidak dapat ditulis tidak menghentikan pemulihan sisanya.
+  const stuck = path.join(store, `auto-${metricHash('terhalang')}.jsonl`);
+  watch.step(() => { fs.writeFileSync(stuck, 'uji'); });
+  const unlink = fs.unlinkSync;
+  fs.unlinkSync = (target) => { if (target === stuck) throw new Error(); return unlink(target); };
+  try { assert.deepEqual(watch.restore(), { left: 2, failed: 1 }); } finally { fs.unlinkSync = unlink; }
+  if (process.platform !== 'win32') assert.equal(fs.statSync(active).mode & 0o777, 0o640);
   assert.equal(fs.readFileSync(a, 'utf8'), 'proses lain');
   assert.equal(fs.readFileSync(b, 'utf8'), initial);
   assert.equal(fs.readFileSync(c, 'utf8'), 'proses lain');
