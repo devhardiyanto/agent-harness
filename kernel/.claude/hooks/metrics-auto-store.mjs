@@ -7,30 +7,46 @@ import { today } from './lib.mjs';
 const filename = /^auto-([a-f0-9]{64})\.jsonl$/;
 const states = ['recorded', 'ambiguous', 'unlinked', 'failed'];
 
-export function autoCoverage(cfg, days, sessions = []) {
+// Status sesi pada periode ini. `inventory` membedakan sesi yang transkripnya masih ada dari yang tinggal riwayat.
+export function autoCoverage(cfg, days, sessions = [], inventory = null) {
   const enabled = !cfg.configError && cfg.metrics?.enabled !== false && cfg.metrics?.auto_import !== false;
   const result = { enabled, observed: 0, recorded: 0, ambiguous: 0, unlinked: 0, failed: 0, manual: 0 };
+  Object.assign(result, { failed_available: 0, failed_missing: 0, failed_unknown: 0, historical: 0 });
   const from = new Date();
   from.setDate(from.getDate() - days + 1);
-  for (const { at, status } of sessions) {
+  for (const { session, at, status } of sessions) {
     if (today(new Date(at)) < today(from)) continue;
     result.observed++;
     result[status]++;
+    if (status === 'failed') result['failed_' + (!inventory ? 'unknown' : inventory.has(session) ? 'available' : 'missing')]++;
+    else if (inventory && !inventory.has(session)) result.historical++;
   }
   return result;
 }
 
-// `at`: waktu perubahan transkrip induk saat diperiksa. `children`: waktu dan ukuran transkrip anak.
+// Panggilan agent pada satu periode menurut ketersediaan transkrip sesinya.
+export function delegationSources(events, { from, to }, inventory) {
+  const result = { samples: 0, available: 0, historical: 0, unknown: 0 };
+  for (const { type, at, session } of events) {
+    const day = today(new Date(at));
+    if (type !== 'link' || day < from || day > to) continue;
+    result.samples++;
+    result[!inventory || !session ? 'unknown' : inventory.has(session) ? 'available' : 'historical']++;
+  }
+  return result;
+}
+
+// `at`: waktu perubahan transkrip induk saat diperiksa. `parent` dan `children`: waktu dan ukuran transkrip yang teramati.
 function parse(text, session, valid) {
   const [head, ...lines] = text.trimEnd().split('\n');
-  const { at, status, copied = false, children, basis } = JSON.parse(head);
+  const { at, status, copied = false, parent, children, basis } = JSON.parse(head);
   if (!states.includes(status) || typeof at !== 'string' || new Date(at).toISOString() !== at) throw new Error();
   const events = lines.map((line) => JSON.parse(line));
   if (status === 'recorded' && !events.length) throw new Error();
   for (const row of events) {
     if (!valid(row, true) || row.source !== 'transcript' || row.session !== session || row.topic !== events[0].topic) throw new Error();
   }
-  return { at, status, copied, children, basis, events };
+  return { at, status, copied, parent, children, basis, events };
 }
 
 // Aktivitas yang dikerjakan agent atau sesi utama, bukan status panggilannya.
@@ -75,10 +91,10 @@ export function mergeSnapshots(dir, period, result, valid, enrich) {
   // Baris yang topiknya berganti memakai ID lama, jadi asal dalam sesi yang sama ikut dicocokkan.
   const place = (e) => e.session + ':' + e.origin;
   const index = new Map(result.events.flatMap((e, i) => (shared(e) ? [[e.id, i], [place(e), i]] : [[e.id, i]])));
-  for (const { session, at, status, children, basis, events } of snapshots) {
+  for (const { session, at, status, parent, children, basis, events } of snapshots) {
     const topics = manual.get(session);
     const conflict = topics && (topics.size !== 1 || !topics.has(events[0]?.topic));
-    (result.autoSessions ??= []).push({ session, at, status: conflict ? 'manual' : status, children, basis });
+    (result.autoSessions ??= []).push({ session, at, status: conflict && status !== 'failed' ? 'manual' : status, parent, children, basis });
     // Sesi gagal tidak menyumbang angka. Barisnya hanya disimpan sampai sesi itu pulih.
     if (status === 'failed') continue;
     // Impor manual ke topik lain menggantikan snapshot. Riwayat agent yang diimpor tetap dilengkapi, karena transkripnya bisa sudah tidak ada.

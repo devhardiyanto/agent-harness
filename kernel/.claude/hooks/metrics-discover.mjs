@@ -29,13 +29,31 @@ function describe(file) {
   const name = path.basename(file);
   const uuid = /^([0-9a-f]{8})-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.jsonl$/i.exec(name);
   const session = uuid ? uuid[1].toLowerCase() : metricHash(name).slice(0, 8);
-  return { file, session, modified: stat.mtime.toISOString() };
+  return { file, session, modified: stat.mtime.toISOString(), size: stat.size };
+}
+
+// Folder induk hingga folder transkrip root ini.
+function sessionDirs(root) {
+  const home = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+  const projects = path.join(home, 'projects');
+  return [home, projects, path.join(projects, path.resolve(root).replace(/[^a-zA-Z0-9]/g, '-'))];
+}
+
+// Hash semua sesi yang transkripnya ada, atau null bila inventarisnya tidak dapat dipastikan.
+export function sessionInventory(root) {
+  try {
+    const [home, projects, dir] = sessionDirs(root);
+    if (![home, projects].every((part) => fs.lstatSync(part).isDirectory())) return null;
+    const stat = fs.lstatSync(dir, { throwIfNoEntry: false });
+    if (!stat) return new Set();
+    if (!stat.isDirectory()) return null;
+    const files = fs.readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isFile() && /\.jsonl$/i.test(entry.name));
+    return new Set(files.map(({ name }) => metricHash(name.slice(0, -6))));
+  } catch { return null; }
 }
 
 export function listSessions(root) {
-  const home = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
-  const projects = path.join(home, 'projects');
-  const dir = path.join(projects, path.resolve(root).replace(/[^a-zA-Z0-9]/g, '-'));
+  const [home, projects, dir] = sessionDirs(root);
   try {
     for (const part of [home, projects, dir]) {
       const stat = fs.lstatSync(part, { throwIfNoEntry: false });
