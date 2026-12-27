@@ -4,10 +4,12 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { readJson, writeAtomic } from './lib.mjs';
 import { alive } from './qa.mjs';
+import { locked } from './qa-pakai.mjs';
 
 const dir = (root) => path.join(root, '.claude/state');
-const file = (root) => path.join(dir(root), 'qa-servers.json');
-const saved = (root) => readJson(file(root), {}) ?? {};
+const file = (root, svc) => path.join(dir(root), `qa-server-${svc}.json`);
+// Satu berkas per service, supaya dua sesi tidak saling menimpa. Sampai 2.16.0 semuanya di qa-servers.json.
+const saved = (root, svc) => readJson(file(root, svc), null) ?? readJson(path.join(dir(root), 'qa-servers.json'), {})?.[svc];
 
 // Waktu mulai proses, atau '' bila tidak berjalan. Nomor proses saja bisa sudah dipakai program lain.
 function startedAt(pid) {
@@ -24,15 +26,15 @@ function startedAt(pid) {
 const running = (server) => !!server?.started && startedAt(server.pid) === server.started;
 
 // Apakah server yang dinyalakan harness, atau alamatnya, masih hidup?
-export const serverUp = async (root, svc, url) => running(saved(root)[svc]) || (!!url && await alive(url));
+export const serverUp = async (root, svc, url) => running(saved(root, svc)) || (!!url && await alive(url));
 
 // Nyalakan service dari qa.services.<svc>.start dan tunggu sampai alamatnya menjawab.
 export async function startServer(root, svc, entry, waitMs) {
   if (!entry?.start) return { ok: false, text: `perintah belum didaftarkan. Isi qa.services.${svc}.start` };
   if (await alive(entry.url)) return { ok: true, text: 'sudah hidup, tidak dinyalakan ulang' };
-  const servers = saved(root);
   let failed = false;
-  if (!running(servers[svc])) {
+  const start = () => locked(root, `server-${svc}`, () => {
+    if (running(saved(root, svc))) return;
     fs.mkdirSync(dir(root), { recursive: true });
     const log = fs.openSync(path.join(dir(root), `qa-${svc}.log`), 'w');
     const child = spawn(entry.start, { cwd: root, shell: true, detached: true, windowsHide: true, stdio: ['ignore', log, log] });
@@ -40,9 +42,12 @@ export async function startServer(root, svc, entry, waitMs) {
     child.on('exit', (code) => { failed = code !== 0; });
     child.unref();
     fs.closeSync(log);
-    servers[svc] = { pid: child.pid, started: startedAt(child.pid) };
-    writeAtomic(file(root), JSON.stringify(servers));
-  }
+    writeAtomic(file(root, svc), JSON.stringify({ pid: child.pid, started: startedAt(child.pid) }));
+  });
+  // Kunci yang ditinggal proses mati baru bisa diambil setelah sepuluh detik. Tiap percobaan menunggu satu detik.
+  let busy = start();
+  for (let i = 0; busy && i < 12; i++) busy = start();
+  if (busy) return { ok: false, text: 'belum dinyalakan, proses lain masih memegang kuncinya. Jalankan lagi perintah yang sama' };
   const log = `.claude/state/qa-${svc}.log`;
   for (const until = Date.now() + waitMs; Date.now() < until;) {
     if (await alive(entry.url)) return { ok: true, text: 'hidup' };
@@ -55,11 +60,11 @@ export async function startServer(root, svc, entry, waitMs) {
 
 // Matikan service yang dinyalakan startServer. Catatannya dihapus setelah proses dan alamatnya berhenti.
 export async function stopServer(root, svc, entry) {
-  const server = saved(root)[svc];
-  if (!server) return { ok: true, text: 'tidak dinyalakan oleh harness, dibiarkan' };
+  const server = saved(root, svc);
+  if (!server?.pid) return { ok: true, text: 'tidak dinyalakan oleh harness, dibiarkan' };
   const forget = (text) => {
-    const { [svc]: _, ...rest } = saved(root);
-    writeAtomic(file(root), JSON.stringify(rest));
+    // Catatan kosong menutupi catatan lama di qa-servers.json. Server yang baru dinyalakan proses lain dibiarkan.
+    locked(root, `server-${svc}`, () => { if (saved(root, svc)?.pid === server.pid) writeAtomic(file(root, svc), '{}'); });
     return { ok: true, text };
   };
   if (!running(server)) return forget('perintah awalnya sudah selesai. Bila server masih hidup, matikan sendiri');

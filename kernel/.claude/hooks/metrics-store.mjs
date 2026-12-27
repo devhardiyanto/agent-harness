@@ -210,17 +210,20 @@ export function readMetrics(root, cfg, clock = Date.now) {
   } catch { return { ...empty(), invalid: 1 }; }
 }
 
-// Snapshot dengan dasar berbeda perlu dihitung ulang: format berubah atau pemetaan service berubah.
+// Snapshot dengan dasar berbeda perlu dihitung ulang: format, pemetaan service, atau retensi berubah.
 export function snapshotBasis(cfg) {
-  const { service_agents: services = {}, path_agents: paths = {} } = cfg.metrics ?? {};
-  return metricHash(JSON.stringify([2, cfg.layout, cfg.services_dir, cfg.services, services, paths])).slice(0, 16);
+  const { service_agents: services = {}, path_agents: paths = {}, retention_days: days } = cfg.metrics ?? {};
+  return metricHash(JSON.stringify([2, cfg.layout, cfg.services_dir, cfg.services, services, paths, days])).slice(0, 16);
 }
 
-export function recordSession(root, cfg, session, { status, events, copied = false }, at) {
+// Mengembalikan status snapshot yang tersimpan, atau false. `current` memberi tahu apakah transkrip belum berubah sejak dibaca.
+export function recordSession(root, cfg, session, { status, topic = UNASSIGNED, events, copied = false, children, lost = [] }, at, current = () => false) {
   const now = Date.now();
   if (cfg.configError || !cfg.metrics.enabled || !cfg.metrics.auto_import) return false;
   const dir = directory(root, true);
   const version = isVersion(cfg.harness_version) ? cfg.harness_version : DEFAULT_CONFIG.harness_version;
   const rows = events.map((e) => encode(e, version, now));
-  return locked(dir, () => saveSnapshot(dir, settings(cfg, now), metricHash(session), { at: new Date(at).toISOString(), status, copied, basis: snapshotBasis(cfg) }, rows, replace, valid));
+  const head = { at: new Date(at).toISOString(), status, copied, children, basis: snapshotBasis(cfg) };
+  const context = { topic: metricHash(topic), lost: lost.map(({ task, agent }) => ({ task: metricHash(task), agent })), current };
+  return locked(dir, () => saveSnapshot(dir, settings(cfg, now), metricHash(session), head, rows, context, replace, valid));
 }

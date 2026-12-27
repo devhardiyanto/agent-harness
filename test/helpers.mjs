@@ -8,6 +8,11 @@ import { fileURLToPath } from 'node:url';
 export const here = path.dirname(fileURLToPath(import.meta.url));
 export const installer = path.join(here, '..', 'install.mjs');
 
+// Semua berkas sementara satu berkas test ada di satu folder, dan dihapus saat prosesnya selesai.
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'harness-test-'));
+for (const key of ['TMPDIR', 'TEMP', 'TMP']) process.env[key] = scratch;
+process.on('exit', () => { try { fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 3 }); } catch { /* masih dipakai */ } });
+
 const shim = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-shim-'));
 fs.writeFileSync(path.join(shim, 'claude'), '#!/bin/sh\necho "2.1.354 (Claude Code)"\n', { mode: 0o755 });
 fs.writeFileSync(path.join(shim, 'claude.cmd'), '@echo 2.1.354 (Claude Code)\r\n');

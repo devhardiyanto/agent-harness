@@ -23,12 +23,16 @@ export function heldByOther(root, name, session, up = false) {
 }
 
 // Jalankan change selagi tidak ada proses lain yang mengubah tanda name. Kunci yang ditinggal proses mati dibuang.
-function locked(root, name, change) {
+export function locked(root, name, change) {
   const lock = `${file(root, name)}.lock`;
   fs.mkdirSync(path.dirname(lock), { recursive: true });
   try { if (Date.now() - fs.statSync(lock).mtimeMs > 10000) fs.rmdirSync(lock); } catch { /* tidak terkunci */ }
-  try { fs.mkdirSync(lock); } catch { return `${name} sedang ditandai sesi lain. Ulangi sebentar lagi (T-15).`; }
-  try { return change(); } finally { fs.rmdirSync(lock); }
+  // Tanda ditulis dalam hitungan milidetik, jadi proses yang berebut cukup menunggu.
+  for (let i = 0; i < 100; i++) {
+    try { fs.mkdirSync(lock); } catch { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10); continue; }
+    try { return change(); } finally { fs.rmdirSync(lock); }
+  }
+  return `${name} sedang ditandai sesi lain. Ulangi sebentar lagi (T-15).`;
 }
 
 // Tandai name dipakai sesi ini, atau perpanjang tandanya. Mengembalikan alasan bila dipegang sesi lain.

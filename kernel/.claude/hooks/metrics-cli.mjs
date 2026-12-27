@@ -1,5 +1,5 @@
 import { findTopic } from './topics.mjs';
-import { AGENTS, recordMetric } from './metrics-store.mjs';
+import { AGENTS, readMetrics, recordMetric } from './metrics-store.mjs';
 import { inspectSessions, resolveSession } from './metrics-discover.mjs';
 import { catchUp } from './metrics-session.mjs';
 import { collectTranscript } from './metrics-transcript.mjs';
@@ -38,13 +38,18 @@ export async function metricsCli(root, cfg, args, die) {
   if (query === 'sync') {
     if (args.length > 1) return die('Pakai metrics sync');
     if (!cfg.metrics.auto_import) return die('Impor otomatis nonaktif lewat metrics.auto_import.');
-    let c;
-    try { c = await catchUp(root, cfg, { days: cfg.metrics.retention_days, retry: true }); }
+    let result;
+    try { result = await catchUp(root, cfg, { days: cfg.metrics.retention_days, retry: true }); }
     catch (error) { return die(error.message); }
+    const { counts: c, failed } = result;
     const total = Object.values(c).reduce((a, b) => a + b, 0);
-    console.log(total ? `Diperiksa ${total} sesi · satu topik ${c.recorded} · ambigu ${c.ambiguous} · tanpa topik ${c.unlinked} · gagal ${c.failed + c.unsaved}`
-      : 'Semua sesi dalam retensi sudah diperiksa.');
-    if (c.unsaved) process.exitCode = 1;
+    if (!total) return console.log('Semua sesi dalam retensi sudah diperiksa.');
+    console.log(`Diperiksa ${total} sesi · satu topik ${c.recorded} · ambigu ${c.ambiguous} · tanpa topik ${c.unlinked} · gagal ${failed.length}`);
+    // Satu transkrip yang rusak permanen tidak boleh menggagalkan setiap sync berikutnya, jadi snapshot yang sudah ada ikut dilihat.
+    const usable = () => readMetrics(root, cfg).autoSessions?.some(({ status: s }) => s !== 'failed');
+    const broken = c.unsaved > 0 || (failed.length === total && !usable());
+    console.log(`Status: ${broken ? 'gagal' : failed.length ? 'sebagian' : 'lengkap'}${failed.length ? ` · sesi gagal: ${failed.join(', ')}` : ''}`);
+    if (broken) process.exitCode = 1;
     return;
   }
   const topic = findTopic(root, query, { exact: true })?.id;
