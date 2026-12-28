@@ -43,16 +43,20 @@ export async function importSession(root, cfg, session, file) {
   return recordSession(root, cfg, session, { ...result, parent, children }, at, current) || undefined;
 }
 
-// Apakah transkrip induk berubah sejak diperiksa, di luar metadata yang ditambahkan di ekornya? Waktunya bisa mundur bila dipulihkan dari cadangan.
-function parentChanged(row, time, size) {
+// Apakah transkrip induk berubah sejak diperiksa? Waktunya bisa mundur bila dipulihkan dari cadangan.
+// Tanpa `exact`, penambahan dalam toleransi dianggap metadata di ekor. Isinya bisa juga aktivitas, jadi metrics sync memakai `exact`.
+function parentChanged(row, time, size, exact) {
   // Snapshot 2.16.1 belum mencatat ukuran induk. Waktu pada snapshot gagal bisa berupa waktu pemeriksaannya.
   const since = time - Date.parse(row.at);
-  if (!row.parent) return since > TRAILING_MS || (since < 0 && row.status !== 'failed');
+  // Waktu tersimpan dibulatkan ke bawah, jadi selisih 1 ms bukan perubahan.
+  if (!row.parent) return since > (exact ? 1 : TRAILING_MS) || (since < 0 && row.status !== 'failed');
   const [seen, bytes] = row.parent;
   const elapsed = time - seen;
+  if (exact) return elapsed !== 0 || size !== bytes;
   return elapsed < 0 || elapsed > TRAILING_MS || size < bytes || (!elapsed && size !== bytes);
 }
 
+// `retry` untuk metrics sync: sesi gagal dicoba lagi dan perubahan sekecil apa pun diperiksa.
 // Sesi tanpa snapshot, yang berubah setelah snapshot terakhir, atau yang dihitung dengan format dan pemetaan lama. Hanya metadata berkas yang dibaca.
 export function pendingSessions(root, cfg, seen = [], { retry = false } = {}) {
   const basis = snapshotBasis(cfg);
@@ -63,7 +67,7 @@ export function pendingSessions(root, cfg, seen = [], { retry = false } = {}) {
   })
     .filter(({ session, parent, size, children }) => {
       const row = validSession(session) && known.get(metricHash(session));
-      return !row || row.basis !== basis || parentChanged(row, Date.parse(parent), size)
+      return !row || row.basis !== basis || parentChanged(row, Date.parse(parent), size, retry)
         // Toleransi hanya untuk metadata di ekor induk. Anak yang bertambah selalu diperiksa ulang, yang dihapus tidak.
         || children.some((value, i) => value > (row.children?.[i] ?? 0)) || (retry && row.status === 'failed');
     });
