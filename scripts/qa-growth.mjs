@@ -10,7 +10,9 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { callRoles } from '../kernel/.claude/hooks/dashboard-metrics.mjs';
 import { loadConfig } from '../kernel/.claude/hooks/lib.mjs';
-import { listSessions } from '../kernel/.claude/hooks/metrics-discover.mjs';
+import { autoCoverage } from '../kernel/.claude/hooks/metrics-auto-store.mjs';
+import { listSessions, sessionInventory } from '../kernel/.claude/hooks/metrics-discover.mjs';
+import { readMetrics } from '../kernel/.claude/hooks/metrics-store.mjs';
 import { dateProposals } from '../kernel/.claude/hooks/topic-dates.mjs';
 import { reconcile } from './qa-reconcile.mjs';
 import { watchStore } from './qa-store.mjs';
@@ -29,8 +31,8 @@ function cli(root, ...args) {
   if (r.status !== 0) throw new Error(`${args.slice(0, 2).join(' ')} gagal: ${r.stderr.trim().slice(0, 200)}`);
   return r.stdout.trim();
 }
-// Tanpa days, Growth memakai 30 hari atau retensi yang lebih pendek.
-const growth = (root, days) => JSON.parse(cli(root, 'growth', ...days ? ['--days', String(days)] : [], '--json'));
+// Tanpa --days, Growth memakai 30 hari atau retensi yang lebih pendek.
+const growth = (root) => JSON.parse(cli(root, 'growth', '--json'));
 
 function rows(before, after) {
   const pick = ({ current: { delegation: d }, auto_coverage: c }) => [
@@ -49,7 +51,8 @@ async function qa(root, keep) {
   const report = (mark, text) => console.log(`${mark.padEnd(5)} ${text}`);
   const check = (ok, text) => { report(ok ? 'PASS' : 'FAIL', text); if (!ok) summary.failed++; };
   const warn = (text) => { report('WARN', text); summary.warned++; };
-  const { metrics } = loadConfig(root);
+  const cfg = loadConfig(root);
+  const { metrics } = cfg;
   if (!metrics.enabled || !metrics.auto_import) {
     warn('impor otomatis nonaktif di harness.config.json, jadi tidak ada yang diuji');
     return summary;
@@ -74,7 +77,8 @@ async function qa(root, keep) {
     if (roles.length) console.log('  Per peran: ' + roles.map(([name, n]) => `${name} ${n}`).join(' · '));
 
     const days = after.quality.retention_days;
-    const { auto_coverage: c } = growth(root, days);
+    // Retensi dihitung per 24 jam, sedangkan cakupan per tanggal. Satu hari tambahan mencakup seluruh sesi dalam retensi.
+    const c = autoCoverage(cfg, days + 1, readMetrics(root, cfg).autoSessions, sessionInventory(root));
     summary.active = c.failed_available;
     summary.historical = c.failed_missing;
     const r = await reconcile(root, sessions, days);
@@ -112,6 +116,8 @@ async function qa(root, keep) {
     const sources = Map.groupBy(dates, (d) => d.source);
     report('INFO', `topik tanpa tanggal ${dates.length}` + [...sources].map(([s, list]) => ` · ${s} ${list.length}`).join(''));
     check(status() === clean, 'git status root tidak berubah');
+    // Pemeriksaan terakhir: perubahan proses lain setelah langkah sebelumnya.
+    store.step(() => {});
   } catch (error) {
     // Pesan galat sistem memuat path dan ID sesi.
     check(false, error.code ? `pemeriksaan terhenti (${error.code})` : error.message);
@@ -119,7 +125,9 @@ async function qa(root, keep) {
   finally {
     if (keep) console.log('Snapshot dipertahankan (--keep).');
     else {
-      const { left, failed } = store.restore();
+      let result = { left: 0, failed: 1 };
+      try { result = store.restore(); } catch { /* folder tidak terbaca, dilaporkan di bawah */ }
+      const { left, failed } = result;
       if (failed) check(false, `${failed} berkas snapshot tidak dapat dipulihkan`);
       else console.log('Snapshot awal dikembalikan.');
       if (left) warn(`${left} berkas snapshot dibiarkan karena diubah proses lain atau tidak terbaca`);

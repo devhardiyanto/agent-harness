@@ -344,25 +344,34 @@ test('U perubahan proses lain di antara langkah menghentikan QA sebelum menulis 
 test('U QA berhenti sebagai FAIL bila snapshot diubah proses lain di tengah jalan', async (t) => {
   const { root, talk, store } = setup(t);
   talk(1, 1);
-  // Preload meniru proses lain: menulis snapshot tepat setelah sync pertama milik QA selesai.
+  // Preload meniru proses lain: mengubah snapshot saat QA membaca di luar langkah yang menulis.
   wr(root, 'lain.cjs', `const cp = require('node:child_process'); const fs = require('node:fs'); const path = require('node:path');
-    const run = cp.spawnSync; let done = false; const store = ${JSON.stringify(store)};
-    cp.spawnSync = (...a) => { const args = a[1] ?? [];
-      if (!done && args.includes('growth') && fs.existsSync(store)) { done = true; for (const f of fs.readdirSync(store)) fs.appendFileSync(path.join(store, f), '\\n'); }
-      return run(...a); };
+    const run = cp.spawnSync; let seen = 0; const store = ${JSON.stringify(store)};
+    cp.spawnSync = (...a) => { const result = run(...a);
+      if (a[1]?.at(-1) === process.env.SAAT && ++seen === 2) { for (const f of fs.readdirSync(store)) fs.appendFileSync(path.join(store, f), '\\n'); }
+      return result; };
     require('node:module').syncBuiltinESMExports();`);
   fs.mkdirSync(store, { recursive: true });
   wr(root, '.git/info/exclude', 'lain.cjs\n');
-  wr(store, `auto-${metricHash(uuid(9))}.jsonl`, JSON.stringify({ at: timestamp, status: 'failed', copied: false }) + '\n');
-  const r = sh('node', ['--require', path.join(root, 'lain.cjs'), script, root], root);
-  assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.match(r.stdout, /FAIL +pemeriksaan dihentikan, snapshot diubah proses lain/);
-  assert.match(r.stdout, /Hasil · FAIL/);
-  assert.doesNotMatch(r.stdout + r.stderr, PRIVATE);
+  const file = path.join(store, `auto-${metricHash(uuid(9))}.jsonl`);
+  const content = JSON.stringify({ at: timestamp, status: 'failed', copied: false }) + '\n';
+  // Pembacaan Growth setelah sync pertama, dan git status setelah langkah terakhir. --keep juga diperiksa.
+  for (const [during, ...args] of [['--json'], ['--porcelain'], ['--porcelain', '--keep']]) {
+    fs.rmSync(store, { recursive: true });
+    wr(store, path.basename(file), content);
+    process.env.SAAT = during;
+    const r = sh('node', ['--require', path.join(root, 'lain.cjs'), script, root, ...args], root);
+    delete process.env.SAAT;
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /FAIL +pemeriksaan dihentikan, snapshot diubah proses lain/);
+    assert.match(r.stdout, /Hasil · FAIL/);
+    assert.equal(fs.readFileSync(file, 'utf8'), content + '\n');
+    assert.doesNotMatch(r.stdout + r.stderr, PRIVATE);
+  }
 });
 
 test('U QA mengikuti retensi yang lebih pendek dari 30 hari', (t) => {
-  const { root, talk, qa } = setup(t);
+  const { root, dir, talk, qa } = setup(t);
   talk(1, 2);
   const cfg = jr(root, 'harness.config.json');
   for (const days of [1, 7, 14, 30, 90]) {
@@ -373,6 +382,13 @@ test('U QA mengikuti retensi yang lebih pendek dari 30 hari', (t) => {
     assert.match(r.stdout, new RegExp(`Rekonsiliasi delegasi · ${days} hari`));
     assert.match(r.stdout, /PASS +2\/2 delegasi terverifikasi/);
   }
+  // Retensi dihitung per 24 jam, jadi sesi rusak kemarin yang masih di dalamnya tidak boleh lolos.
+  wr(root, 'harness.config.json', JSON.stringify({ ...cfg, metrics: { ...cfg.metrics, retention_days: 1 } }));
+  const broken = path.join(dir, uuid(3) + '.jsonl');
+  fs.writeFileSync(broken, 'bukan json\n');
+  const yesterday = new Date(Date.now() - 23.5 * 3600000);
+  fs.utimesSync(broken, yesterday, yesterday);
+  assert.match(qa().stdout, /FAIL +1 sesi gagal walau transkripnya tersedia/);
 });
 
 test('U aktivitas yang ditambahkan dalam toleransi 60 detik diproses metrics sync', (t) => {
