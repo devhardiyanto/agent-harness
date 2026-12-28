@@ -245,9 +245,11 @@ test('U pemulihan induk saja dengan waktu mundur diproses oleh sync biasa', (t) 
   assert.match(sync().stdout, /Diperiksa 1 sesi/);
   assert.equal(tokens(), 10);
   again();
-  // Metadata di ekor beberapa detik kemudian tetap ditoleransi. Isi yang memendek tidak.
+  // Metadata di ekor beberapa detik kemudian tidak dilaporkan sebagai sesi yang belum diperiksa. Sync memeriksanya sekali.
   fs.appendFileSync(file, line(uuid(1), { type: 'system' }));
   at(-7190000);
+  assert.equal(growth().auto_coverage.unprocessed, 0);
+  sync();
   again();
   fs.writeFileSync(file, said('a', 2));
   at(-7190000);
@@ -277,21 +279,122 @@ test('U QA tanpa --keep memulihkan snapshot awal, dan tidak menimpa perubahan pr
   // Izin awal ikut kembali walau berkasnya diganti sync.
   const active = path.join(store, failed(300));
   fs.chmodSync(active, 0o640);
-  const [a, b, c] = [201, 202, 203].map((n) => path.join(store, failed(n)));
-  const initial = fs.readFileSync(a, 'utf8');
+  const [a, b] = [201, 202].map((n) => path.join(store, failed(n)));
+  const initial = fs.readFileSync(b, 'utf8');
+  const stuck = path.join(store, `auto-${metricHash('terhalang')}.jsonl`);
   const watch = watchStore(store);
-  watch.step(() => { fs.writeFileSync(a, 'uji'); fs.rmSync(b); fs.rmSync(active); fs.writeFileSync(active, 'uji', { mode: 0o600 }); });
-  fs.writeFileSync(c, 'proses lain');
-  watch.step(() => {});
+  watch.step(() => {
+    for (const target of [a, stuck]) fs.writeFileSync(target, 'uji');
+    fs.rmSync(b);
+    fs.rmSync(active);
+    fs.writeFileSync(active, 'uji', { mode: 0o600 });
+  });
   fs.writeFileSync(a, 'proses lain');
   // Satu berkas yang tidak dapat ditulis tidak menghentikan pemulihan sisanya.
-  const stuck = path.join(store, `auto-${metricHash('terhalang')}.jsonl`);
-  watch.step(() => { fs.writeFileSync(stuck, 'uji'); });
   const unlink = fs.unlinkSync;
   fs.unlinkSync = (target) => { if (target === stuck) throw new Error(); return unlink(target); };
-  try { assert.deepEqual(watch.restore(), { left: 2, failed: 1 }); } finally { fs.unlinkSync = unlink; }
+  try { assert.deepEqual(watch.restore(), { left: 1, failed: 1 }); } finally { fs.unlinkSync = unlink; }
   if (process.platform !== 'win32') assert.equal(fs.statSync(active).mode & 0o777, 0o640);
   assert.equal(fs.readFileSync(a, 'utf8'), 'proses lain');
   assert.equal(fs.readFileSync(b, 'utf8'), initial);
-  assert.equal(fs.readFileSync(c, 'utf8'), 'proses lain');
+});
+
+test('U perubahan proses lain di antara langkah menghentikan QA sebelum menulis lagi', async (t) => {
+  const { talk, failed, sync, snapshot, store } = setup(t);
+  const { watchStore } = await import('../scripts/qa-store.mjs');
+  const other = path.join(store, failed(400));
+  const before = fs.readFileSync(other, 'utf8');
+  const changes = {
+    isi: () => fs.writeFileSync(other, 'proses lain'),
+    waktu: () => fs.utimesSync(other, new Date(), new Date(Date.now() - 5000)),
+    hapus: () => fs.rmSync(other),
+    buat: () => failed(401),
+  };
+  for (const [name, change] of Object.entries(changes)) {
+    fs.writeFileSync(other, before);
+    const watch = watchStore(store);
+    const mine = path.join(store, failed(402));
+    fs.rmSync(mine);
+    watch.step(() => fs.writeFileSync(mine, 'uji'));
+    change();
+    const state = () => fs.readdirSync(store).filter((f) => !mine.endsWith(f)).map((f) => [f, fs.readFileSync(path.join(store, f), 'utf8'), fs.statSync(path.join(store, f)).mtimeMs]);
+    const theirs = state();
+    let ran = false;
+    assert.throws(() => watch.step(() => { ran = true; }), /diubah proses lain/, name);
+    assert.equal(ran, false, name);
+    assert.deepEqual(watch.restore(), { left: 1, failed: 0 }, name);
+    assert.deepEqual(state(), theirs, name);
+    assert.equal(fs.existsSync(mine), false, name);
+  }
+  // Dua proses sync sungguhan: hasil proses lain tidak ditimpa langkah QA berikutnya.
+  talk(1, 1);
+  const watch = watchStore(store);
+  watch.step(sync);
+  const grow = (n) => { const file = talk(1, n); fs.utimesSync(file, new Date(), new Date(Date.now() + n * 120000)); };
+  grow(2);
+  sync();
+  const theirs = fs.readFileSync(snapshot(1), 'utf8');
+  assert.equal(theirs.match(/"type":"link"/g).length, 2);
+  grow(3);
+  assert.throws(() => watch.step(sync), /diubah proses lain/);
+  assert.equal(watch.restore().left, 1);
+  assert.equal(fs.readFileSync(snapshot(1), 'utf8'), theirs);
+});
+
+test('U QA berhenti sebagai FAIL bila snapshot diubah proses lain di tengah jalan', async (t) => {
+  const { root, talk, store } = setup(t);
+  talk(1, 1);
+  // Preload meniru proses lain: menulis snapshot tepat setelah sync pertama milik QA selesai.
+  wr(root, 'lain.cjs', `const cp = require('node:child_process'); const fs = require('node:fs'); const path = require('node:path');
+    const run = cp.spawnSync; let done = false; const store = ${JSON.stringify(store)};
+    cp.spawnSync = (...a) => { const args = a[1] ?? [];
+      if (!done && args.includes('growth') && fs.existsSync(store)) { done = true; for (const f of fs.readdirSync(store)) fs.appendFileSync(path.join(store, f), '\\n'); }
+      return run(...a); };
+    require('node:module').syncBuiltinESMExports();`);
+  fs.mkdirSync(store, { recursive: true });
+  wr(root, '.git/info/exclude', 'lain.cjs\n');
+  wr(store, `auto-${metricHash(uuid(9))}.jsonl`, JSON.stringify({ at: timestamp, status: 'failed', copied: false }) + '\n');
+  const r = sh('node', ['--require', path.join(root, 'lain.cjs'), script, root], root);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /FAIL +pemeriksaan dihentikan, snapshot diubah proses lain/);
+  assert.match(r.stdout, /Hasil · FAIL/);
+  assert.doesNotMatch(r.stdout + r.stderr, PRIVATE);
+});
+
+test('U QA mengikuti retensi yang lebih pendek dari 30 hari', (t) => {
+  const { root, talk, qa } = setup(t);
+  talk(1, 2);
+  const cfg = jr(root, 'harness.config.json');
+  for (const days of [1, 7, 14, 30, 90]) {
+    wr(root, 'harness.config.json', JSON.stringify({ ...cfg, metrics: { ...cfg.metrics, retention_days: days } }));
+    const r = qa();
+    assert.equal(r.status, 0, r.stdout);
+    assert.match(r.stdout, new RegExp(`\n${Math.min(30, days)} hari terakhir`));
+    assert.match(r.stdout, new RegExp(`Rekonsiliasi delegasi · ${days} hari`));
+    assert.match(r.stdout, /PASS +2\/2 delegasi terverifikasi/);
+  }
+});
+
+test('U aktivitas yang ditambahkan dalam toleransi 60 detik diproses metrics sync', (t) => {
+  const { talk, sync, growth, qa, snapshot } = setup(t);
+  const start = Date.now() - 120000;
+  const calls = () => growth().current.delegation.links.samples;
+  const grow = (n, ms) => { const file = talk(1, n); fs.utimesSync(file, new Date(), new Date(start + ms)); };
+  grow(1, 0);
+  sync();
+  grow(2, 10000);
+  assert.match(sync().stdout, /Diperiksa 1 sesi/);
+  assert.equal(calls(), 2);
+  assert.match(sync().stdout, /Semua sesi/);
+  assert.match(qa().stdout, /PASS +2\/2 delegasi terverifikasi/);
+  // Snapshot 2.16.1 tidak mencatat ukuran, jadi selisih waktunya yang dipakai.
+  const [head, ...rows] = fs.readFileSync(snapshot(1), 'utf8').split('\n');
+  const { parent, ...old } = JSON.parse(head);
+  assert.ok(parent);
+  fs.writeFileSync(snapshot(1), [JSON.stringify(old), ...rows].join('\n'));
+  assert.match(sync().stdout, /Semua sesi/);
+  grow(3, 20000);
+  sync();
+  assert.equal(calls(), 3);
+  assert.match(sync().stdout, /Semua sesi/);
 });

@@ -29,7 +29,8 @@ function cli(root, ...args) {
   if (r.status !== 0) throw new Error(`${args.slice(0, 2).join(' ')} gagal: ${r.stderr.trim().slice(0, 200)}`);
   return r.stdout.trim();
 }
-const growth = (root, days = 30) => JSON.parse(cli(root, 'growth', '--days', String(days), '--json'));
+// Tanpa days, Growth memakai 30 hari atau retensi yang lebih pendek.
+const growth = (root, days) => JSON.parse(cli(root, 'growth', ...days ? ['--days', String(days)] : [], '--json'));
 
 function rows(before, after) {
   const pick = ({ current: { delegation: d }, auto_coverage: c }) => [
@@ -68,7 +69,7 @@ async function qa(root, keep) {
     // Awal ID sesi yang gagal hanya untuk pemakaian lokal lewat metrics sync.
     console.log((synced.stdout.trim() || synced.stderr.trim()).replace(/ · sesi gagal: .*/, ''));
     const after = growth(root);
-    console.log(`\n30 hari terakhir · sebelum → sesudah sync\n${rows(before, after).join('\n')}`);
+    console.log(`\n${after.days} hari terakhir · sebelum → sesudah sync\n${rows(before, after).join('\n')}`);
     const roles = callRoles(after.current.delegation.by_agent);
     if (roles.length) console.log('  Per peran: ' + roles.map(([name, n]) => `${name} ${n}`).join(' · '));
 
@@ -120,7 +121,8 @@ async function qa(root, keep) {
     else {
       const { left, failed } = store.restore();
       if (failed) check(false, `${failed} berkas snapshot tidak dapat dipulihkan`);
-      else console.log('Snapshot awal dikembalikan.' + (left ? ` ${left} berkas dibiarkan karena diubah proses lain atau tidak terbaca.` : ''));
+      else console.log('Snapshot awal dikembalikan.');
+      if (left) warn(`${left} berkas snapshot dibiarkan karena diubah proses lain atau tidak terbaca`);
     }
   }
   return summary;

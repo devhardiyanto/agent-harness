@@ -17,7 +17,7 @@ function read(dir, skip) {
   }
   return files;
 }
-const same = (a, b) => a === b || (!!a && !!b && a.data.equals(b.data));
+const same = (a, b) => a === b || (!!a && !!b && a.data.equals(b.data) && a.mode === b.mode && a.mtime.getTime() === b.mtime.getTime());
 
 export function watchStore(dir) {
   const existed = fs.existsSync(dir);
@@ -33,9 +33,10 @@ export function watchStore(dir) {
     return now;
   };
   return {
-    // Jalankan satu langkah QA yang boleh menulis snapshot.
+    // Jalankan satu langkah QA yang boleh menulis snapshot. Berhenti bila proses lain mengubahnya, karena langkah ini bisa menimpanya.
     step(run) {
       compare();
+      if (foreign.size) throw new Error('pemeriksaan dihentikan, snapshot diubah proses lain atau tidak terbaca. Tutup sesi Claude di root ini lalu ulangi');
       try { return run(); } finally { last = read(dir, skip); }
     },
     // Kembalikan keadaan awal. `left`: dibiarkan karena diubah proses lain atau tidak terbaca. `failed`: tidak dapat ditulis.
