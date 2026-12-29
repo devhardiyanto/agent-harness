@@ -115,6 +115,27 @@ test('U kegagalan dengan sumber tetap FAIL, dan inventaris yang tidak terbaca bu
   }
 });
 
+test('U sesi gagal tetap terhitung bila induknya lewat retensi tetapi isi atau agent-nya belum', (t) => {
+  const { root, dir, line, talk, sync, qa, snapshot } = setup(t);
+  const cfg = jr(root, 'harness.config.json');
+  wr(root, 'harness.config.json', JSON.stringify({ ...cfg, metrics: { ...cfg.metrics, retention_days: 7 } }));
+  talk(1, 1);
+  const old = new Date(Date.now() - 20 * 86400000);
+  const broken = path.join(dir, uuid(3) + '.jsonl');
+  fs.writeFileSync(broken, 'bukan json\n');
+  fs.utimesSync(broken, old, old);
+  wr(dir, uuid(3) + '/subagents/agent-a1.jsonl', line(uuid(3), { type: 'system' }));
+  assert.match(sync().stdout, /gagal 1/);
+  assert.match(qa().stdout, /FAIL +1 sesi gagal walau transkripnya tersedia/);
+  // Tanpa transkrip, tetapi aktivitas yang tersimpan masih dalam retensi.
+  fs.rmSync(broken);
+  fs.rmSync(path.join(dir, uuid(3)), { recursive: true });
+  const [head, ...rows] = fs.readFileSync(snapshot(1), 'utf8').trimEnd().split('\n');
+  const events = rows.map((row) => JSON.stringify({ ...JSON.parse(row), session: metricHash(uuid(3)) }));
+  fs.writeFileSync(snapshot(3), [JSON.stringify({ ...JSON.parse(head), at: old.toISOString(), status: 'failed', parent: undefined, children: [0, 0] }), ...events].join('\n') + '\n');
+  assert.match(qa().stdout, /WARN +1 sesi gagal tanpa transkrip/);
+});
+
 // T07
 test('U rekonsiliasi mencocokkan identitas panggilan, bukan jumlahnya', (t) => {
   const { talk, sync, qa, snapshot } = setup(t);

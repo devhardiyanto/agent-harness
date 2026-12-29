@@ -39,8 +39,9 @@ function roleCounts({ agents, identities }, kinds = ['builtin', 'plugin']) {
   return Object.entries(counts).filter(([, n]) => n > 0);
 }
 
-// Jumlah panggilan per peran dari laporan Growth, terbanyak lebih dulu.
 const unnamed = ['builtin', 'plugin', 'missing', 'unrecognized'];
+
+// Jumlah panggilan per peran dari laporan Growth, terbanyak lebih dulu.
 export function callRoles(agents) {
   return agents.flatMap((a) => roleCounts({ agents: { [a.agent]: a.links.samples }, identities: a.identities }, unnamed)).sort((a, b) => b[1] - a[1]);
 }

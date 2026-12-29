@@ -7,7 +7,7 @@ import { today } from './lib.mjs';
 const filename = /^auto-([a-f0-9]{64})\.jsonl$/;
 const states = ['recorded', 'ambiguous', 'unlinked', 'failed'];
 
-// Status sesi pada periode ini. `inventory` membedakan sesi yang transkripnya masih ada dari yang tinggal riwayat.
+// Status sesi pada periode ini, atau semua sesi bila days null. `inventory` membedakan sesi yang transkripnya masih ada dari yang tinggal riwayat.
 export function autoCoverage(cfg, days, sessions = [], inventory = null) {
   const enabled = !cfg.configError && cfg.metrics?.enabled !== false && cfg.metrics?.auto_import !== false;
   const result = { enabled, observed: 0, recorded: 0, ambiguous: 0, unlinked: 0, failed: 0, manual: 0 };
@@ -15,7 +15,7 @@ export function autoCoverage(cfg, days, sessions = [], inventory = null) {
   const from = new Date();
   from.setDate(from.getDate() - days + 1);
   for (const { session, at, status } of sessions) {
-    if (today(new Date(at)) < today(from)) continue;
+    if (days !== null && today(new Date(at)) < today(from)) continue;
     result.observed++;
     result[status]++;
     if (status === 'failed') result['failed_' + (!inventory ? 'unknown' : inventory.has(session) ? 'available' : 'missing')]++;

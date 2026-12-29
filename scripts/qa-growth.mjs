@@ -77,8 +77,8 @@ async function qa(root, keep) {
     if (roles.length) console.log('  Per peran: ' + roles.map(([name, n]) => `${name} ${n}`).join(' · '));
 
     const days = after.quality.retention_days;
-    // Retensi dihitung per 24 jam, sedangkan cakupan per tanggal. Satu hari tambahan mencakup seluruh sesi dalam retensi.
-    const c = autoCoverage(cfg, days + 1, readMetrics(root, cfg).autoSessions, sessionInventory(root));
+    // readMetrics sudah menerapkan retensi, jadi tidak disaring lagi menurut tanggal.
+    const c = autoCoverage(cfg, null, readMetrics(root, cfg).autoSessions, sessionInventory(root));
     summary.active = c.failed_available;
     summary.historical = c.failed_missing;
     const r = await reconcile(root, sessions, days);
@@ -125,12 +125,12 @@ async function qa(root, keep) {
   finally {
     if (keep) console.log('Snapshot dipertahankan (--keep).');
     else {
-      let result = { left: 0, failed: 1 };
-      try { result = store.restore(); } catch { /* folder tidak terbaca, dilaporkan di bawah */ }
-      const { left, failed } = result;
-      if (failed) check(false, `${failed} berkas snapshot tidak dapat dipulihkan`);
-      else console.log('Snapshot awal dikembalikan.');
-      if (left) warn(`${left} berkas snapshot dibiarkan karena diubah proses lain atau tidak terbaca`);
+      try {
+        const { left, failed } = store.restore();
+        if (failed) check(false, `${failed} berkas snapshot tidak dapat dipulihkan`);
+        else console.log('Snapshot awal dikembalikan.');
+        if (left) warn(`${left} berkas snapshot dibiarkan karena diubah proses lain atau tidak terbaca`);
+      } catch { check(false, 'pemulihan snapshot tidak dapat dipastikan karena foldernya tidak terbaca'); }
     }
   }
   return summary;
