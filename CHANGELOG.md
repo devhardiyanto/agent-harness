@@ -3,7 +3,7 @@
 ## 2.16.2
 - Growth membedakan sesi gagal yang transkripnya masih ada dari yang sudah tidak ada. Anjuran `metrics sync` hanya muncul bila transkripnya masih ada.
 - Bagian baru `Sumber delegasi` menunjukkan berapa panggilan yang masih bisa diperiksa ulang dan berapa yang tinggal riwayat. Total token, tugas dan delegasi tidak berubah.
-- Agent bawaan, plugin, dan panggilan tanpa identitas tampil dengan jenisnya, bukan `unknown`.
+- Jumlah panggilan per peran menampilkan jenis agent: bawaan, plugin, tanpa identitas, atau tak dikenal. Aktivitas dan token tetap `unknown`, karena jenisnya hanya tercatat di panggilan.
 - `metrics sync` memeriksa ulang transkrip induk yang dipulihkan dari cadangan lama. Sesi gagal yang pernah diimpor manual juga dicoba ulang, dan aktivitas yang ditambahkan kurang dari 60 detik setelah pemeriksaan tidak lagi terlewat.
 - `scripts/qa-growth.mjs` mencocokkan identitas tiap delegasi, bukan jumlahnya, dan membedakan PASS, PASS WITH WARNINGS dan FAIL. Tanpa `--keep`, snapshot awal dikembalikan seluruhnya.
 - JSON `growth` mendapat `failed_available`, `failed_missing`, `failed_unknown`, `historical` dan `delegation_sources`. Kolom lama tetap ada.

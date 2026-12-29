@@ -46,6 +46,7 @@ function rows(before, after) {
   return pick(before).map(([label, value], i) => `  ${label.padEnd(24)} ${num(value).padStart(15)} → ${num(next[i][1]).padStart(15)}`);
 }
 
+// Jalankan semua pemeriksaan pada satu root dan kembalikan hitungannya untuk tabel hasil.
 async function qa(root, keep) {
   const summary = { available: 0, active: 0, historical: 0, failed: 0, warned: 0 };
   const report = (mark, text) => console.log(`${mark.padEnd(5)} ${text}`);

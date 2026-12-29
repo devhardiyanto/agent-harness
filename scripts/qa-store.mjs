@@ -19,6 +19,7 @@ function read(dir, skip) {
 }
 const same = (a, b) => a === b || (!!a && !!b && a.data.equals(b.data) && a.mode === b.mode && a.mtime.getTime() === b.mtime.getTime());
 
+// Catat keadaan awal folder snapshot, lalu jaga tiap langkah QA dan pemulihannya.
 export function watchStore(dir) {
   const existed = fs.existsSync(dir);
   // Berkas yang tidak terbaca atau diubah proses lain tidak pernah disentuh.
