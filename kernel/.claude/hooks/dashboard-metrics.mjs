@@ -2,7 +2,7 @@ import { dashboard } from './terminal.mjs';
 
 const labels = {
   lifecycle: { completed: 'selesai', failed: 'gagal', timeout: 'timeout', cancelled: 'batal', running: 'aktif', unverified: 'belum terverifikasi' },
-  identities: { specialist: 'spesialis', alias: 'alias', builtin: 'bawaan', plugin: 'plugin', missing: 'tanpa peran', unrecognized: 'tak dikenal' },
+  identities: { specialist: 'spesialis', alias: 'alias', builtin: 'bawaan', plugin: 'plugin', missing: 'tanpa identitas', unrecognized: 'tak dikenal' },
   unverifiedReasons: {
     missingId: 'ID tidak ada', ambiguousId: 'ID ambigu', noNotice: 'tanpa notifikasi',
     toolMismatch: 'ID alat berbeda', missingTool: 'ID alat tidak ada', early: 'notifikasi terlalu awal', conflict: 'bukti bertentangan',
@@ -27,16 +27,23 @@ export function breakdown(key, counts) {
 
 const num = (n) => n == null ? '—' : n.toLocaleString('id-ID');
 
-// Peran bawaan dan plugin tetap tersimpan sebagai unknown pada skema 1.
-function roleCounts({ agents, identities }) {
+// Pada skema 1 semua selain spesialis tersimpan sebagai unknown. Jenisnya hanya diketahui dari identitas panggilan.
+function roleCounts({ agents, identities }, kinds = ['builtin', 'plugin']) {
   const counts = { ...agents };
-  for (const kind of ['builtin', 'plugin']) {
+  for (const kind of kinds) {
     const n = Math.min(counts.unknown ?? 0, identities?.[kind] ?? 0);
     if (!n) continue;
     counts[labels.identities[kind]] = n;
     counts.unknown -= n;
   }
   return Object.entries(counts).filter(([, n]) => n > 0);
+}
+
+const unnamed = ['builtin', 'plugin', 'missing', 'unrecognized'];
+
+// Jumlah panggilan per peran dari laporan Growth, terbanyak lebih dulu.
+export function callRoles(agents) {
+  return agents.flatMap((a) => roleCounts({ agents: { [a.agent]: a.links.samples }, identities: a.identities }, unnamed)).sort((a, b) => b[1] - a[1]);
 }
 
 export function roleList(session) {

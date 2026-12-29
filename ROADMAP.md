@@ -26,7 +26,8 @@ Sisa pekerjaan harness 2.x. Yang sudah rilis tercatat di `CHANGELOG.md`; rencana
 | X | 2.15.0 · minor | Tiket antar sesi, satu sesi utama yang melapor, dan tanda pemakaian Chrome dan server. [Panduan uji](docs/qa-2.15.0.md). |
 | Y | 2.16.0 · minor | Token user uji per service. [Panduan uji](docs/qa-2.16.0.md). |
 | Z | 2.16.1 · patch | Perbaiki integritas pengukuran dan isolasi QA sebelum benchmark. |
-| N | Evaluasi setelah uji lapangan paket T sampai Z | Jalankan benchmark setelah mengecek cakupan data. |
+| Z2 | 2.16.2 · patch | Bedakan riwayat tersimpan dari kegagalan yang masih bisa diperbaiki, dan cocokkan delegasi menurut identitas. |
+| N | Evaluasi setelah uji lapangan paket T sampai Z2 | Jalankan benchmark setelah mengecek cakupan data. |
 
 Patch memperbaiki perilaku yang dijanjikan. Minor menambah kemampuan yang kompatibel. Perubahan kontrak publik yang memutus kompatibilitas perlu migrasi atau rilis mayor. Perubahan roadmap dan hasil eksperimen saja tidak menaikkan versi.
 
@@ -37,6 +38,18 @@ Status paket QA. Uji otomatis berjalan di CI Ubuntu dan Windows. Uji lapangan di
 | 2.14.1 | lulus | `TaskStop`, `qa kirim`, URL luar, dan browser desktop lulus. Ukuran ponsel dan kasus berlogin belum |
 | 2.15.0 | lulus | Tiket antar sesi lulus dengan dua sesi asli di API contoh. Tanda Chrome belum |
 | 2.16.0 | lulus | Belum |
+| 2.16.1 | lulus | Growth di tiga root: tidak ada transkrip tersedia yang gagal, baris rusak atau duplikat, dan sync kedua stabil. QA menandai `FAIL` karena 19 snapshot gagal tanpa transkrip, diperbaiki di 2.16.2 |
+| 2.16.2 | lulus | Belum |
+
+Penilaian 403 oleh `soren-qa` (H9) baru berupa instruksi. Sebelum benchmark, buktikan di lapangan: token kedaluwarsa (401, atau 403 yang menyebutnya) meminta pembaruan token; 403 untuk user tanpa hak lulus; 403 untuk user yang berhak gagal; hak yang tidak diketahui dicatat belum diuji.
+
+Batas Growth yang ditunda dari review 2.16.1. Semuanya hanya bisa mengurangi angka atau mengubah status, tidak menggandakan:
+
+- Panggilan lewat retensi, transkrip agent terhapus, lalu sesi diimpor manual ke topik lain.
+- Waktu berkas agent lebih lama daripada isinya, dan panggilannya lewat retensi.
+- Dua sync bersamaan bisa menampilkan gagal walau data yang lebih baru sudah tersimpan.
+- Jumlah sesi di cakupan bisa kurang satu di tepi periode.
+- Tugas yang dipanggil oleh agent lain tidak dipertahankan bila transkrip agent itu terhapus.
 
 Ditunda: impor melingkar `lib.mjs` dan `config-check.mjs`. Tidak menimbulkan galat, jadi diperbaiki saat salah satunya berubah.
 
@@ -173,7 +186,7 @@ Kandidat R memulihkan hasil akhir pada 261 dari 281 panggilan di tiga project. [
 
 ## S · Automated Growth
 
-Tiga sesi uji 2.11.3 menunjukkan bahwa impor berulang mempertahankan jumlah tugas dan token. Laporan permanen tiga root masih belum memiliki data delegasi. Sebelum benchmark, [uji 2.12.0](docs/qa-2.12.0.md) pada sesi baru dan sesi lanjutan. Bandingkan hasil otomatis dengan inspeksi lokal. Periksa sesi tanpa topik, konflik topik dan impor manual. Jangan menilai efektivitas dari kenaikan jumlah catatan.
+Tiga sesi uji 2.11.3 menunjukkan bahwa impor berulang mempertahankan jumlah tugas dan token. Pada uji 2.16.1, laporan tiga root memuat 421 delegasi dari transkrip yang tersedia dan 85 dari riwayat dalam 90 hari. [Panduan uji 2.12.0](docs/qa-2.12.0.md) tetap berlaku untuk sesi baru dan sesi lanjutan. Bandingkan hasil otomatis dengan inspeksi lokal. Periksa sesi tanpa topik, konflik topik dan impor manual. Jangan menilai efektivitas dari kenaikan jumlah catatan.
 
 ## N · Evaluasi harness
 

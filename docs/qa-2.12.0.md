@@ -26,7 +26,7 @@ Jalankan dari checkout kandidat. Root tetap memakai versi terpasang. Skrip menul
 node scripts/qa-growth.mjs /path/root-a /path/root-b
 ```
 
-Bandingkan kolom `sebelum → sesudah` dengan baseline. `FAIL` harus diselesaikan sebelum rilis. `CEK` berarti jumlah dari inspeksi dan Growth berbeda, misalnya karena impor manual lama. Keluaran hanya memuat agregat. Ukuran waktu hook memakai sesi terbesar.
+Bandingkan kolom `sebelum → sesudah` dengan baseline. `FAIL` harus diselesaikan sebelum rilis. Sejak 2.16.2, `CEK` diganti rekonsiliasi per delegasi. [Arti hasil terbaru](growth.md#qa-pada-root-nyata). Keluaran hanya memuat agregat. Ukuran waktu hook memakai sesi terbesar.
 
 Hasil kandidat pada 22 Desember 2026 di Windows. Semua pemeriksaan lulus di tiga root. Hitungan Growth 90 hari sama dengan hitungan langsung dari transkrip.
 
