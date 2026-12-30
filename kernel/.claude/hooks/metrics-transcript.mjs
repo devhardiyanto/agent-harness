@@ -1,9 +1,8 @@
 // Baca satu sesi per topik. Berkas anak hanya lewat inspeksi atau opsi eksplisit.
 // Pakai hanya ID, waktu, hasil terstruktur dan hitungan. Isi pesan dan jalur edit tidak disimpan.
-import fs from 'node:fs';
 import path from 'node:path';
-import { createInterface } from 'node:readline';
 import { followChildren, regular } from './metrics-children.mjs';
+import { readLines } from './metrics-lines.mjs';
 import { finish, taskStatus, applyNotices, parseNotice } from './metrics-lifecycle.mjs';
 import { expectedRole, writeCategory } from './metrics-path.mjs';
 import { role, classifyRole } from './metrics-identity.mjs';
@@ -150,9 +149,7 @@ function newContext(root, cfg, extended) {
 
 async function scanFile(ctx, file, start, now, child, queueXml, proof) {
   if (!isText(file) || !/\.jsonl$/i.test(file) || !regular(file)) throw new Error();
-  const stream = fs.createReadStream(file, { encoding: 'utf8' });
-  const lines = createInterface({ input: stream, crlfDelay: Infinity });
-  for await (const line of lines) {
+  for await (const line of readLines(file)) {
     ctx.lines++;
     let row;
     try { row = JSON.parse(line); } catch { ctx.invalid++; ctx.broken ||= !!line.trim(); continue; }

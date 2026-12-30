@@ -81,7 +81,7 @@ test('U kegagalan dengan sumber tetap FAIL, dan inventaris yang tidak terbaca bu
   assert.match(r.stdout, /FAIL +1 sesi gagal walau transkripnya tersedia/);
   assert.match(r.stdout, /Hasil · FAIL/);
   const text = hx(root, 'growth').stdout;
-  assert.match(text, /transkrip tersedia 1 · sudah tidak ada 0/i);
+  assert.match(text, /transkrip tersedia 1 · tanpa transkrip 0/i);
   assert.match(text, /Jalankan metrics sync untuk mencoba lagi/);
   // Satu-satunya sesi yang tersedia gagal: QA tetap menjelaskan sebabnya sampai selesai.
   fs.renameSync(path.join(dir, uuid(1) + '.jsonl'), path.join(root, 'simpan'));

@@ -1,14 +1,13 @@
 // Rekonsiliasi delegasi untuk QA Growth. Keluarannya hanya hitungan.
-import fs from 'node:fs';
 import path from 'node:path';
-import { createInterface } from 'node:readline';
 import { loadConfig } from '../kernel/.claude/hooks/lib.mjs';
 import { sessionInventory } from '../kernel/.claude/hooks/metrics-discover.mjs';
+import { readLines } from '../kernel/.claude/hooks/metrics-lines.mjs';
 import { metricHash, readMetrics } from '../kernel/.claude/hooks/metrics-store.mjs';
 
 // Pembanding independen: ID panggilan agent dibaca langsung dari transkrip, tanpa modul impor metrik.
 async function* agentCalls(file, start, now) {
-  for await (const line of createInterface({ input: fs.createReadStream(file, 'utf8'), crlfDelay: Infinity })) {
+  for await (const line of readLines(file)) {
     if (!line.includes('"tool_use"')) continue;
     let row;
     try { row = JSON.parse(line); } catch { continue; }

@@ -23,6 +23,13 @@ function inspect(root, session, file) {
   return stat;
 }
 
+// Transkrip yang tidak ada saat dibaca. Path yang tidak sah atau berkas yang tidak boleh dibaca tetap kegagalan.
+function absent(error, file, read) {
+  if (error.code === 'ENOENT') return true;
+  try { return !!read && !fs.lstatSync(file, { throwIfNoEntry: false }); } catch { return false; }
+}
+
+// Hasilnya status snapshot, 'absent' bila transkripnya tidak ada dan tidak ada yang diubah, atau undefined bila tidak tersimpan.
 export async function importSession(root, cfg, session, file) {
   if (!validSession(session)) return;
   let result;
@@ -37,7 +44,11 @@ export async function importSession(root, cfg, session, file) {
     // Penambahan di ekor aman karena sesi akan diperiksa ulang. Penggantian atau pemotongan berkas tidak.
     const after = inspect(root, session, file);
     if (after.ino !== before.ino || after.size < before.size) throw new Error();
-  } catch { result = { status: 'failed', events: [] }; }
+  } catch (error) {
+    // Sesi yang ditutup sebelum sempat ditulis tidak punya transkrip. Hasil baca sebelumnya tetap berlaku.
+    if (absent(error, file, read)) return 'absent';
+    result = { status: 'failed', events: [] };
+  }
   const current = () => { const now = read && fs.lstatSync(file, { throwIfNoEntry: false }); return !!now && now.mtimeMs === read.mtimeMs && now.size === read.size; };
   const parent = read && [read.mtime.getTime(), read.size];
   return recordSession(root, cfg, session, { ...result, parent, children }, at, current) || undefined;
@@ -74,18 +85,19 @@ export function pendingSessions(root, cfg, seen = [], { retry = false } = {}) {
 }
 
 // Sesi yang ditutup paksa tidak memanggil SessionEnd. Urutan terbaru dulu. Mengembalikan hitungan per status dan awal ID sesi yang gagal.
-export async function catchUp(root, cfg, { days, idleMs = 0, limit = Infinity, budgetMs = Infinity, skip, retry }) {
+export async function catchUp(root, cfg, { days, idleMs = 0, limit = Infinity, budgetMs = Infinity, maxBytes = Infinity, skip, retry }) {
   const started = Date.now();
   const counts = { recorded: 0, ambiguous: 0, unlinked: 0, failed: 0, unsaved: 0 };
   const failed = [];
-  const files = pendingSessions(root, cfg, readMetrics(root, cfg).autoSessions, { retry }).filter(({ session, modified }) => {
+  const files = pendingSessions(root, cfg, readMetrics(root, cfg).autoSessions, { retry }).filter(({ session, modified, size, children }) => {
     // Waktu berkas bisa sedikit di depan bila jam bergeser.
     const age = Math.max(0, started - Date.parse(modified));
-    return validSession(session) && session !== skip && age >= idleMs && age <= days * 86400000;
+    return validSession(session) && session !== skip && age >= idleMs && age <= days * 86400000 && size + children[1] <= maxBytes;
   });
   for (const { session, file } of files.slice(0, limit)) {
     if (Date.now() - started > budgetMs) break;
     const status = await importSession(root, cfg, session, file) ?? 'unsaved';
+    if (status === 'absent') continue;
     counts[status]++;
     if (['failed', 'unsaved'].includes(status)) failed.push(session.slice(0, 8));
   }
