@@ -37,9 +37,9 @@ export function coverageNotes(c) {
   if (c.ambiguous || c.unlinked) notes.push('Sesi ambigu dan tanpa topik masuk total project, bukan angka per topik.');
   if (c.failed) {
     const { failed_available: available = 0, failed_missing: missing = 0, failed_unknown: unknown = 0 } = c;
-    notes.push('Snapshot sesi gagal tidak menyumbang angka. Transkrip tersedia ' + available + ' · sudah tidak ada ' + missing + (unknown ? ' · belum dapat dipastikan ' + unknown : '') + '.');
+    notes.push('Snapshot sesi gagal tidak menyumbang angka. Transkrip tersedia ' + available + ' · tanpa transkrip ' + missing + (unknown ? ' · belum dapat dipastikan ' + unknown : '') + '.');
     if (available) notes.push('Jalankan metrics sync untuk mencoba lagi.');
-    if (missing) notes.push('Snapshot yang transkripnya sudah tidak ada tidak bisa dihitung ulang. Catatannya hilang setelah retensi.');
+    if (missing) notes.push('Snapshot tanpa transkrip tidak bisa dihitung ulang dan hilang setelah retensi. Sebelum 2.16.3, sesi yang ditutup sebelum sempat ditulis juga tercatat di sini.');
   }
   return [...notes, ...extra];
 }
