@@ -157,7 +157,18 @@ test('V QA membedakan sesi yang masih berjalan dari angka yang tidak stabil', (t
   const broken = qa(2, live);
   assert.match(broken.stdout, /FAIL +penyimpanan · rusak 1/);
   assert.match(broken.stdout, /Hasil · FAIL/);
-  const clean = (fs.rmSync(path.join(root, '.claude/state/metrics', month)), qa(99, ''));
+  // Kerusakan atau duplikat yang muncul setelah sync pertama, sampai pembacaan terakhir, juga FAIL.
+  const target = path.join(root, '.claude/state/metrics', month);
+  const intact = fs.readFileSync(target, 'utf8').replace('rusak\n', '');
+  const damage = { 'rusak 1 · duplikat 0': 'rusak\n', 'rusak 0 · duplikat 1': intact.split('\n')[0] + '\n' };
+  for (const [label, row] of Object.entries(damage)) for (const read of [3, 4]) for (const extra of ['', `;${live}`]) {
+    fs.writeFileSync(target, intact);
+    const late = qa(read, `fs.appendFileSync(${JSON.stringify(target)}, ${JSON.stringify(row)})${extra}`);
+    assert.match(late.stdout, new RegExp(`FAIL +penyimpanan · ${label}`), `${label} ${read} ${extra.length}`);
+    assert.match(late.stdout, /Hasil · FAIL/);
+    assert.equal(late.status, 1);
+  }
+  const clean = (fs.rmSync(target), qa(99, ''));
   assert.equal(clean.status, 0, clean.stdout);
   assert.match(clean.stdout, /target 5\.000 ms · timeout 10\.000 ms/);
 });
@@ -181,4 +192,36 @@ test('V profil hook hanya mencetak ukuran dan durasi, lalu mengembalikan snapsho
   assert.equal(sh('node', [script], root).status, 2);
   wr(root, 'harness.config.json', JSON.stringify({ ...jr(root, 'harness.config.json'), metrics: { auto_import: false } }));
   assert.match(sh('node', [script, root], root).stderr, /Impor otomatis nonaktif/);
+});
+
+test('V profil berhenti bila hook atau penyimpanan gagal, dan snapshot tetap dikembalikan', (t) => {
+  const { root, talk, sync } = setup(t);
+  const script = path.join(here, '../scripts/profile-hook.mjs');
+  const store = path.join(root, '.claude/state/metrics');
+  const state = () => fs.readdirSync(store).map((f) => [f, fs.readFileSync(path.join(store, f), 'utf8')]);
+  talk(1, 2);
+  sync();
+  const before = state();
+  talk(1, 5);
+  wr(root, 'lain.cjs', `const cp = require('node:child_process'); const run = cp.spawnSync;
+    cp.spawnSync = (...a) => (String(a[1]?.at(-1)).endsWith(process.env.GAGAL) ? { status: null, signal: null, stdout: '', stderr: 'rahasia', ...JSON.parse(process.env.HASIL) } : run(...a));
+    require('node:module').syncBuiltinESMExports();`);
+  const results = [{ status: 1 }, { signal: 'SIGTERM' }, { error: { code: 'ENOENT', message: 'rahasia' } }];
+  for (const [target, result] of [...results.map((r) => ['metrics-auto.mjs', r]), ['', results[0]]]) {
+    Object.assign(process.env, { GAGAL: target, HASIL: JSON.stringify(result) });
+    const r = sh('node', ['--require', path.join(root, 'lain.cjs'), script, root], root);
+    delete process.env.GAGAL; delete process.env.HASIL;
+    assert.equal(r.status, 1, JSON.stringify(result));
+    assert.doesNotMatch(r.stdout, /hook penuh/);
+    assert.match(r.stderr, /Profil terhenti/);
+    assert.doesNotMatch(r.stdout + r.stderr, /rahasia|0{5,}|\.jsonl/);
+    assert.deepEqual(state(), before);
+  }
+  // Transkrip yang gagal dibaca juga bukan pengukuran yang sah.
+  talk(1, 0);
+  fs.writeFileSync(path.join(process.env.CLAUDE_CONFIG_DIR, 'projects', root.replace(/[^a-zA-Z0-9]/g, '-'), uuid(1) + '.jsonl'), 'bukan json\n');
+  const broken = sh('node', [script, root], root);
+  assert.equal(broken.status, 1);
+  assert.match(broken.stderr, /Profil terhenti/);
+  assert.deepEqual(state(), before);
 });
