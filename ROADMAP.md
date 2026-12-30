@@ -27,7 +27,8 @@ Sisa pekerjaan harness 2.x. Yang sudah rilis tercatat di `CHANGELOG.md`; rencana
 | Y | 2.16.0 · minor | Token user uji per service. [Panduan uji](docs/qa-2.16.0.md). |
 | Z | 2.16.1 · patch | Perbaiki integritas pengukuran dan isolasi QA sebelum benchmark. |
 | Z2 | 2.16.2 · patch | Bedakan riwayat tersimpan dari kegagalan yang masih bisa diperbaiki, dan cocokkan delegasi menurut identitas. |
-| N | Evaluasi setelah uji lapangan paket T sampai Z2 | Jalankan benchmark setelah mengecek cakupan data. |
+| Z3 | 2.16.3 · patch | Sesi tanpa transkrip tidak dicatat gagal, transkrip besar dibaca lebih cepat, dan QA mengenali sesi yang masih berjalan. |
+| N | Evaluasi setelah uji lapangan paket T sampai Z3 | Jalankan benchmark setelah mengecek cakupan data. |
 
 Patch memperbaiki perilaku yang dijanjikan. Minor menambah kemampuan yang kompatibel. Perubahan kontrak publik yang memutus kompatibilitas perlu migrasi atau rilis mayor. Perubahan roadmap dan hasil eksperimen saja tidak menaikkan versi.
 
@@ -39,7 +40,8 @@ Status paket QA. Uji otomatis berjalan di CI Ubuntu dan Windows. Uji lapangan di
 | 2.15.0 | lulus | Tiket antar sesi lulus dengan dua sesi asli di API contoh. Tanda Chrome belum |
 | 2.16.0 | lulus | Belum |
 | 2.16.1 | lulus | Growth di tiga root: tidak ada transkrip tersedia yang gagal, baris rusak atau duplikat, dan sync kedua stabil. QA menandai `FAIL` karena 19 snapshot gagal tanpa transkrip, diperbaiki di 2.16.2 |
-| 2.16.2 | lulus | Belum |
+| 2.16.2 | lulus | Tiga root: 463 dari 463 delegasi cocok, tanpa gagal aktif, baris rusak atau duplikat. Dua root `FAIL`: satu karena angka berubah pada sync kedua, satu karena hook 6,1 detik pada transkrip 348 MB. 23 snapshot gagal tanpa transkrip |
+| 2.16.3 | lulus | Belum |
 
 Penilaian 403 oleh `soren-qa` (H9) baru berupa instruksi. Sebelum benchmark, buktikan di lapangan: token kedaluwarsa (401, atau 403 yang menyebutnya) meminta pembaruan token; 403 untuk user tanpa hak lulus; 403 untuk user yang berhak gagal; hak yang tidak diketahui dicatat belum diuji.
 

@@ -26,7 +26,8 @@ Mulai 2.12.0, `SessionEnd` aktif secara bawaan pada instalasi baru dan update. B
 - **Sesi lanjutan.** Sesi yang berakhir diproses beserta anak langsungnya. Setelah itu hook menyusulkan maksimal lima sesi dari tujuh hari terakhir yang belum diperiksa dan tidak berubah selama sepuluh menit. Susulan berikutnya tidak dimulai setelah 1,5 detik. Seluruh bukti sesi itu diperiksa ulang agar konflik dan hasil yang terlambat terdeteksi. Hanya snapshot sesi yang berubah yang diganti secara atomik. Jika sesi menjadi ambigu, atribusi ke topik sebelumnya ditarik. Impor eksplisit untuk topik yang berbeda diprioritaskan. Riwayat agent yang tugasnya ada di impor itu tetap dilengkapi dari snapshot. Satu sesi hanya dapat diimpor manual ke satu topik. Untuk topik sama, ID identik digabung saat pelaporan.
 - **Sesi cabang.** Percakapan yang disalin ke sesi baru membawa ID pesan dan alat yang sama. Aktivitas itu dihitung sekali, dari sesi asal. Hanya aktivitas baru di sesi cabang yang ditambahkan. Ini juga berlaku bila keduanya diimpor manual, dengan urutan apa pun. Tanpa impor otomatis, sesi asal tidak dikenali: total tetap sekali, tetapi bisa masuk ke topik sesi cabang.
 - **Hitung ulang.** Snapshot menyimpan penanda format dan pemetaan. Setelah `services`, `service_agents`, `path_agents` atau `retention_days` berubah, atau transkrip agent menyusul, sesi yang transkripnya masih ada berstatus belum diperiksa sampai `metrics sync` atau susulan hook berjalan.
-- **Cakupan.** `auto_coverage` di laporan global menghitung sesi unik yang sudah diperiksa menurut waktu perubahan terakhirnya pada periode kini. Waktu setiap event menentukan periode pekerjaan. `unprocessed` menghitung sesi lokal yang transkrip induk atau agent-nya dimodifikasi dalam periode ini tanpa pemeriksaan terbaru, termasuk sesi aktif, sesi sebelum update atau sesi yang berakhir paksa. Nilai ini terpisah dari penyebut. Inventaris hanya membaca metadata. Sesi yang tidak tersedia di mesin ini tidak bisa dihitung. `failed` tetap total, dan dirinci menjadi `failed_available` (transkripnya masih ada), `failed_missing` (sudah tidak ada) dan `failed_unknown` (inventaris tidak terbaca). `historical` menghitung sesi yang berhasil dibaca dulu dan transkripnya kini tidak ada.
+- **Cakupan.** `auto_coverage` di laporan global menghitung sesi unik yang sudah diperiksa menurut waktu perubahan terakhirnya pada periode kini. Waktu setiap event menentukan periode pekerjaan. `unprocessed` menghitung sesi lokal yang transkrip induk atau agent-nya dimodifikasi dalam periode ini tanpa pemeriksaan terbaru, termasuk sesi aktif, sesi sebelum update atau sesi yang berakhir paksa. Nilai ini terpisah dari penyebut. Inventaris hanya membaca metadata. Sesi yang tidak tersedia di mesin ini tidak bisa dihitung. `failed` tetap total, dan dirinci menjadi `failed_available` (transkripnya masih ada), `failed_missing` (tanpa transkrip) dan `failed_unknown` (inventaris tidak terbaca). `historical` menghitung sesi yang berhasil dibaca dulu dan transkripnya kini tidak ada.
+- **Sesi tanpa transkrip.** Sesi yang ditutup sebelum transkripnya ditulis tidak dicatat. Bila transkripnya pernah dibaca lalu tidak ada lagi, hasil baca terakhir tetap dihitung. Transkrip yang ada tetapi rusak, bertaut, atau tidak boleh dibaca tetap `failed`.
 - **Sumber delegasi.** `delegation_sources` memisahkan panggilan agent pada periode laporan menurut ketersediaan transkrip sesinya. Riwayat tersimpan tetap dihitung selama dalam retensi. Sesi cabang yang sesi asalnya sudah terhapus tampil sebagai riwayat, walau salinannya masih bisa diperiksa.
 - **Transkrip induk yang dipulihkan.** `metrics sync` memeriksa ulang sesi yang waktu berkasnya mundur atau isinya memendek. Bila waktu dan ukurannya sama persis, perubahan isi tidak terdeteksi. Transkrip yang waktunya lebih lama dari retensi tidak diperiksa ulang. Penambahan dalam 60 detik sejak diperiksa tidak masuk `unprocessed`, karena biasanya hanya metadata penutup sesi. `metrics sync` tetap memeriksanya sekali.
 - **Transkrip agent yang hilang.** Aktivitas agent yang pernah tercatat dipertahankan selama masih dalam retensi dan panggilannya masih ada di transkrip induk. Aktivitas dalam retensi juga dihitung bila panggilannya sendiri sudah lewat retensi; panggilan dan token lama tidak ikut. Panggilan yang dibuat agent itu sendiri tidak ikut dipertahankan.
@@ -47,10 +48,19 @@ ID tiap panggilan agent dibaca langsung dari transkrip, lalu dicocokkan dengan c
 | Hasil | Arti | Exit |
 |---|---|---|
 | PASS | Semua transkrip yang tersedia terbaca dan cocok | 0 |
-| PASS WITH WARNINGS | Ada yang tidak bisa diuji atau dipulihkan, mis. sesi gagal yang transkripnya sudah tidak ada | 0 |
+| PASS WITH WARNINGS | Ada yang tidak bisa diuji atau dipulihkan, mis. sesi gagal tanpa transkrip | 0 |
+| INCONCLUSIVE | Transkrip berubah selama QA karena sesi Claude masih berjalan. Tutup sesinya lalu ulangi | 1 |
 | FAIL | Transkrip yang tersedia gagal dibaca, delegasi tidak cocok, penyimpanan rusak, sync tidak stabil, atau hook terlalu lama | 1 |
 
 Rekonsiliasi dan hitungan gagal memakai seluruh masa retensi. Tanpa `--keep`, snapshot awal dikembalikan. Bila proses lain mengubah snapshot di antara langkah, QA root itu berhenti sebagai FAIL dan berkas tersebut tidak disentuh. Perubahan yang terjadi tepat saat sebuah langkah berjalan tidak bisa dibedakan, jadi tutup sesi Claude di root itu lebih dulu.
+
+Bila hook SessionEnd melewati target, ukur tahapnya. Skrip ini hanya mencetak ukuran dan durasi, lalu mengembalikan snapshot.
+
+```sh
+node scripts/profile-hook.mjs /path/root-a
+```
+
+Target QA 5.000 ms adalah peringatan dini. Hook baru dihentikan Claude Code pada timeout 10.000 ms. Bila itu terjadi, data tidak hilang: `metrics sync` memprosesnya kemudian. Hook juga melewati sesi lain yang tertinggal bila ukurannya di atas 64 MB, supaya penutupan sesi tetap cepat. Sesi seperti itu menunggu `metrics sync`.
 
 ## Dashboard terminal
 
