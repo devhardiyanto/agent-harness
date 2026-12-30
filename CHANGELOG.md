@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.16.3
+- Sesi yang ditutup sebelum transkripnya ditulis tidak lagi dicatat gagal. Bila transkrip yang pernah dibaca kemudian terhapus, hasil baca terakhir tetap dihitung. Catatan lama tidak diubah.
+- Hook SessionEnd membaca transkrip besar lebih cepat. Sesi lain yang tertinggal di atas 64 MB menunggu `metrics sync`, supaya hook tidak melewati timeout.
+- `scripts/qa-growth.mjs` memberi hasil `INCONCLUSIVE` bila transkrip berubah selama QA, dan menyebut kelompok angka yang berubah. Kerusakan penyimpanan tetap FAIL. Target dan timeout hook ditampilkan terpisah.
+- Skrip baru `scripts/profile-hook.mjs` mengukur tahap hook pada root nyata, tanpa mencetak isi atau ID sesi.
+
 ## 2.16.2
 - Growth membedakan sesi gagal yang transkripnya masih ada dari yang sudah tidak ada. Anjuran `metrics sync` hanya muncul bila transkripnya masih ada.
 - Bagian baru `Sumber delegasi` menunjukkan berapa panggilan yang masih bisa diperiksa ulang dan berapa yang tinggal riwayat. Total token, tugas dan delegasi tidak berubah.
