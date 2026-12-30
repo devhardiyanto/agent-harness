@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { callRoles } from '../kernel/.claude/hooks/dashboard-metrics.mjs';
 import { loadConfig } from '../kernel/.claude/hooks/lib.mjs';
+import { childrenState } from '../kernel/.claude/hooks/metrics-children.mjs';
 import { autoCoverage } from '../kernel/.claude/hooks/metrics-auto-store.mjs';
 import { listSessions, sessionInventory } from '../kernel/.claude/hooks/metrics-discover.mjs';
 import { readMetrics } from '../kernel/.claude/hooks/metrics-store.mjs';
@@ -18,7 +19,8 @@ import { reconcile } from './qa-reconcile.mjs';
 import { watchStore } from './qa-store.mjs';
 
 const hooks = path.join(path.dirname(fileURLToPath(import.meta.url)), '../kernel/.claude/hooks');
-const HOOK_LIMIT_MS = 10000;
+const HOOK_TIMEOUT_MS = 10000;
+const HOOK_TARGET_MS = 5000;
 const num = (n) => n == null ? '—' : n.toLocaleString('id-ID');
 
 function node(root, script, args, input) {
@@ -46,12 +48,28 @@ function rows(before, after) {
   return pick(before).map(([label, value], i) => `  ${label.padEnd(24)} ${num(value).padStart(15)} → ${num(next[i][1]).padStart(15)}`);
 }
 
+// Ukuran dan waktu semua transkrip, untuk mengenali sesi yang masih berjalan selama QA.
+const inputState = (root) => JSON.stringify(listSessions(root).map(({ file, size, modified }) => [file, size, modified, childrenState(file)]));
+
+// Nama kelompok angka Growth yang berbeda, tanpa nilainya.
+function changedGroups({ delegation: a, ...restA }, { delegation: b, ...restB }) {
+  const differs = (x, y) => Object.keys({ ...x, ...y }).filter((key) => !isDeepStrictEqual(x[key], y[key]));
+  return [...differs(restA, restB), ...differs(a, b)].join(', ');
+}
+
 // Jalankan semua pemeriksaan pada satu root dan kembalikan hitungannya untuk tabel hasil.
 async function qa(root, keep) {
-  const summary = { available: 0, active: 0, historical: 0, failed: 0, warned: 0 };
+  const summary = { available: 0, active: 0, historical: 0, failed: 0, warned: 0, unsettled: 0 };
   const report = (mark, text) => console.log(`${mark.padEnd(5)} ${text}`);
   const check = (ok, text) => { report(ok ? 'PASS' : 'FAIL', text); if (!ok) summary.failed++; };
   const warn = (text) => { report('WARN', text); summary.warned++; };
+  // Kegagalan saat transkrip masih berubah belum membuktikan apa pun.
+  let initial;
+  const settle = (ok, text) => {
+    if (ok || inputState(root) === initial) return check(ok, text);
+    report('WARN', `${text} · belum dapat disimpulkan`);
+    summary.unsettled++;
+  };
   const cfg = loadConfig(root);
   const { metrics } = cfg;
   if (!metrics.enabled || !metrics.auto_import) {
@@ -66,6 +84,7 @@ async function qa(root, keep) {
   const status = () => spawnSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).stdout;
   const clean = status();
   try {
+    initial = inputState(root);
     const sessions = listSessions(root);
     summary.available = sessions.length;
     const before = growth(root);
@@ -91,18 +110,20 @@ async function qa(root, keep) {
 
     check(synced.status === 0, 'metrics sync');
     if (!sessions.length) warn('tidak ada transkrip lokal untuk root ini, jadi impor tidak teruji');
-    if (r.unreadable) check(false, `${r.unreadable} transkrip tidak dapat dibuka`);
-    check(!r.missing && !r.extra, `${r.verified}/${r.calls} delegasi terverifikasi` + (r.missing || r.extra ? ` · hilang ${r.missing} · tanpa bukti ${r.extra}` : ''));
+    if (r.unreadable) settle(false, `${r.unreadable} transkrip tidak dapat dibuka`);
+    settle(!r.missing && !r.extra, `${r.verified}/${r.calls} delegasi terverifikasi` + (r.missing || r.extra ? ` · hilang ${r.missing} · tanpa bukti ${r.extra}` : ''));
     if (r.historical) report('INFO', `${r.historical} delegasi berasal dari riwayat tersimpan`);
     if (r.manual) warn(`${r.manual} delegasi tidak tercatat karena sesinya diimpor manual, tanpa --with-subagents atau sebelum sesi itu dilanjutkan`);
     if (r.unknown) warn(`${r.unknown} delegasi tidak dapat dicocokkan karena identitas atau inventarisnya tidak tersedia`);
-    check(!c.failed_available, c.failed_available ? `${c.failed_available} sesi gagal walau transkripnya tersedia` : 'semua transkrip yang tersedia terbaca');
-    if (c.failed_missing) warn(`${c.failed_missing} sesi gagal tanpa transkrip, tidak bisa dipulihkan dan hilang setelah retensi`);
+    settle(!c.failed_available, c.failed_available ? `${c.failed_available} sesi gagal walau transkripnya tersedia` : 'semua transkrip yang tersedia terbaca');
+    if (c.failed_missing) warn(`${c.failed_missing} sesi gagal tanpa transkrip, tidak bisa dihitung ulang dan hilang setelah retensi`);
     if (c.failed_unknown) warn(`${c.failed_unknown} sesi gagal belum dapat dipastikan karena inventaris transkrip tidak terbaca`);
     if (c.historical) report('INFO', `${c.historical} sesi berasal dari riwayat tersimpan`);
     check(after.quality.invalid === 0 && after.quality.duplicates === 0, `penyimpanan · rusak ${after.quality.invalid} · duplikat ${after.quality.duplicates}`);
     const again = store.step(() => node(root, 'harness.mjs', ['metrics', 'sync']));
-    check(again.status === synced.status && isDeepStrictEqual(growth(root).current, after.current), 'sync kedua tidak mengubah angka (tutup sesi Claude di root ini bila gagal)');
+    if (again.status !== synced.status) settle(false, 'status metrics sync kedua berbeda dari yang pertama');
+    const groups = changedGroups(after.current, growth(root).current);
+    settle(!groups, groups ? `sync kedua mengubah angka · berubah: ${groups}` : 'sync kedua tidak mengubah angka');
 
     const largest = sessions.toSorted((a, b) => b.size - a.size)[0];
     if (largest) {
@@ -110,7 +131,9 @@ async function qa(root, keep) {
       const start = Date.now();
       const h = store.step(() => node(root, 'metrics-auto.mjs', [], JSON.stringify(payload)));
       const ms = Date.now() - start;
-      check(h.status === 0 && !h.stdout && !h.stderr && ms < HOOK_LIMIT_MS / 2, `hook SessionEnd · sesi terbesar ${(largest.size / 1048576).toFixed(1)} MB · ${ms} ms (batas ${HOOK_LIMIT_MS} ms)`);
+      const size = `sesi terbesar ${(largest.size / 1048576).toFixed(1)} MB`;
+      check(h.status === 0 && !h.stdout && !h.stderr && ms < HOOK_TARGET_MS,
+        `hook SessionEnd · ${size} · ${num(ms)} ms · target ${num(HOOK_TARGET_MS)} ms · timeout ${num(HOOK_TIMEOUT_MS)} ms`);
     }
 
     const dates = dateProposals(root);
@@ -119,6 +142,10 @@ async function qa(root, keep) {
     check(status() === clean, 'git status root tidak berubah');
     // Pemeriksaan terakhir: perubahan proses lain setelah langkah sebelumnya.
     store.step(() => {});
+    if (inputState(root) !== initial) {
+      report('WARN', 'transkrip berubah selama QA. Tutup sesi Claude di root ini lalu ulangi');
+      summary.unsettled++;
+    }
   } catch (error) {
     // Pesan galat sistem memuat path dan ID sesi.
     check(false, error.code ? `pemeriksaan terhenti (${error.code})` : error.message);
@@ -151,14 +178,15 @@ for (const input of roots) {
   if (fs.existsSync(path.join(root, 'harness.config.json'))) results.push([root, await qa(root, keep)]);
   else {
     console.log('FAIL  bukan root harness (harness.config.json tidak ada)');
-    results.push([root, { available: 0, active: 0, historical: 0, failed: 1, warned: 0 }]);
+    results.push([root, { available: 0, active: 0, historical: 0, failed: 1, warned: 0, unsettled: 0 }]);
   }
 }
-const verdict = ({ failed, warned }) => failed ? 'FAIL' : warned ? 'WARN' : 'PASS';
+const verdict = ({ failed, unsettled, warned }) => failed ? 'FAIL' : unsettled ? 'INCONCLUSIVE' : warned ? 'WARN' : 'PASS';
 const total = (key) => results.reduce((n, [, r]) => n + r[key], 0);
 const cells = (name, a, b, c, mark = '') => `${name.padEnd(20)} ${String(a).padStart(9)} ${String(b).padStart(13)} ${String(c).padStart(19)}  ${mark}`.trimEnd();
 console.log(`\n========== hasil ==========\n${cells('Project', 'transkrip', 'gagal aktif', 'gagal tanpa sumber')}`);
 for (const [root, r] of results) console.log(cells(path.basename(root), r.available, r.active, r.historical, verdict(r)));
 if (results.length > 1) console.log(cells('Total', total('available'), total('active'), total('historical')));
-console.log(`\nHasil · ${total('failed') ? 'FAIL' : total('warned') ? 'PASS WITH WARNINGS' : 'PASS'}`);
-if (total('failed')) process.exitCode = 1;
+console.log(`\nHasil · ${total('failed') ? 'FAIL' : total('unsettled') ? 'INCONCLUSIVE' : total('warned') ? 'PASS WITH WARNINGS' : 'PASS'}`);
+// Hasil yang belum konklusif perlu diulang, jadi tidak boleh terbaca sebagai lulus.
+if (total('failed') || total('unsettled')) process.exitCode = 1;

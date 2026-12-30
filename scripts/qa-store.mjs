@@ -38,7 +38,12 @@ export function watchStore(dir) {
     step(run) {
       compare();
       if (foreign.size) throw new Error('pemeriksaan dihentikan, snapshot diubah proses lain atau tidak terbaca. Tutup sesi Claude di root ini lalu ulangi');
-      try { return run(); } finally { last = read(dir, skip); }
+      const settle = () => { last = read(dir, skip); };
+      let result;
+      try { result = run(); } catch (error) { settle(); throw error; }
+      if (result instanceof Promise) return result.finally(settle);
+      settle();
+      return result;
     },
     // Kembalikan keadaan awal. `left`: dibiarkan karena diubah proses lain atau tidak terbaca. `failed`: tidak dapat ditulis.
     restore() {
