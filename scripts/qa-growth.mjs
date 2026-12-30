@@ -81,6 +81,13 @@ async function qa(root, keep) {
     check(false, 'penyimpanan metrik tidak dapat dibaca');
     return summary;
   }
+  // Kerusakan yang pernah terlihat tetap dihitung, walau pembacaan berikutnya bersih.
+  const damage = { invalid: 0, duplicates: 0 };
+  const measure = () => {
+    const result = growth(root);
+    for (const key of Object.keys(damage)) damage[key] = Math.max(damage[key], result.quality[key]);
+    return result;
+  };
   const status = () => spawnSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).stdout;
   const clean = status();
   try {
@@ -91,7 +98,7 @@ async function qa(root, keep) {
     const synced = store.step(() => node(root, 'harness.mjs', ['metrics', 'sync']));
     // Awal ID sesi yang gagal hanya untuk pemakaian lokal lewat metrics sync.
     console.log((synced.stdout.trim() || synced.stderr.trim()).replace(/ · sesi gagal: .*/, ''));
-    const after = growth(root);
+    const after = measure();
     console.log(`\n${after.days} hari terakhir · sebelum → sesudah sync\n${rows(before, after).join('\n')}`);
     const roles = callRoles(after.current.delegation.by_agent);
     if (roles.length) console.log('  Per peran: ' + roles.map(([name, n]) => `${name} ${n}`).join(' · '));
@@ -119,10 +126,9 @@ async function qa(root, keep) {
     if (c.failed_missing) warn(`${c.failed_missing} sesi gagal tanpa transkrip, tidak bisa dihitung ulang dan hilang setelah retensi`);
     if (c.failed_unknown) warn(`${c.failed_unknown} sesi gagal belum dapat dipastikan karena inventaris transkrip tidak terbaca`);
     if (c.historical) report('INFO', `${c.historical} sesi berasal dari riwayat tersimpan`);
-    check(after.quality.invalid === 0 && after.quality.duplicates === 0, `penyimpanan · rusak ${after.quality.invalid} · duplikat ${after.quality.duplicates}`);
     const again = store.step(() => node(root, 'harness.mjs', ['metrics', 'sync']));
     if (again.status !== synced.status) settle(false, 'status metrics sync kedua berbeda dari yang pertama');
-    const groups = changedGroups(after.current, growth(root).current);
+    const groups = changedGroups(after.current, measure().current);
     settle(!groups, groups ? `sync kedua mengubah angka · berubah: ${groups}` : 'sync kedua tidak mengubah angka');
 
     const largest = sessions.toSorted((a, b) => b.size - a.size)[0];
@@ -135,6 +141,9 @@ async function qa(root, keep) {
       check(h.status === 0 && !h.stdout && !h.stderr && ms < HOOK_TARGET_MS,
         `hook SessionEnd · ${size} · ${num(ms)} ms · target ${num(HOOK_TARGET_MS)} ms · timeout ${num(HOOK_TIMEOUT_MS)} ms`);
     }
+
+    measure();
+    check(!damage.invalid && !damage.duplicates, `penyimpanan · rusak ${damage.invalid} · duplikat ${damage.duplicates}`);
 
     const dates = dateProposals(root);
     const sources = Map.groupBy(dates, (d) => d.source);

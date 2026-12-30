@@ -27,6 +27,12 @@ async function time(run) {
   return performance.now() - start;
 }
 
+// Jalankan Node sebagai proses terpisah. Proses yang gagal tidak boleh dilaporkan sebagai pengukuran.
+function launch(args, options) {
+  const { status, signal, error } = spawnSync(process.execPath, args, options);
+  if (error || signal || status !== 0) throw Object.assign(new Error(), { code: error?.code ?? signal ?? `exit ${status}` });
+}
+
 // Rinci satu sesi. Tahap kumulatif dikurangi tahap sebelumnya, jadi angkanya perkiraan.
 async function profile(root, cfg, store, { file, size }) {
   const [, childBytes] = childrenState(file);
@@ -40,10 +46,13 @@ async function profile(root, cfg, store, { file, size }) {
   show('parse dan hitung induk', parent - lines);
   const all = await time(() => collectTranscript(root, cfg, undefined, file, { withSubagents: true, proof: newTopicProof(root, session) }));
   show('transkrip agent', all - parent);
-  show('simpan snapshot', await store.step(() => time(() => importSession(root, cfg, session, file))) - all);
+  show('simpan snapshot', await store.step(() => time(async () => {
+    const status = await importSession(root, cfg, session, file);
+    if (!['recorded', 'unlinked', 'ambiguous'].includes(status)) throw Object.assign(new Error(), { code: 'transkrip atau snapshot gagal' });
+  })) - all);
   const payload = { hook_event_name: 'SessionEnd', session_id: session, transcript_path: file, cwd: root };
   show('hook penuh, termasuk susulan sesi lain', await store.step(() => time(() => {
-    spawnSync(process.execPath, [hook], { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: root }, input: JSON.stringify(payload) });
+    launch([hook], { cwd: root, env: { ...process.env, CLAUDE_PROJECT_DIR: root }, input: JSON.stringify(payload) });
   })));
 }
 
@@ -63,7 +72,7 @@ try {
   store = watchStore(path.join(root, '.claude/state/metrics'));
   const sessions = listSessions(root);
   console.log(`${path.basename(root)} · ${process.platform} · Node ${process.versions.node} · ${sessions.length} transkrip · ${mb(sessions.reduce((n, s) => n + s.size, 0))}`);
-  show('menyalakan Node', await time(() => { spawnSync(process.execPath, ['-e', '']); }));
+  show('menyalakan Node', await time(() => launch(['-e', ''])));
   let snapshots;
   show('baca semua snapshot', await time(() => { snapshots = readMetrics(root, cfg).autoSessions; }));
   show('inventaris sesi', await time(() => pendingSessions(root, cfg, snapshots)));
